@@ -45,10 +45,11 @@ export function createPayrexxAdapter(config:PayrexxConfig, fetcher:typeof fetch=
       const back=`${config.origin}/quote?booking=${booking.bookingId}&lang=${presentationLanguage}#access=${token}`;
       const purpose=usesFullPrepayment(booking)?paymentPurposes[presentationLanguage][booking.payment.paymentKind==='extra'?'extra':'full']:'15%';
       const gateway=await request('POST','Gateway/',{amount:booking.payment.amountDueNowCents,currency:'CHF',vatRate:0,referenceId:booking.checkout.reference,purpose:`Kraken PFM · ${booking.reference} · ${purpose}`,language:presentationLanguage,validity:minutes,successRedirectUrl:back,failedRedirectUrl:back,cancelRedirectUrl:back});
-      const url=new URL(gateway.link);
+      let url:URL;
+      try{url=new URL(gateway.link);}catch{throw new BookingError('INVALID_CHECKOUT_URL',503);}
       // Never send a customer to a URL supplied by a browser or unexpected provider host.
-      if(url.protocol!=='https:' || !(url.hostname===`${config.instance}.payrexx.com` || url.hostname===`${config.instance}.payrexx.ch`))throw new BookingError('INVALID_CHECKOUT_URL',503);
-      if(!Number.isSafeInteger(gateway.id))throw new BookingError('PAYMENT_OUTCOME_UNKNOWN',503);
+      if(url.protocol!=='https:' || url.username || url.password || ![`https://${config.instance}.payrexx.com`,`https://${config.instance}.payrexx.ch`].includes(url.origin))throw new BookingError('INVALID_CHECKOUT_URL',503);
+      if(!Number.isSafeInteger(gateway.id)||gateway.id<=0)throw new BookingError('PAYMENT_OUTCOME_UNKNOWN',503);
       return {id:gateway.id,link:url.href};
     },
     async verify(booking:any) {

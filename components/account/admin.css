@@ -1,0 +1,213 @@
+.kr-account .admin-page { min-width: 0; }
+.kr-account .admin-page-heading { display: flex; justify-content: space-between; align-items: center; gap: 20px; margin: 0 0 34px; }
+.kr-account .admin-page-heading h1 { margin: 7px 0 0; font-size: clamp(1.8rem, 2.6vw, 2.8rem); letter-spacing: -.055em; line-height: 1.15; }
+.kr-account .admin-mode { display: inline-flex; align-items: center; gap: 8px; border: 1px solid #cae5e4; background: #effbf8; border-radius: 999px; padding: 10px 15px; white-space: nowrap; font-size: .84rem; }
+.kr-account .admin-mode.test { background: #c9f8ec; }
+.kr-account .admin-workspace { display: grid; grid-template-columns: minmax(0,1fr) 330px; gap: 24px; align-items: start; }
+.kr-account .admin-workspace.single { grid-template-columns: minmax(0,1fr); }
+.kr-account .admin-main { min-width: 0; }
+.kr-account .admin-main > section { min-width: 0; }
+.kr-account .admin-main .section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+.kr-account .admin-main .section-heading h2 { margin: 0; font-size: 1.45rem; letter-spacing: -.035em; }
+.kr-account .admin-main .section-heading p { margin: 0; font-size: .82rem; }
+.kr-account .admin-stats { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px; }
+.kr-account .admin-stat { display: flex; align-items: flex-start; gap: 11px; text-align: left; padding: 20px 15px; min-height: 126px; cursor: pointer; color: inherit; transition: border-color .18s, transform .18s; }
+.kr-account .admin-stat:hover, .kr-account .admin-stat.active { border-color: #67c9b4; transform: translateY(-2px); }
+.kr-account .admin-stat .icon-tile { width: 42px; height: 42px; flex: 0 0 42px; }
+.kr-account .admin-stat > span:last-child { min-width: 0; }
+.kr-account .stat-label { display: block; font-size: .85rem; line-height: 1.3; min-height: 2.45em; }
+.kr-account .admin-stat strong { display: block; font-size: 2rem; margin-top: 8px; line-height: 1; letter-spacing: -.04em; }
+.kr-account .admin-order-section { margin-top: 32px; }
+.kr-account .admin-toolbar { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin: 0 0 18px; }
+.kr-account .admin-toolbar .field { min-width: 180px; }
+.kr-account .search-field { display: flex; align-items: center; gap: 10px; background: #fff; border: 1px solid #cfdee8; border-radius: 13px; padding: 11px 14px; min-width: 235px; flex: 1; }
+.kr-account .admin-page .search-field input:not([type=checkbox]):not([type=radio]) { border: 0; min-width: 0; min-height: 24px; width: 100%; background: transparent; padding: 0; outline-offset: 5px; color: inherit; font: inherit; font-size: .9rem; }
+.kr-account .admin-page .text-button { background: none; border: 0; padding: 5px 0; color: #073857; text-decoration: underline; text-underline-offset: 4px; font: inherit; font-weight: 600; cursor: pointer; }
+.kr-account .admin-page .text-button:disabled { cursor: not-allowed; }
+.kr-account .filter-chips { display: flex; flex-wrap: wrap; gap: 7px; }
+.kr-account .filter-chips button { display: inline-flex; align-items: center; gap: 5px; border: 1px solid #a9bfcd; background: transparent; color: #0a243d; border-radius: 999px; padding: 9px 12px; font-size: .8rem; cursor: pointer; }
+.kr-account .filter-chips button.active { background: #073955; border-color: #073955; color: #fff; }
+.kr-account .admin-table-wrap { padding: 0!important; overflow: hidden; }
+.kr-account .admin-orders-table, .kr-account .admin-cash-table { width: 100%; border-collapse: collapse; text-align: left; }
+.kr-account .admin-orders-table th, .kr-account .admin-cash-table th { padding: 15px 16px; font-weight: 600; font-size: .8rem; background: #eaf1f6; color: #344d65; }
+.kr-account .admin-orders-table td { padding: 16px 13px; border-top: 1px solid #e4edf3; vertical-align: middle; font-size: .81rem; }
+.kr-account .admin-orders-table tr.selected { background: #eafaf5; }
+.kr-account .admin-orders-table td:first-child { width: 48%; }
+.kr-account .admin-orders-table td .badge { display: inline-flex; margin: 3px 0; font-size: .73rem; line-height: 1.3; }
+.kr-account .admin-order-select { display: flex; align-items: center; gap: 13px; text-align: left; color: inherit; border: 0; background: transparent; cursor: pointer; padding: 0; width: 100%; }
+.kr-account .admin-order-select .icon-tile { width: 44px; height: 48px; flex: 0 0 44px; }
+.kr-account .admin-order-select strong { display: block; line-height: 1.45; font-size: .87rem; }
+.kr-account .admin-order-select small { display: flex; align-items: center; gap: 5px; margin-top: 5px; color: #53657a; font-size: .78rem; }
+.kr-account .admin-date { display: flex; align-items: center; gap: 5px; color: #5d7185; margin-top: 4px; font-size: .73rem; }
+.kr-account .admin-rail { display: flex; flex-direction: column; gap: 20px; }
+.kr-account .admin-detail-card { padding: 24px!important; }
+.kr-account .admin-detail-card header { margin-bottom: 18px; }
+.kr-account .admin-detail-card h2 { font-size: 2rem; letter-spacing: -.04em; margin: 8px 0 5px; }
+.kr-account .admin-detail-card header p { margin: 0; font-size: 1rem; }
+.kr-account .admin-detail-row { display: flex; align-items: center; gap: 13px; border-top: 1px solid #dae5ee; padding: 16px 0; }
+.kr-account .admin-detail-row > svg { flex-shrink: 0; }
+.kr-account .admin-detail-row strong { font-size: .91rem; font-weight: 600; }
+.kr-account .admin-detail-row small { display: block; color: #5a6e80; margin-top: 4px; font-size: .79rem; }
+.kr-account .admin-detail-badges { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 20px; }
+.kr-account .admin-detail-badges .badge { font-size: .73rem; }
+.kr-account .admin-detail-actions { display: flex; flex-direction: column; gap: 10px; }
+.kr-account .admin-detail-actions .button { width: 100%; font-size: .87rem; padding: 12px 10px; }
+.kr-account .admin-email-preview { margin-top: 19px; border: 1px solid #d7e2eb; background: #fcfefe; border-radius: 12px; overflow: hidden; }
+.kr-account .admin-email-preview > strong { display: block; background: #edf3f7; padding: 10px 12px; font-size: .78rem; font-weight: 600; }
+.kr-account .admin-email-preview > div { padding: 15px 13px; }
+.kr-account .admin-email-preview h3 { margin: 0 0 8px; font-size: 1rem; line-height: 1.35; }
+.kr-account .admin-email-preview p { font-size: .85rem; margin: 0; line-height: 1.5; }
+.kr-account .admin-email-preview > small { display: block; padding: 0 13px 12px; color: #657789; font-size: .72rem; }
+.kr-account .admin-snapshot { margin-top: 19px; border-top: 1px solid #e0e9ee; padding-top: 15px; font-size: .85rem; }
+.kr-account .admin-snapshot summary { cursor: pointer; font-weight: 600; }
+.kr-account .admin-snapshot p { line-height: 1.6; }
+.kr-account .admin-refund-card { padding: 24px!important; }
+.kr-account .admin-refund-card > .icon-tile { float: left; margin-right: 12px; width: 46px; height: 46px; }
+.kr-account .admin-refund-card h3 { font-size: 1.18rem; margin: 8px 0 20px; }
+.kr-account .admin-refund-card p { font-size: .84rem; line-height: 1.6; clear: both; }
+.kr-account .admin-refund-card .button { width: 100%; margin-top: 7px; }
+.kr-account .admin-callout { display: flex; align-items: flex-start; gap: 10px; background: #edf9f4; border: 1px solid #ceeee2; padding: 14px 16px; border-radius: 12px; font-size: .89rem; line-height: 1.5; }
+.kr-account .admin-callout > svg { flex-shrink: 0; margin-top: 2px; }
+.kr-account .admin-callout.compact { display: block; font-size: .8rem; padding: 12px; }
+.kr-account .admin-messages-card { padding: 21px!important; }
+.kr-account .admin-messages-card > h3 { display: flex; gap: 9px; align-items: center; margin: 0 0 16px; font-size: 1rem; }
+.kr-account .admin-messages-list { display: flex; flex-direction: column; gap: 12px; max-height: 340px; overflow-y: auto; margin-bottom: 18px; padding: 1px; }
+.kr-account .admin-message { background: #f0f6fa; padding: 12px; border-radius: 11px; }
+.kr-account .admin-message.admin { background: #e9faf3; }
+.kr-account .admin-message header { display: flex; justify-content: space-between; gap: 8px; font-size: .72rem; color: #617084; }
+.kr-account .admin-message p { font-size: .82rem; white-space: pre-wrap; overflow-wrap: anywhere; margin: 9px 0; line-height: 1.5; }
+.kr-account .admin-message small { font-size: .71rem; }
+.kr-account .admin-message .text-button { display: flex; align-items: center; gap: 5px; margin-top: 10px; font-size: .78rem; }
+.kr-account .admin-messages-card form { display: flex; flex-direction: column; gap: 10px; }
+.kr-account .admin-messages-card .button { font-size: .82rem; }
+.kr-account .admin-audit { padding: 19px!important; }
+.kr-account .admin-audit summary { font-size: .88rem; font-weight: 600; cursor: pointer; }
+.kr-account .admin-audit ol { margin: 16px 0 0; padding-left: 18px; }
+.kr-account .admin-audit li { padding-bottom: 12px; font-size: .78rem; }
+.kr-account .admin-audit li small { display: block; color: #6a7888; margin-top: 4px; }
+.kr-account .admin-cash-stats { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 16px; margin: 22px 0; }
+.kr-account .admin-cash-card { padding: 24px!important; }
+.kr-account .admin-cash-card > span { display: block; color: #596d80; font-size: .9rem; }
+.kr-account .admin-cash-card strong { display: block; font-size: 1.65rem; letter-spacing: -.04em; margin-top: 18px; }
+.kr-account .admin-cash-notes { display: flex; gap: 20px; flex-wrap: wrap; color: #5c7185; font-size: .85rem; margin: 16px 0 23px; }
+.kr-account .admin-cash-table td { border-top: 1px solid #e4edf3; padding: 15px 16px; font-size: .86rem; }
+.kr-account .admin-client-search { max-width: 470px; margin-bottom: 24px; }
+.kr-account .admin-client-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
+.kr-account .admin-client-card { text-align: left; color: inherit; display: flex; align-items: center; gap: 16px; padding: 24px!important; cursor: pointer; }
+.kr-account .admin-client-card > span:nth-child(2) { min-width: 0; flex: 1; }
+.kr-account .admin-client-card strong { display: block; }
+.kr-account .admin-client-card small { display: block; margin-top: 6px; font-size: .83rem; color: #63788b; overflow-wrap: anywhere; }
+.kr-account .customer-avatar { display: inline-flex; flex: 0 0 45px; width: 45px; height: 45px; align-items: center; justify-content: center; border-radius: 50%; background: #c7f5e8; font-weight: 600; }
+.kr-account .admin-client-property { display: flex; gap: 14px; align-items: center; padding: 14px; background: #eff7fa; border-radius: 12px; }
+.kr-account .admin-client-property small { display: block; margin-top: 4px; color: #61768b; }
+.kr-account .admin-client-order { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid #d9e5ed; border-radius: 12px; background: #fff; padding: 13px; color: inherit; cursor: pointer; text-align: left; }
+.kr-account .agenda-group { padding: 24px!important; }
+.kr-account .agenda-group > h3 { text-transform: capitalize; font-size: 1rem; margin: 0 0 20px; }
+.kr-account .agenda-item { display: flex; width: 100%; align-items: center; gap: 16px; text-align: left; background: transparent; border: 0; border-top: 1px solid #dfe9ef; color: inherit; padding: 18px 5px; cursor: pointer; border-radius: 8px; }
+.kr-account .agenda-item.selected { background: #eaf9f3; }
+.kr-account .agenda-hour { font-size: .9rem; font-variant-numeric: tabular-nums; }
+.kr-account .agenda-description { flex: 1; }
+.kr-account .agenda-description strong { display: block; font-size: .9rem; }
+.kr-account .agenda-description small { display: block; margin-top: 5px; color: #61778b; font-size: .79rem; }
+.kr-account .admin-thread-card { display: flex; gap: 15px; align-items: center; padding: 22px!important; text-align: left; color: inherit; cursor: pointer; }
+.kr-account .admin-thread-card > span:nth-child(2) { flex: 1; min-width: 0; }
+.kr-account .admin-thread-card strong { display: block; font-size: .91rem; }
+.kr-account .admin-thread-card small { display: block; color: #60758a; margin-top: 7px; font-size: .81rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 45ch; }
+.kr-account .admin-thread-card.selected { background: #e8f9f2; }
+.kr-account .admin-settings-card { display: flex; gap: 22px; padding: 28px!important; }
+.kr-account .admin-settings-card .icon-tile { flex-shrink: 0; }
+.kr-account .admin-settings-card h3 { margin: 2px 0 10px; }
+.kr-account .admin-settings-card p { max-width: 75ch; margin: 0 0 10px; line-height: 1.65; font-size: .93rem; }
+.kr-account .admin-definition { margin: 16px 0; }
+.kr-account .admin-definition > div { display: flex; justify-content: space-between; gap: 25px; border-bottom: 1px solid #e3ebf0; padding: 11px 0; font-size: .88rem; }
+.kr-account .admin-definition dt { color: #637487; }
+.kr-account .admin-definition dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.kr-account .admin-action-form .modal-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; padding-top: 8px; }
+.kr-account .admin-action-form .check-field { display: flex; gap: 10px; align-items: flex-start; font-size: .88rem; line-height: 1.5; }
+.kr-account .admin-action-form .check-field input { flex-shrink: 0; margin-top: 5px; }
+.kr-account .danger-text { color: #aa3447!important; }
+@media (max-width: 1450px) {
+  .kr-account .admin-workspace { grid-template-columns: minmax(0,1fr) 300px; gap: 20px; }
+  .kr-account .admin-stats { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .kr-account .admin-stat { min-height: 104px; padding: 17px; }
+  .kr-account .stat-label { min-height: auto; }
+  .kr-account .admin-stat strong { margin-top: 7px; font-size: 1.8rem; }
+  .kr-account .admin-orders-table td { padding: 14px 9px; }
+  .kr-account .admin-order-select { gap: 9px; }
+  .kr-account .admin-order-select strong { font-size: .8rem; }
+  .kr-account .admin-order-select .icon-tile { width: 34px; height: 39px; flex-basis: 34px; }
+  .kr-account .admin-main .section-heading { flex-wrap: wrap; gap: 7px; }
+}
+@media (max-width: 1100px) {
+  .kr-account .admin-workspace { grid-template-columns: minmax(0,1fr); }
+  .kr-account .admin-rail { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; }
+  .kr-account .admin-detail-card { grid-row: span 2; }
+  .kr-account .admin-stats { grid-template-columns: repeat(4,minmax(0,1fr)); }
+  .kr-account .admin-stat { flex-direction: column; gap: 9px; }
+  .kr-account .admin-stat strong { margin-top: 6px; }
+  .kr-account .admin-cash-stats { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .kr-account .admin-orders-table td { padding: 16px; }
+  .kr-account .admin-order-select strong { font-size: .88rem; }
+  .kr-account .admin-order-select .icon-tile { width: 45px; height: 48px; flex-basis: 45px; }
+}
+@media (max-width: 650px) {
+  .kr-account .admin-page-heading { align-items: flex-start; flex-direction: column; margin-bottom: 25px; gap: 12px; }
+  .kr-account .admin-page-heading h1 { font-size: 1.85rem; }
+  .kr-account .admin-page-heading .eyebrow { font-size: .68rem; }
+  .kr-account .admin-mode { padding: 7px 12px; font-size: .75rem; }
+  .kr-account .admin-stats { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+  .kr-account .admin-stat { flex-direction: row; align-items: flex-start; min-height: 102px; padding: 15px 12px; gap: 10px; }
+  .kr-account .admin-stat .icon-tile { width: 34px; height: 37px; flex-basis: 34px; }
+  .kr-account .stat-label { font-size: .78rem; min-height: 2.5em; }
+  .kr-account .admin-stat strong { font-size: 1.65rem; }
+  .kr-account .admin-main .section-heading h2 { font-size: 1.25rem; }
+  .kr-account .admin-main .section-heading p { font-size: .75rem; }
+  .kr-account .admin-toolbar { gap: 12px; }
+  .kr-account .search-field { flex-basis: 100%; padding: 12px; }
+  .kr-account .filter-chips { width: 100%; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 3px; }
+  .kr-account .filter-chips button { flex-shrink: 0; }
+  .kr-account .admin-orders-table thead { display: none; }
+  .kr-account .admin-orders-table, .kr-account .admin-orders-table tbody { display: block; }
+  .kr-account .admin-orders-table tr { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); padding: 17px 14px; gap: 10px; border-top: 1px solid #e0e9ef; }
+  .kr-account .admin-orders-table tr:first-child { border-top: 0; }
+  .kr-account .admin-orders-table td { display: block; padding: 0; border: 0; }
+  .kr-account .admin-orders-table td:first-child { grid-column: 1/-1; width: auto; }
+  .kr-account .admin-orders-table td:not(:first-child) { padding-left: 1px; }
+  .kr-account .admin-order-select strong { font-size: .88rem; }
+  .kr-account .admin-order-select .icon-tile { width: 42px; height: 45px; flex-basis: 42px; }
+  .kr-account .admin-rail { display: flex; flex-direction: column; }
+  .kr-account .admin-rail > * { width: 100%; }
+  .kr-account .admin-cash-card { padding: 19px!important; }
+  .kr-account .admin-cash-card strong { font-size: 1.3rem; }
+  .kr-account .admin-cash-table { min-width: 600px; }
+  .kr-account .admin-cash-table th, .kr-account .admin-cash-table td { padding: 12px; }
+  .kr-account .admin-table-wrap:has(.admin-cash-table) { overflow-x: auto; }
+  .kr-account .admin-client-grid { grid-template-columns: 1fr; }
+  .kr-account .admin-client-card { padding: 19px!important; gap: 12px; }
+  .kr-account .admin-client-card strong { font-size: .95rem; }
+  .kr-account .admin-client-card small { font-size: .78rem; }
+  .kr-account .agenda-group { padding: 19px!important; }
+  .kr-account .agenda-item { display: grid; grid-template-columns: 43px 37px minmax(0,1fr); gap: 9px; }
+  .kr-account .agenda-item > .badge { grid-column: 3; width: max-content; max-width: 100%; font-size: .73rem; }
+  .kr-account .agenda-item .icon-tile { width: 35px; height: 40px; }
+  .kr-account .admin-thread-card { padding: 16px!important; flex-wrap: wrap; gap: 11px; }
+  .kr-account .admin-thread-card > .badge { margin-left: 55px; }
+  .kr-account .admin-settings-card { padding: 21px!important; gap: 14px; }
+  .kr-account .admin-settings-card h3 { font-size: 1rem; }
+  .kr-account .admin-settings-card p { font-size: .86rem; }
+  .kr-account .admin-settings-card .icon-tile { width: 35px; height: 38px; }
+  .kr-account .admin-definition > div { gap: 14px; font-size: .8rem; }
+}
+@media (prefers-reduced-motion: reduce) { .kr-account .admin-stat { transition: none; } .kr-account .admin-stat:hover { transform: none; } }
+.kr-account .admin-page { overflow-wrap: anywhere; }
+.kr-account .admin-toolbar, .kr-account .search-field { min-width: 0; }
+.kr-account .admin-mode { white-space: normal; }
+.kr-account .admin-detail-card .admin-definition { font-size: .85rem; }
+.kr-account .admin-legacy-note { margin: 0 0 20px; }
+.kr-account .admin-page :is(small, .badge, .stat-label, .admin-mode, .filter-chips button, .admin-orders-table th, .admin-cash-table th, .admin-orders-table td, .admin-date, .admin-message header, .admin-audit li) { font-size: .875rem; }
+.kr-account .admin-cash-card { min-width: 0; }
+.kr-account .admin-cash-card strong { overflow-wrap: anywhere; font-size: clamp(1.15rem, 2.2vw, 1.65rem); }
+.kr-account .admin-billing-period { min-width: 0; border: 1px solid #cfdee8; border-radius: 12px; padding: 16px; }
+.kr-account .admin-billing-period legend { font-weight: 700; font-size: .95rem; }
+.kr-account .admin-action-form fieldset p { margin: 0; }
+.kr-account .admin-detail-card .badge + .admin-detail-row { margin-top: 12px; }

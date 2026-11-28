@@ -18,6 +18,7 @@ test('compiled server serves migrated language URLs and real HTTP redirect/remov
     assert.equal(options.rewriteRelativeImportExtensions, true);
     const names = [
       'src/auth/access.ts', 'server.ts', 'seoConfig.ts', 'i18n.ts', 'src/locale.ts', 'src/data/locations.ts',
+      'src/dashboard/domain.ts', 'src/dashboard/types.ts',
       'components/home/homeTranslations.ts', 'components/contact/contactTranslations.ts', 'components/services/servicesTranslations.ts',
       'src/contact/routing-server.ts', 'src/booking/pricing.ts', 'src/booking/publicPricing.ts', 'src/booking/publicPricingCopy.ts',
       'src/booking/kaiTransfer.ts', 'src/booking/privateStorage.ts', 'src/home/calculator.ts',
@@ -100,11 +101,16 @@ test('compiled server serves migrated language URLs and real HTTP redirect/remov
           const result=await call(route);assert.equal(result.status,410,route);assert.equal(result.headers['x-robots-tag'],'noindex, follow');
         }
         for (const route of ['/missing-page','/commercial-quote','/de/commercial-quote','/es/commercial-quote']) assert.equal((await call(route)).status,404,route);
-        for(const route of ['/es/login','/fr/register','/dashboard','/es/offerte?booking=opaque','/en/customer-access','/quote-demo']){
+        for(const route of ['/es/login','/fr/register','/dashboard','/es/admin','/es/offerte?booking=opaque','/en/customer-access','/quote-demo']){
           const result=await call(route);assert.equal(result.status,200,route);assert.equal(result.headers['x-robots-tag'],'noindex, follow',route);
           assert.match(result.body,/name="robots" content="noindex, follow"/);
           if(route.includes('offerte')){assert.equal(result.headers['referrer-policy'],'no-referrer');assert.match(result.headers['cache-control'],/no-store/);}
+          if(/login|register|dashboard|admin|customer-access/.test(route))assert.match(result.headers['cache-control'],/private, no-store/);
         }
+        const malformedDashboard=await call('/api/kraken-dashboard/properties','POST','{invalid');
+        assert.equal(malformedDashboard.status,400);assert.equal(JSON.parse(malformedDashboard.body).error.code,'INVALID_REQUEST');assert.match(malformedDashboard.headers['cache-control'],/no-store/);
+        const oversizedDashboard=await call('/api/kraken-dashboard/properties','POST',JSON.stringify({input:'x'.repeat(40000)}));
+        assert.equal(oversizedDashboard.status,413);assert.equal(JSON.parse(oversizedDashboard.body).error.code,'INVALID_REQUEST');
         const config=await call('/api/contact/config');assert.deepEqual(JSON.parse(config.body),{geocoding:true,routing:{available:false,provider:'openrouteservice'},coverage:'CH'});
         const invalid=await call('/api/contact/geocode','POST','{invalid');assert.equal(invalid.status,400);
         assert.equal((await call('/api/contact/route','POST',JSON.stringify({coordinates:[8.632696,47.698002],direction:'outbound'}))).status,503);

@@ -196,7 +196,7 @@ async function handlersBundle() {
           export class BookingError extends Error {constructor(code,status=400){super(code);this.code=code;this.status=status}}
         ` : args.path === 'firebase-admin/auth'
           ? 'throw new Error("Optional customer access must remain disabled"); export const getAuth=()=>({});'
-          : 'export const getApps=()=>[]; export const initializeApp=()=>({}); export const cert=()=>({}); export const applicationDefault=()=>({}); export const getFirestore=()=>({});' }));
+          : 'export const getApps=()=>[]; export const initializeApp=()=>({}); export const cert=()=>({}); export const applicationDefault=()=>({}); export const getFirestore=()=>({collection:()=>{const query={where:()=>query,limit:()=>query,get:async()=>({docs:[]})};return query;}});' }));
       } }],
     });
     mockedHandlers = require(outfile);

@@ -161,3 +161,10 @@ test('financial operator actions retain strict identity/origin/capture/body gate
   const result=await invoke(f.handler,path,{method:'POST',body});assert.equal(result.statusCode,200);assert.equal(calls,1);assert.deepEqual(passed,{...(body as any),operatorId:'verified-operator'});assert.equal(f.gatewayCalls,0);
  }
 });
+
+
+test('legacy operator mutations cannot bypass dashboard acceptance, audit or refund reservations while reads remain available',async()=>{
+ const f=await fixture(),id=f.booking.bookingId;await f.db.store.mutate(id,row=>({...row,dashboard:{version:1,requiresCustomerAcceptance:true,refundRequest:{id:'reserved-refund',status:'queued'}}}));const original=await f.db.store.get(id);let mutations=0;for(const method of ['confirmAppointment','approveManualQuote','settleWork','createExtraPayment','cancel','refund'])(f.service as any)[method]=async()=>{mutations++;throw Error('Dashboard flow must own this action');};
+ for(const suffix of ['confirm','quote/approve','work/settle','payment/extra','cancel','refund','email/retry']){const response=await invoke(f.handler,`${base}/${id}/${suffix}`,{method:'POST',body:{}});assert.equal(response.statusCode,409,suffix);assert.equal(response.body.code,'DASHBOARD_ACTION_REQUIRED');}
+ assert.equal(mutations,0);assert.equal(f.gatewayCalls,0);assert.equal(f.sent.length,0);assert.deepEqual(await f.db.store.get(id),original);assert.equal((await invoke(f.handler,`${base}/${id}`)).statusCode,200);assert.equal((await invoke(f.handler,base+'/search',{method:'POST',body:{reference:f.booking.reference}})).statusCode,200);
+});

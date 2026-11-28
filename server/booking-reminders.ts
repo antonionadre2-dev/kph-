@@ -31,10 +31,10 @@ export function createBookingReminders({store,sendEmail,origin,token,eligible,cl
       await note(job.bookingId,'cancel_unknown',job.dueAt);
     }
   }
-  async function cancel(bookingId:string) {
+  async function cancel(bookingId:string,{staleOnly=false}:{staleOnly?:boolean}={}) {
     if(typeof store.mutateMail!=='function'||typeof store.listMailForBooking!=='function')return;
     const record=await store.get(bookingId);if(!usesFullPrepayment(record))return;
-    for(const job of await store.listMailForBooking(bookingId))if(job.kind==='payment_reminder')await cancelJob(job);
+    for(const job of await store.listMailForBooking(bookingId))if(job.kind==='payment_reminder'){if(staleOnly&&eligible(await store.get(bookingId),job))continue;await cancelJob(job);}
   }
   async function schedule(bookingId:string) {
     const record=await store.get(bookingId);if(!usesFullPrepayment(record))return;

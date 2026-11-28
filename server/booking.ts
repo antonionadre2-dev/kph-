@@ -25,6 +25,10 @@ import { customerAccountAccessJob, firebaseCustomerAccessLink } from './customer
 import { usesFullPrepayment, isMonthlySelection, monthlyBillingPeriod, settledHourlyQuote, cancellationRefundQuote, minimumBillableHours } from '../src/booking/fullPrepayment.ts';
 import { createBookingReminders } from './booking-reminders.ts';
 import { bookingAreaReview } from '../src/booking/serviceArea.ts';
+import {createDashboardStore} from './dashboard-store.ts';
+import {createDashboardService} from './dashboard-service.ts';
+import {createDashboardHandler} from './dashboard.ts';
+import {createDashboardAccessHandler} from './dashboard-access.ts';
 import firebaseConfig from '../firebase-applet-config.json' with {type:'json'};
 
 export { BOOKING_TERMS_VERSION };
@@ -88,7 +92,7 @@ export function createBookingService({store,tokenSecret,origin,mode='unconfigure
   let recoveryService=recovery;
   let createCustomerAccessLink:((email:string,language:string)=>Promise<string>)|null=null;
   const checkoutDeadline=(record:any)=>usesFullPrepayment(record)?Date.parse(record.payment.checkoutAvailableUntil||bookingAppointmentStart(record)||''):Math.min(Date.parse(record.scheduling.holdExpiresAt),usesTermsPaymentDeadline(record)?Date.parse(record.payment.depositDueAt):Infinity);
-  const canCheckout=(record:any)=>Boolean(payment && ['confirmed','held'].includes(record.scheduling.status) && checkoutDeadline(record)>clock() && (usesFullPrepayment(record)?record.payment.totalDueCents:record.quote.totalCents)>0 && !record.quote.manualReviewReasons.length && !['paid','test_paid','refunded','partially_refunded','chargeback','disputed','reconciliation_required'].includes(record.payment.status) && !['cancelled','expired','completed'].includes(record.status));
+  const canCheckout=(record:any)=>Boolean((!record.dashboard||(!record.dashboard.requiresCustomerAcceptance&&record.dashboard.confirmedPrice)) && payment && ['confirmed','held'].includes(record.scheduling.status) && checkoutDeadline(record)>clock() && (usesFullPrepayment(record)?record.payment.totalDueCents:record.quote.totalCents)>0 && !record.quote.manualReviewReasons.length && !['paid','test_paid','refunded','partially_refunded','chargeback','disputed','reconciliation_required'].includes(record.payment.status) && !['cancelled','expired','completed'].includes(record.status));
   const cancellationQuote=(record:any)=>{if(!usesFullPrepayment(record))return undefined;try{return cancellationRefundQuote(record,Date.parse(bookingAppointmentStart(record)!),record.cancelledAt||clock());}catch{return null;}};
   const view=(record:any,includeToken=false)=>({bookingId:record.bookingId,reference:record.reference,...(includeToken?{publicToken:token(record.bookingId)}:{}),status:record.status,language:record.language,languageSnapshot:record.languageSnapshot,quote:record.quote,quoteRevision:record.quoteRevision,canCheckout:canCheckout(record),customer:record.customer,notes:record.notes,scopeNotes:record.scopeNotes,termsVersion:record.termsVersion,termsAcceptance:record.termsAcceptance,confirmedAt:record.confirmedAt,selection:record.selection,scheduling:record.scheduling,payment:{...record.payment,...(record.payment.reminder&&['scheduling','cancelling'].includes(record.payment.reminder.status)&&record.payment.reminder.updatedAt+60000<=clock()?{reminder:{...record.payment.reminder,status:record.payment.reminder.status==='scheduling'?'schedule_unknown':'cancel_unknown'}}:{})},email:record.email,...(usesFullPrepayment(record)?{coverageReview:record.coverageReview,reviewReasons:record.reviewReasons||[],manualReviewRequired:record.coverageReview==='outside'&&!record.coverageReviewedAt,canStart:['paid','test_paid'].includes(record.payment.status)&&!['cancelled','expired','completed'].includes(record.status),canSettleWork:['paid','test_paid'].includes(record.payment.status)&&record.quote.priceType==='estimate'&&!record.workSettlement&&!['cancelled','expired','completed'].includes(record.status)&&minimumBillableHours(record.selection)!==null,workSettlement:record.workSettlement||null,cancellationQuote:cancellationQuote(record)}:{})});
   async function authenticated(id:string,access:string) {if(!safeId.test(id)||!timingEqual(access,token(id)))throw new BookingError('BOOKING_NOT_FOUND',404);const record=await store.get(id);if(!record || record.tokenRevoked)throw new BookingError('BOOKING_NOT_FOUND',404);return record;}
@@ -100,7 +104,7 @@ export function createBookingService({store,tokenSecret,origin,mode='unconfigure
   function eligibleNotification(record:any,job:any) {
     if(job.kind==='customer_access')return job.expiresAt>clock();
     if(!record)return false;
-    if(['payment_ready','payment_reminder'].includes(job.kind))return canCheckout(record)&&(!job.paymentDueAt||job.paymentDueAt===record.payment.paymentDueAt);
+    if(['payment_ready','payment_reminder'].includes(job.kind))return canCheckout(record)&&(!record.dashboard||(job.kind==='payment_ready'?record.dashboard.paymentReadyJobId===job.id:record.dashboard.reminderJobId===job.id))&&(!job.paymentDueAt||job.paymentDueAt===record.payment.paymentDueAt);
     if(job.kind==='extra_payment_ready')return usesFullPrepayment(record)&&record.payment.extraPayment?.status==='pending'&&!['cancelled','expired'].includes(record.status);
     if(job.kind==='receipt')return ['paid','test_paid'].includes(record.payment.status);
     if(job.kind!=='notification')return true;
@@ -260,6 +264,7 @@ export function createBookingService({store,tokenSecret,origin,mode='unconfigure
       if(!operatorId || (holdExpiresAt!==undefined&&(!Number.isFinite(Date.parse(holdExpiresAt)) || Date.parse(holdExpiresAt)<=clock() || Date.parse(holdExpiresAt)>clock()+7*86400000)))throw new BookingError('INVALID_HOLD');
       const saved=await store.mutateWithMail(id,record=>{
         if(expectedRevision!==undefined&&record.revision!==expectedRevision)throw new BookingError('BOOKING_CHANGED',409);
+        if(record.dashboard)throw new BookingError('DASHBOARD_ACTION_REQUIRED',409);
         const confirmedAt=clock(),start=validateAppointment(record.scheduling.date,record.scheduling.time,confirmedAt);
         if(['cancelled','expired','completed'].includes(record.status)||record.quote.totalCents===null||record.quote.manualReviewReasons.length)throw new BookingError('MANUAL_REVIEW_REQUIRED',409);
         if(record.checkout)throw new BookingError('CHECKOUT_ALREADY_STARTED',409);
@@ -300,6 +305,7 @@ export function createBookingService({store,tokenSecret,origin,mode='unconfigure
       const reviewedLanguage=scopeLanguage?language(scopeLanguage):undefined;
       return store.mutateWithMail(id,record=>{
         if(expectedRevision!==undefined&&record.revision!==expectedRevision)throw new BookingError('BOOKING_CHANGED',409);
+        if(record.dashboard)throw new BookingError('DASHBOARD_ACTION_REQUIRED',409);
         if(record.checkout || !record.quote.manualReviewReasons.length || ['cancelled','expired','completed'].includes(record.status))throw new BookingError('MANUAL_QUOTE_NOT_AVAILABLE',409);
         if(emailCollectionEnabled&&reviewedLanguage!==record.language)throw new BookingError('SCOPE_LANGUAGE_MISMATCH');
         if(usesFullPrepayment(record)&&totalCents<(record.quote.fromPriceCents||0))throw new BookingError('INVALID_APPROVED_PRICE');
@@ -313,6 +319,7 @@ export function createBookingService({store,tokenSecret,origin,mode='unconfigure
         if(!usesFullPrepayment(record))throw new BookingError('LEGACY_BOOKING_REVIEW_REQUIRED',409);
         if(record.workSettlement){if(record.workSettlement.actualHours===actualHours)return record;throw new BookingError('WORK_ALREADY_SETTLED',409);}
         if(!operatorId||record.revision!==expectedRevision)throw new BookingError('BOOKING_CHANGED',409);
+        if(record.dashboard&&!record.dashboardExecution?.startedAt)throw new BookingError('SERVICE_NOT_STARTED',409);
         if(!['paid','test_paid'].includes(record.payment.status)||record.quote.priceType!=='estimate'||['cancelled','expired'].includes(record.status))throw new BookingError('WORK_SETTLEMENT_NOT_AVAILABLE',409);
         let result;try{result=settledHourlyQuote(record.selection,actualHours,record.payment.billingPeriod?.visits||1);}catch{throw new BookingError('INVALID_ACTUAL_HOURS');}
         const netPaid=record.payment.amountPaidCents-(record.payment.refundedCents||0);
@@ -407,6 +414,7 @@ export function createBookingService({store,tokenSecret,origin,mode='unconfigure
     },
     async changeEmailLanguage(id:string,access:string,input:any) {
       const record=await authenticated(id,access);
+      if(record.dashboard)throw new BookingError('DASHBOARD_LANGUAGE_FROZEN',409);
       const snapshot=selectedEmailSnapshot(language(input?.language));
       const next=await store.updateLanguageAndPending(id,snapshot,clock(),notification=>({
         ...notification,languageSnapshot:snapshot,
@@ -491,7 +499,7 @@ export function createBookingService({store,tokenSecret,origin,mode='unconfigure
   return service;
 }
 
-interface Runtime { service:ReturnType<typeof createBookingService>|null; recovery:any; handleRecovery:any; store:BookingStore|null; auth:any; origin:string; mode:string; paymentReady:boolean; emailReady:boolean; customerAccess:boolean; secret:string; }
+interface Runtime { dashboard?:ReturnType<typeof createDashboardService>; service:ReturnType<typeof createBookingService>|null; recovery:any; handleRecovery:any; store:BookingStore|null; auth:any; origin:string; mode:string; paymentReady:boolean; emailReady:boolean; customerAccess:boolean; secret:string; }
 export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.now,schedulePaymentEmails}:{env?:NodeJS.ProcessEnv;fetcher?:typeof fetch;clock?:()=>number;schedulePaymentEmails?:PaymentEmailScheduler}={}) {
   let initialization:Promise<Runtime>|null=null;
   let operatorAuth:Promise<import('firebase-admin/auth').Auth>|null=null;
@@ -545,6 +553,8 @@ export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.
       }):null;
       const emailCollection=collectionConfiguration(env,origin);
       const service=createBookingService({store,tokenSecret:secret,origin,mode,payment,sendEmail,sender:env.BOOKING_EMAIL_FROM,clock,emailCollectionEnabled:emailCollection.enabled,paymentNotificationsEnabled:env.BOOKING_EMAIL_COLLECTION_PAYMENTS_ENABLED==='true'});
+      const checkoutOrigins=paymentReady?[`https://${env.PAYREXX_INSTANCE}.payrexx.com`,`https://${env.PAYREXX_INSTANCE}.payrexx.ch`]:[];
+      const dashboard=createDashboardService({store:createDashboardStore(db),bookingService:service,bookingStore:store,origin,mode,paymentReady,emailReady,emailReplies:emailReady&&emailCollection.enabled,allowedCheckoutOrigins:checkoutOrigins,validateAppointment,clock});
       const remindersEnabled=env.BOOKING_RECOVERY_REMINDERS_ENABLED==='true'&&(env.RESEND_WEBHOOK_SECRET||'').length>=32&&Boolean(suppressionScope(env));
       const recovery=emailReady&&(env.RECOVERY_TOKEN_SECRET||'').length>=32&&(env.CRON_SECRET||'').length>=32?createRecoveryService({store:createFirestoreRecoveryStore(db),calculatePrice,sendEmail,resolveBookingForRecovery:service.resolveBookingForRecovery,publicBaseUrl:origin,sender:env.BOOKING_EMAIL_FROM!,tokenSecret:env.RECOVERY_TOKEN_SECRET!,remindersEnabled,emailCollection,clock}):null;
       const customerAccess=env.BOOKING_CUSTOMER_ACCESS_ENABLED==='true'&&emailReady&&Boolean(recovery);
@@ -564,7 +574,7 @@ export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.
         return session&&remote?{rateKey:remote}:null;
       }}:{})});
       diagnostic('ready');
-      return {service,recovery,store,auth,origin,mode,paymentReady,emailReady,customerAccess,handleRecovery,secret};
+      return {service,dashboard,recovery,store,auth,origin,mode,paymentReady,emailReady,customerAccess,handleRecovery,secret};
     }catch(cause){diagnostic(phase,cause);return disabled;}
   })();
   const getOperatorAuth=()=>operatorAuth||=(async()=>{
@@ -574,13 +584,16 @@ export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.
     return getAuth(app);
   })().catch(error=>{operatorAuth=null;throw error;});
   const operator=createBookingOperatorHandler({getRuntime:initialize,getAuth:getOperatorAuth,validCapture:(req,runtime)=>Boolean(cookieSession(req.get('cookie')||'',runtime.secret,clock())),clock});
+  const dashboardHandler=createDashboardHandler({getRuntime:initialize,getAuth:getOperatorAuth,validCapture:(req,runtime)=>Boolean(cookieSession(req.get('cookie')||'',runtime.secret,clock())),schedule:schedulePaymentEmails,clock});
+  const dashboardAccess=createDashboardAccessHandler({getRuntime:initialize,getAuth:getOperatorAuth,validCapture:(req,runtime)=>Boolean(cookieSession(req.get('cookie')||'',runtime.secret,clock())),schedule:schedulePaymentEmails,clock});
   let accessRecovery:any=null;
   const recoveryOptions=(runtime:Runtime)=>({secret:runtime.secret,origin:runtime.origin,store:runtime.store!,resolveBookingAccess:(id:string)=>runtime.service!.browserAccess(id),clock});
   const recoveryAccess=(runtime:Runtime)=>accessRecovery||=createBookingAccessRecovery(recoveryOptions(runtime));
   async function middleware(req:Request,res:Response,next:any) {
-    if(!/^\/api\/(?:booking(?:\/|$)|bookings\/activity|recovery\/|customer\/)/.test(req.path)&&req.path!=='/recovery/unsubscribe')return next();
+    if(!/^\/api\/(?:booking(?:\/|$)|kraken-dashboard(?:\/|$)|bookings\/activity|recovery\/|customer\/)/.test(req.path)&&req.path!=='/recovery/unsubscribe')return next();
     privateResponse(res);
     try {
+      if(req.path.startsWith('/api/kraken-dashboard/'))return await dashboardAccess(req,res,()=>dashboardHandler(req,res,next));
       if(req.path.startsWith('/api/booking/operator/'))return await operator(req,res,next);
       if(req.path==='/api/booking/maintenance') {
         res.set('X-Robots-Tag','noindex, nofollow');
@@ -591,6 +604,7 @@ export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.
         const runtime=await initialize();
         if(!runtime.service || !runtime.emailReady)throw new BookingError('EMAIL_NOT_CONFIGURED',503);
         const deadlineAt=performance.now()+180000;
+        await runtime.dashboard?.runEffects(3);
         const booking=await runtime.service.runDue({limit:6,deadlineAt});
         const recovery=await runtime.recovery?.runDue({limit:6,deadlineAt})||{sent:0,cancelled:0,deferred:0,failed:0,unknown:0};
         return res.json({booking:{sent:booking.sent,unknown:booking.unknown},recovery});
@@ -736,7 +750,7 @@ export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.
       return res.json(await applyVerifiedSuppression({event,id,fingerprint:digest(req.body.toString('utf8')),domain,store:runtime.store,recovery:runtime.recovery,now:clock()}));
     }catch(cause){return res.status(cause instanceof BookingError?cause.status:503).json({code:cause instanceof BookingError?cause.code:'EMAIL_WEBHOOK_UNAVAILABLE'});}
   };
-  return {middleware:middleware as RequestHandler,webhook,emailWebhook,initialize,async runDue(){const runtime=await initialize();const deadlineAt=performance.now()+180000;return {booking:await runtime.service?.runDue({limit:6,deadlineAt})||{disabled:true},recovery:await runtime.recovery?.runDue({limit:6,deadlineAt})||{disabled:true}};}};
+  return {middleware:middleware as RequestHandler,webhook,emailWebhook,initialize,async runDue(){const runtime=await initialize();const deadlineAt=performance.now()+180000;await runtime.dashboard?.runEffects(3);return {booking:await runtime.service?.runDue({limit:6,deadlineAt})||{disabled:true},recovery:await runtime.recovery?.runDue({limit:6,deadlineAt})||{disabled:true}};}};
 }
 
 function cookieSession(header:string,secret:string,now:number) {

@@ -27,7 +27,7 @@ function selectionData(selection:any,quote:any) {
   const known=(quote?.lines||[]).filter((line:any)=>line.id!=='approved-manual-quote');
   const extras=languageMap(language=>known.map((line:any)=>`${bookingLineLabel(language,line)} × ${line.quantity}`));
   return {service:emailService(selection),...(selection?.rooms?{rooms:selection.rooms}:{}),...(selection?.areaM2?{areaM2:selection.areaM2}:{}),extras,
-    ...(selection?.service==='regular'?{frequency:languageMap(language=>bookingText(language,selection.frequency))}:{})};
+    ...(selection?.service==='regular'&&['weekly','fortnightly','monthly','once'].includes(selection.frequency)?{frequency:languageMap(language=>bookingText(language,selection.frequency))}:{})};
 }
 function financialData(quote:any,payment:any={},settlement:any=null):any {
   const total=settlement?.finalTotalCents ?? payment.totalDueCents ?? quote?.totalPayableCents ?? quote?.totalCents;

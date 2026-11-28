@@ -45,6 +45,8 @@ export function createBookingOperatorHandler({getRuntime,getAuth,validCapture,cl
       if(!match||!idPattern.test(match[1]))throw new BookingError('NOT_FOUND',404);
       const id=match[1];
       if(req.method==='GET'&&!match[2])return res.json(await details(id));
+      // Dashboard orders have their own acceptance, revision, audit and refund reservations.
+      if(req.method==='POST'&&match[2]){const record=await runtime.store.get(id);if(!record)throw new BookingError('BOOKING_NOT_FOUND',404);if(record.dashboard)throw new BookingError('DASHBOARD_ACTION_REQUIRED',409);}
       if(req.method==='POST'&&match[2]==='/confirm'){
         bodyOnly(req.body,['expectedRevision','holdExpiresAt','availabilityChecked','billingPeriod']);
         if(req.body.availabilityChecked!==true)throw new BookingError('AVAILABILITY_REVIEW_REQUIRED');

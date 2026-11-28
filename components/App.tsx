@@ -46,7 +46,7 @@ const ApprovedServices = lazyWithRetry(() => import('./services/ApprovedServices
 const MovingServicesPage = lazyWithRetry(() => import('./home/MovingServicesPage'));
 const LoginPage = lazyWithRetry(() => import('./LoginPage'));
 const RegisterPage = lazyWithRetry(() => import('./RegisterPage'));
-const Dashboard = lazyWithRetry(() => import('./Dashboard'));
+const Dashboard = lazyWithRetry(() => import('./account/AccountDashboard'));
 const GDPRPage = lazyWithRetry(() => import('./GDPRPage'));
 const TermsPage = lazyWithRetry(() => import('./TermsPage'));
 const ImpressumPage = lazyWithRetry(() => import('./ImpressumPage'));
@@ -154,6 +154,7 @@ const PATH_TO_PAGE_MAP: Record<string, string> = {
   '/login': 'login',
   '/register': 'register',
   '/dashboard': 'dashboard',
+  '/admin': 'admin',
   '/review-invite': 'review-invite',
   '/reviews': 'review-invite',
   '/reviewsvip': 'review-invite',
@@ -184,6 +185,7 @@ const PAGE_TO_PATH_MAP: Record<string, string> = {
   'login': '/login',
   'register': '/register',
   'dashboard': '/dashboard',
+  'admin': '/admin',
   'review-invite': '/reviews',
 };
 
@@ -250,30 +252,9 @@ const App: React.FC = () => {
       setSeoCityId(parsed.cityId);
       setSeoServiceId(parsed.serviceId);
       
-      const isReviewUser = typeof window !== 'undefined' && localStorage.getItem('kraken_review_user') === 'true';
-      const isStaff = user?.staff === true;
-
-      // Guard dashboard access
-      if (targetPage === 'dashboard') {
-        if (authLoading) {
-          setPage('dashboard');
-        } else if (!user) {
-          setPage('login');
-          if (window.location.pathname !== '/login') {
-            changeLocation('/login', languageFromSearch(window.location.search) || language, true);
-          }
-        } else if (isReviewUser && !isStaff) {
-          // Strictly block dashboard access for reviewers and redirect to home
-          setPage('home');
-          if (window.location.pathname !== '/') {
-            changeLocation('/', languageFromSearch(window.location.search) || language, true);
-          }
-        } else {
-          setPage('dashboard');
-        }
-      } else {
-        setPage(targetPage);
-      }
+      // Private routes resolve Firebase identity inside their own boundary.
+      // A local review flag cannot grant or remove access to account records.
+      setPage(targetPage);
       if (!window.location.hash) window.scrollTo(0, 0);
     };
 
@@ -302,9 +283,6 @@ const App: React.FC = () => {
   }, [page]);
 
   const handleNavigate = useCallback((targetPage: string) => {
-    const isReviewUser = typeof window !== 'undefined' && localStorage.getItem('kraken_review_user') === 'true';
-    const isStaff = user?.staff === true;
-
     if (targetPage.startsWith('/')) {
       const destination = changeLocation(targetPage, language);
       const parsed = parsePath(destination.pathname);
@@ -315,23 +293,6 @@ const App: React.FC = () => {
       return;
     }
 
-    if (targetPage === 'dashboard') {
-      if (!user) {
-        const loginPath = PAGE_TO_PATH_MAP['login'] || '/login';
-        changeLocation(loginPath, language);
-        setPage('login');
-        if (!window.location.hash) window.scrollTo(0, 0);
-        return;
-      }
-      if (isReviewUser && !isStaff) {
-        // Prevent review-logged users from opening dashboard
-        const homePath = '/';
-        changeLocation(homePath, language);
-        setPage('home');
-        if (!window.location.hash) window.scrollTo(0, 0);
-        return;
-      }
-    }
     
     const targetPath = PAGE_TO_PATH_MAP[targetPage] || '/';
     changeLocation(targetPath, language);
@@ -379,22 +340,9 @@ const App: React.FC = () => {
             case 'clients':
               return <LoginPage onNavigate={handleNavigate} />;
             case 'dashboard':
-              if (authLoading) {
-                return (
-                  <div id="auth-loading-screen" className="min-h-screen flex flex-col items-center justify-center bg-slate-50 p-6 text-center">
-                    <div className="relative w-16 h-16 mb-6">
-                      <div className="absolute inset-0 rounded-full border-4 border-blue-600/10"></div>
-                      <div className="absolute inset-0 rounded-full border-4 border-t-blue-600 border-r-blue-600 animate-spin"></div>
-                    </div>
-                    <h3 className="text-lg font-semibold text-slate-800 font-sans">Lade Kraken PFM...</h3>
-                    <p className="text-slate-500 text-sm mt-1 max-w-xs font-sans">Einen Moment bitte, während die Verbindung hergestellt wird.</p>
-                  </div>
-                );
-              }
-              if (!user) {
-                return <LoginPage onNavigate={handleNavigate} />;
-              }
-              return <Dashboard />;
+              return <Dashboard onNavigate={handleNavigate} />;
+            case 'admin':
+              return <Dashboard admin onNavigate={handleNavigate} />;
             case 'login':
               return <LoginPage onNavigate={handleNavigate} />;
             case 'register':
@@ -432,18 +380,19 @@ const App: React.FC = () => {
 };
 
   const isReviewPage = page === 'review-invite';
+  const isAccountPage = ['login','register','dashboard','admin','customer-access'].includes(page);
   const isLocalSeo = ['region-hub', 'municipality-page', 'coverage-hub', 'seo-landing'].includes(page);
   const isApprovedHome = isLocalSeo || ['home', 'approved-services', 'moving-services', 'about', 'kontakt', 'consultation', 'calculator-demo', 'customer-access'].includes(page);
 
   return (
     <div className="bg-slate-50 text-gray-800 relative">
-      {mounted && !isReviewPage && (
+      {mounted && !isReviewPage && !isAccountPage && (
         <Suspense fallback={null}>
           <FloatingMascot currentPage={page} cart={cart} onNavigate={handleNavigate} seoCityId={seoCityId} />
         </Suspense>
       )}
       
-      {!isReviewPage && !isApprovedHome && <Header onNavigate={handleNavigate} currentPage={page as any} />}
+      {!isReviewPage && !isApprovedHome && !isAccountPage && <Header onNavigate={handleNavigate} currentPage={page as any} />}
       {isLocalSeo && <div className="kraken-home"><ApprovedHeader onNavigate={handleNavigate} page="local" /></div>}
       {renderPage()}
       <Footer onNavigate={handleNavigate} contactPage={page === 'kontakt'} />

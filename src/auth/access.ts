@@ -8,5 +8,5 @@ export function isStaffIdentity(identity: { email?: string | null; emailVerified
 /** Public service pages do not need to load Firebase or resolve a customer session. */
 export function needsAuthSession(pathname: string): boolean {
   const path = pathname.replace(/^\/(en|es|fr|it|pt)(?=\/|$)/, '');
-  return /^\/(login|register|dashboard|admin)(?:\/|$)/.test(path);
+  return /^\/(login|register|dashboard|admin|customer-access)(?:\/|$)/.test(path);
 }
