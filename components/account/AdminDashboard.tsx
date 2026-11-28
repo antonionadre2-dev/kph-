@@ -5,6 +5,7 @@ import { Badge, Empty, ErrorText, FormField, Icon, Modal, Money } from './ui';
 import './admin.css';
 import { useTranslation } from '../../i18n';
 import { adminCopy, adminLanguage, adminServices, ADMIN_LOCALE_NAMES as LOCALE_NAMES, type AdminTranslator } from './adminCopy';
+import ContactEnquiries from './ContactEnquiries';
 
 type Filter = 'all' | 'requested' | 'payment' | 'refund' | 'mail';
 type DialogAction = 'confirm' | 'propose_date' | 'cancel' | 'start' | 'complete' | 'request_refund' | 'retry_message';
@@ -201,7 +202,7 @@ export default function AdminDashboard(props: PageProps) {
           <p className="muted">{t("Los importes netos son cobros menos devoluciones; no incluyen costes ni representan beneficio.")}</p>
         </section> : <ErrorText error={t("Hay un registro financiero incoherente. Actualiza y revisa antes de mostrar la caja.")}/>)}
 
-        {tab === 'messages' && <section aria-labelledby="messages-heading">
+        {tab === 'messages' && <>{data.session.role === 'admin' && <ContactEnquiries enquiries={data.contactEnquiries || []} locale={locale}/>}<section aria-labelledby="messages-heading">
           <div className="section-heading"><h2 id="messages-heading">{t("Cada conversación, con su encargo")}</h2><span className="muted">{failedMessages.length}{' '}{t("incidencias")}</span></div>
           <div className="stack">{data.bookings.filter(booking => data.messages.some(message => message.bookingId === booking.id)).map(booking => {
             const messages = data.messages.filter(message => message.bookingId === booking.id);
@@ -209,7 +210,7 @@ export default function AdminDashboard(props: PageProps) {
             return <button className={`card admin-thread-card ${selected?.id === booking.id ? 'selected' : ''}`} key={booking.id} onClick={() => selectBooking(booking)}><span className="icon-tile"><Icon name="mail"/></span><span><strong>{booking.reference} · {customerName(props, booking, t)}</strong><small>{last.text}</small><small>{LOCALE_NAMES[booking.locale]} · {dateLabel(last.createdAt)}</small></span><span className={`badge ${messages.some(m => m.delivery === 'failed') ? 'danger' : 'neutral'}`}>{messages.some(m => m.delivery === 'failed') ? t("Revisar envío") : `${messages.length} ${t('mensajes')}`}</span></button>;
           })}</div>
           {!data.messages.length && <Empty title={t("No hay mensajes todavía")} text={t("Abre un encargo para empezar una conversación vinculada a su referencia.")}/>}
-        </section>}
+        </section></>}
 
         {tab === 'settings' && <section aria-labelledby="settings-heading" className="stack">
           <div className="section-heading"><h2 id="settings-heading">{t("Tu operativa, sin sorpresas")}</h2></div>

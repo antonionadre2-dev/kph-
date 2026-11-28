@@ -10,6 +10,7 @@ import {bookingAppointmentStart,notificationForBooking,selectedEmailSnapshot} fr
 import {digest} from './booking-store.ts';
 import {catalogs} from '../integrations/email-collection/index.mjs';
 import {mailRetryBlock} from './booking-mail-safety.ts';
+import {contactEnquiryDTO} from './dashboard-contact.ts';
 
 export interface DashboardActor{uid:string;email:string;name:string;verified:boolean;admin:boolean;locale?:string}
 export function createDashboardService({store,bookingService,bookingStore,origin,mode,paymentReady,emailReady,emailReplies,allowedCheckoutOrigins=[],validateAppointment,clock=Date.now}:{store:DashboardStore;bookingService:any;bookingStore:any;origin:string;mode:string;paymentReady:boolean;emailReady:boolean;emailReplies:boolean;allowedCheckoutOrigins:string[];validateAppointment:any;clock?:()=>number}){
@@ -56,9 +57,9 @@ export function createDashboardService({store,bookingService,bookingStore,origin
   capabilities,
   async load(actor:DashboardActor){
    if(!actor.verified&&!actor.admin)throw new DashboardError('EMAIL_VERIFICATION_REQUIRED',403);
-   const [profile,properties,records,messages,events,profiles]=await Promise.all([
+   const [profile,properties,records,messages,events,profiles,contacts]=await Promise.all([
     store.get(C.profiles,actor.uid),store.list(C.properties,actor.admin?undefined:'ownerId',actor.uid),store.list(C.bookings,actor.admin?undefined:'ownerUid',actor.uid),
-    store.list(C.messages,actor.admin?undefined:'ownerUid',actor.uid),store.list(C.audit,actor.admin?undefined:'ownerUid',actor.uid),actor.admin?store.list(C.profiles):Promise.resolve([])]);
+    store.list(C.messages,actor.admin?undefined:'ownerUid',actor.uid),store.list(C.audit,actor.admin?undefined:'ownerUid',actor.uid),actor.admin?store.list(C.profiles):Promise.resolve([]),actor.admin?store.listContactEnquiries():Promise.resolve([])]);
    const permitted=records.filter((r:any)=>actor.admin||r.ownerUid===actor.uid),ids=new Set(permitted.map((r:any)=>r.bookingId));
    const customers=new Map<string,any>();
    for(const row of profiles)customers.set(row.id,{id:row.id,name:row.name,email:row.email,phone:row.phone||'',locale:row.locale,isTest:row.isTest===true});
@@ -75,7 +76,7 @@ export function createDashboardService({store,bookingService,bookingStore,origin
      shownMessages.push({id:`mail:${job.id}`,bookingId:r.bookingId,author:'system',text:title,createdAt:new Date(job.createdAt||job.preparedAt||(job.kind==='request'?r.createdAt:r.confirmedAt)||r.createdAt).toISOString(),delivery:deliveryFor(job.status),locale:selected});
     }
    }
-   return{session:{uid:actor.uid,role:actor.admin?'admin':'customer',name:profile?.name||actor.name,email:actor.email,locale:profile?.locale||actor.locale||'de'},customers:[...customers.values()],properties:properties.filter((p:any)=>actor.admin||p.ownerId===actor.uid),bookings:permitted.map(bookingDTO),messages:shownMessages,audit:events.filter((e:any)=>ids.has(e.bookingId)),capabilities};
+   return{session:{uid:actor.uid,role:actor.admin?'admin':'customer',name:profile?.name||actor.name,email:actor.email,locale:profile?.locale||actor.locale||'de'},customers:[...customers.values()],properties:properties.filter((p:any)=>actor.admin||p.ownerId===actor.uid),bookings:permitted.map(bookingDTO),messages:shownMessages,audit:events.filter((e:any)=>ids.has(e.bookingId)),capabilities,...(actor.admin?{contactEnquiries:contacts.map(contactEnquiryDTO).filter((row):row is NonNullable<typeof row>=>row!==null).sort((a,b)=>(b.createdAt||'').localeCompare(a.createdAt||''))}:{})};
   },
   async property(actor:DashboardActor,key:string,input:any,id?:string,expected?:number,archive=false){
    const value=archive?null:propertyInput(input),propertyId=id||uidId();

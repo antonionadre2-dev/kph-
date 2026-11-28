@@ -103,3 +103,25 @@ test('admin CSS cannot alter public-page selectors', () => {
   const source = readFileSync(new URL('../components/account/admin.css', import.meta.url), 'utf8');
   postcss.parse(source).walkRules(rule => { for (const selector of rule.selectors) assert.ok(selector.trim().startsWith('.kr-account '), selector); });
 });
+
+test('contact inbox renders six languages with explicit request semantics and manual email/phone links only',()=>{
+ const contact={id:'local-contact',reference:'KCT-'+'A'.repeat(20),name:'Synthetic contact',email:'contact@example.test',phone:'+41 77 000 00 00',service:'windows',postalCode:'8203',message:'Synthetic request\nSecond line',subject:'Original enquiry',locale:'fr',channel:'phone',effectiveChannel:'email',createdAt:'2026-11-28T10:00:00.000Z'};
+ for(const language of ['de','en','es','fr','it','pt']){
+  const html=render('messages',{bookings:[],customers:[],properties:[],contactEnquiries:[contact]},language),t=adminCopy(language);
+  assert.ok(html.includes(t('Consultas de Contacto')),language);assert.ok(html.includes(t('Consultas recibidas desde el formulario. No son reservas ni confirman fechas o pagos.')),language);assert.ok(html.includes('Synthetic contact'));assert.ok(html.includes(contact.reference));assert.match(html,/href="mailto:contact%40example.test"/);assert.match(html,/href="tel:\+41770000000"/);
+  const inbox=html.match(/<section class="admin-contact-enquiries"[\s\S]*?<\/section>/)?.[0]||'';assert.ok(inbox);assert.doesNotMatch(inbox,/<form|<button|aria-pressed|Registrar mensaje|paymentStatus|verified/);assert.ok(inbox.includes('Français'));
+ }
+});
+
+test('contact inbox escapes content, preserves absent historical data, and is hidden for customer sessions',()=>{
+ const contact={id:'legacy-contact',reference:null,name:'<script>name</script>',email:'person?bcc=other@example.test',phone:'',service:null,postalCode:'',message:'<img src=x onerror=alert(1)>',subject:'Original <subject>',locale:'de',channel:null,effectiveChannel:null,createdAt:null};
+ const html=render('messages',{bookings:[],contactEnquiries:[contact]},'es');assert.match(html,/&lt;script&gt;name&lt;\/script&gt;/);assert.match(html,/&lt;img src=x onerror=alert\(1\)&gt;/);assert.doesNotMatch(html,/<script>|<img src=x|href="mailto:[^"]*\?bcc=/);assert.match(html,/href="mailto:person%3Fbcc%3Dother%40example.test"/);assert.match(html,/Sin fecha registrada/);
+ const denied=render('messages',{session:{uid:'local-customer',role:'customer',name:'Customer',email:'customer@example.test',locale:'es'},contactEnquiries:[contact]},'es');assert.doesNotMatch(denied,/admin-contact-enquiries|Original &lt;subject&gt;|person%3Fbcc/);
+ assert.match(render('messages',{bookings:[],contactEnquiries:[]},'es'),/Todavía no hay consultas de Contacto/);
+});
+
+test('the owner personal-area projection drops the staff contact inbox without changing source data',async()=>{
+ const {personalDashboardData}=await import('../components/account/DashboardShell.tsx');
+ const data={session:{uid:'owner',role:'admin',name:'Owner',email:'owner@example.test',locale:'de'},customers:[],properties:[],bookings:[],messages:[],audit:[],contactEnquiries:[{id:'staff-only-contact',message:'Private contact enquiry'}]};
+ const personal=personalDashboardData(data);assert.equal(Object.hasOwn(personal,'contactEnquiries'),false);assert.equal(data.contactEnquiries.length,1);
+});

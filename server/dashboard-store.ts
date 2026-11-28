@@ -10,6 +10,8 @@ export function createDashboardStore(db:Firestore){
  return {
   async get(name:string,id:string){return(await collection(name).doc(id).get()).data()||null;},
   async list(name:string,field?:string,value?:any){const q=field?collection(name).where(field,'==',value):collection(name);const rows=(await q.limit(501).get()).docs;if(rows.length>500)throw new DashboardError('DATASET_LIMIT_REACHED',503);return rows.map(d=>d.data());},
+  /** Staff-only service calls this method; preserve real IDs for older contact records too. */
+  async listContactEnquiries(){const rows=(await collection('contact_messages').limit(501).get()).docs;if(rows.length>500)throw new DashboardError('DATASET_LIMIT_REACHED',503);return rows.map(d=>({...d.data(),id:d.id||d.data()?.id}));},
   /** Domain state, audit and idempotent response commit together. No network provider call belongs here. */
   async transact(actor:string,operation:string,key:string,payload:any,work:(tx:any)=>Promise<any>){
    const operationId=crypto.createHash('sha256').update(`${actor}\n${operation}\n${key}`).digest('hex'),fingerprint=canonicalHash(payload),ref=collection(DASHBOARD_COLLECTIONS.operations).doc(operationId);

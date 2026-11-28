@@ -34,3 +34,12 @@ test('dashboard IDs and production transport reject traversal and non-loopback H
   const gateway=createHttpGateway({origin,getIdToken:async()=>'synthetic-token',signOut:async()=>{},fetchImpl:async()=>{throw new Error('No request expected');}});
   await assert.rejects(gateway.sendMessage('../admin','synthetic','synthetic-key-one'),{code:'INVALID_ID'});
 });
+
+test('optional contact inbox is compatible with older payloads and accepted only as an admin array',async()=>{
+ for(const response of [data,{...data,session:{...data.session,role:'admin'},contactEnquiries:[]}]){
+  const gateway=createHttpGateway({origin,expectedUid:'uid-one',getIdToken:async()=>'synthetic-token',signOut:async()=>{},fetchImpl:async()=>Response.json({data:response})});assert.deepEqual(await gateway.load(),response);
+ }
+ for(const response of [{...data,contactEnquiries:[]},{...data,session:{...data.session,role:'admin'},contactEnquiries:{secret:'not-an-array'}}]){
+  const gateway=createHttpGateway({origin,expectedUid:'uid-one',getIdToken:async()=>'synthetic-token',signOut:async()=>{},fetchImpl:async()=>Response.json({data:response})});await assert.rejects(gateway.load(),{code:'INVALID_SERVER_DATA'});
+ }
+});

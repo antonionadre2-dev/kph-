@@ -211,3 +211,15 @@
 .kr-account .admin-billing-period legend { font-weight: 700; font-size: .95rem; }
 .kr-account .admin-action-form fieldset p { margin: 0; }
 .kr-account .admin-detail-card .badge + .admin-detail-row { margin-top: 12px; }
+.kr-account .admin-contact-enquiries { margin-bottom: 32px; }
+.kr-account .admin-contact-enquiries > p { font-size: .9rem; line-height: 1.6; }
+.kr-account .admin-contact-card { min-width: 0; padding: 22px!important; }
+.kr-account .admin-contact-card header { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.kr-account .admin-contact-card h3 { margin: 0 0 9px; font-size: 1.1rem; }
+.kr-account .admin-contact-card time { color: #53657a; font-size: .875rem; }
+.kr-account .admin-contact-card .admin-definition { margin: 18px 0; }
+.kr-account .admin-contact-card .admin-definition > div { flex-wrap: wrap; }
+.kr-account .admin-contact-card .admin-definition dd { min-width: 0; overflow-wrap: anywhere; }
+.kr-account .admin-contact-message { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
+.kr-account .admin-contact-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.kr-account .admin-contact-actions a { max-width: 100%; text-decoration: none; }

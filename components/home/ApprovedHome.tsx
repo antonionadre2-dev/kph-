@@ -5,7 +5,7 @@ import { homeLanguages, homeText, normalizeHomeLanguage } from './homeTranslatio
 import ApprovedHeader from './ApprovedHeader';
 import KrakenServiceIcon from '../KrakenServiceIcon';
 import WhyKrakenSection from './WhyKrakenSection';
-import PublicPriceGuide from '../PublicPriceGuide';
+import KrakenHomePricing from './KrakenHomePricing';
 import { publicEndRoomScope } from '../../src/booking/publicPricingCopy';
 import FeaturedMoveoutOffer from './FeaturedMoveoutOffer';
 import CustomerReviews from './CustomerReviews';
@@ -233,7 +233,7 @@ function ApprovedHome({ onNavigate }: { onNavigate: (page: string) => void }) {
         <article className="service-card home-card"><div className="card-art atlas-panel panel-window" role="img" aria-label={t("Illustration eines sonnigen Fensters mit Reinigungsmitteln")}></div><div className="card-shade"></div><div className="card-content"><span className="card-kicker">{t("Mehr Zeit für Ihr Zuhause")}</span><h3>{t("Ein Zuhause zum")}<br />{t("Durchatmen.")}</h3><p>{t("Klare Fenster. Frische Räume.")}<br />{t("Ein gutes Gefühl beim Heimkommen.")}</p><div className="card-service-links"><a data-service="windows" href={serviceHref('windows')} data-calculator="">{t("Fenster")}</a><a data-service="regular" href={serviceHref('regular')} data-calculator="">{t("Regelmässig")}</a><a data-service="deep" href={serviceHref('deep')} data-calculator="">{t("Grundreinigung")}</a></div></div></article>
       </div>
       <div className="service-note"><svg className="icon" aria-hidden="true"><use href="#i-check"></use></svg><p>{t("Einmalig oder regelmässig: Wir vereinbaren den Umfang passend zu Ihrer Wohnung und Ihrem Alltag.")}</p></div>
-      <PublicPriceGuide language={homeLanguage} id="home-prices" />
+      <KrakenHomePricing language={homeLanguage} id="home-prices" />
     </section>
 
     <WhyKrakenSection t={t} quoteHref={quoteHref} language={homeLanguage} />

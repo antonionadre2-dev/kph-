@@ -38,9 +38,19 @@ export interface ThreadMessage {
   createdAt: string; delivery: 'draft' | 'queued' | 'sent' | 'failed' | 'unknown' | 'demo'; locale: Locale;
 }
 export interface AuditEvent { id: string; bookingId: string; action: string; createdAt: string; actor: string; isTest: boolean }
+/** Read-only contact inbox. The private API includes it only for authorized staff. */
+export interface ContactEnquiry {
+  id: string; reference: string | null; name: string; email: string; phone: string;
+  service: 'windows' | 'end' | 'regular' | 'deep' | 'moving' | 'unsure' | null;
+  postalCode: string; message: string; subject: string; locale: Locale;
+  channel: 'email' | 'phone' | 'whatsapp' | null;
+  effectiveChannel: 'email' | 'phone' | 'whatsapp' | null;
+  createdAt: string | null;
+}
 export interface DashboardData {
   session: Session; customers: Customer[]; properties: Property[]; bookings: Booking[];
   messages: ThreadMessage[]; audit: AuditEvent[];
+  contactEnquiries?: ContactEnquiry[];
   capabilities?: { allowedCheckoutOrigins: string[]; emailReady?: boolean; paymentReady?: boolean; messages?: boolean; emailReplies?: boolean; payments?: boolean; refunds?: boolean };
 }
 export interface QuoteInput { propertyId: string; service: ServiceId; scope: Scope; locale: Locale }

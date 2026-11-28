@@ -8,6 +8,7 @@ import {createBookingService,validateAppointment,BOOKING_TERMS_VERSION} from '..
 import {DashboardError,bookingDTO,isoStart} from '../server/dashboard-domain.ts';
 import {calculatePrice,defaultSelection,PRICING_VERSION} from '../src/booking/pricing.ts';
 import {ledgerSummary} from '../src/dashboard/domain.ts';
+import {contactEnquiryDTO} from '../server/dashboard-contact.ts';
 
 const clone=(v:any)=>structuredClone(v),initial=Date.parse('2026-11-28T10:00:00Z'),requested='2026-12-10T09:00:00.000Z';
 const a:DashboardActor={uid:'customerA',email:'a@example.test',name:'Customer A',verified:true,admin:false};
@@ -17,7 +18,7 @@ const home={name:'Synthetic home',type:'apartment',street:'Testweg',number:'1',p
 /** Faithful serialized Firestore transaction boundary; all external providers below are in-process fakes. */
 function database(){
  const values=new Map<string,any>();let tail=Promise.resolve();
- const snap=(key:string)=>({exists:values.has(key),data:()=>clone(values.get(key)),ref:{key}});
+ const snap=(key:string)=>({id:key.slice(key.lastIndexOf('/')+1),exists:values.has(key),data:()=>clone(values.get(key)),ref:{key}});
  const query=(name:string,filters:any[]=[],max=10000,order?:string,desc=false):any=>({
   doc:(id:string)=>({key:`${name}/${id}`,get:async()=>snap(`${name}/${id}`)}),
   where:(field:string,op:string,value:any)=>query(name,[...filters,[field,op,value]],max,order,desc),limit:(n:number)=>query(name,filters,n,order,desc),orderBy:(field:string,dir='asc')=>query(name,filters,max,field,dir==='desc'),
@@ -217,4 +218,27 @@ test('Firebase token credential failures are 401 for synchronous throws and reje
 test('infrastructure failures remain 503 and diagnostics contain only fixed phase and allowlisted code, never raw SDK details',async()=>{
  const cases=[{phase:'runtime',code:'MODULE_NOT_FOUND',expected:'MODULE_NOT_FOUND'},{phase:'auth',code:'auth/argument-error',expected:'auth/argument-error'},{phase:'auth',code:'ERR_MODULE_NOT_FOUND',expected:'ERR_MODULE_NOT_FOUND'},{phase:'verify',code:'auth/invalid-credential',expected:'auth/invalid-credential'},{phase:'verify',code:'ECONNRESET',expected:'ECONNRESET',async:true},{phase:'verify',code:'PRIVATE_CODE synthetic.firebase.token a@example.test',expected:'unknown',async:true},{phase:'load',code:'firestore/unavailable',expected:'firestore/unavailable'},{phase:'write',code:'auth/internal-error',expected:'auth/internal-error'}],logs:any[]=[],original=console.error;console.error=(...args)=>{logs.push(args);};
  try{for(const item of cases){const error=Object.assign(new Error('PRIVATE_SDK_DETAIL synthetic.firebase.token a@example.test'),{code:item.code});const throwError=()=>{throw error;},dashboard={load:async()=>item.phase==='load'?throwError():{},profile:async()=>throwError()},runtime={dashboard,store:{consumeRate:async()=>true},origin:'https://kraken.example'};const handler=createDashboardHandler({getRuntime:async()=>item.phase==='runtime'?throwError():runtime,getAuth:async()=>{if(item.phase==='auth')throwError();return{verifyIdToken:()=>{if(item.phase==='verify'){if(item.async)return Promise.reject(error);throwError();}return Promise.resolve({uid:a.uid,email:a.email,email_verified:true});}};},validCapture:()=>true});const response=await invoke(handler,'/api/kraken-dashboard/'+(item.phase==='write'?'profile':'dashboard'),item.phase==='write'?{method:'PATCH',body:{input:{name:a.name,phone:'',locale:'es'}}}:{});assert.equal(response.statusCode,503,item.phase+':'+item.expected);assert.equal(response.body.error.code,'DASHBOARD_UNAVAILABLE');assert.deepEqual(logs.at(-1),['[dashboard:unavailable]',{phase:item.phase,errorCode:item.expected}]);assert.doesNotMatch(JSON.stringify(response.body)+JSON.stringify(logs),/PRIVATE_SDK_DETAIL|PRIVATE_CODE|synthetic.firebase.token|a@example/);}assert.equal(logs.length,cases.length);}finally{console.error=original;}
+});
+
+test('contact enquiries load read-only for staff with an allowlist and real document IDs, never as bookings or income',async()=>{
+ const f=fixture();const reference='KCT-'+'A'.repeat(20);
+ f.values.set('contact_messages/contactA',{id:'spoofed-id',reference,name:'Contact person',email:'person@example.test',phone:'+41 77 000 00 00',channel:'phone',effectiveChannel:'phone',service:'windows',postalCode:'8203',message:'Please contact me about windows.',subject:'Window enquiry',language:'fr',status:'new',createdAt:initial,turnstileToken:'private-challenge-token',internalNotes:'private-operator-note',envelope:{token:'private-envelope'},ownerUid:'not-a-dashboard-owner'});
+ f.values.set('contact_messages/legacyContact',{name:'Historical person',email:'legacy@example.test',message:'Historical enquiry remains available.',subject:'Original subject',language:'pt',status:'done',createdAt:{_seconds:initial/1000-60,_nanoseconds:0}});
+ const before=clone([...f.values]),data=await f.service.load(admin);assert.deepEqual([...f.values],before);assert.equal(data.contactEnquiries?.length,2);assert.equal(data.bookings.length,0);assert.equal(data.customers.length,0);assert.equal(ledgerSummary(data.bookings).capturedCents,0);
+ assert.deepEqual(data.contactEnquiries[0],{id:'contactA',reference,name:'Contact person',email:'person@example.test',phone:'+41 77 000 00 00',service:'windows',postalCode:'8203',message:'Please contact me about windows.',subject:'Window enquiry',locale:'fr',channel:'phone',effectiveChannel:'phone',createdAt:new Date(initial).toISOString()});
+ assert.equal(data.contactEnquiries[1].id,'legacyContact');assert.equal(data.contactEnquiries[1].reference,null);assert.equal(data.contactEnquiries[1].channel,null);assert.equal(data.contactEnquiries[1].createdAt,new Date(initial-60000).toISOString());
+ assert.doesNotMatch(JSON.stringify(data),/private-challenge-token|private-operator-note|private-envelope|not-a-dashboard-owner|spoofed-id/);assert.equal(Object.hasOwn(data.contactEnquiries[0],'status'),false);assert.equal(f.calls.checkout,0);assert.equal(f.calls.refund,0);assert.equal(f.calls.emails.length,0);
+});
+
+test('customer loads never query or return the staff contact inbox, including a large unrelated inbox',async()=>{
+ const f=fixture();let contactReads=0;f.store.listContactEnquiries=async()=>{contactReads++;throw Error('Customers must never query contact_messages');};
+ for(const actor of [a,b]){const data=await f.service.load(actor);assert.equal(Object.hasOwn(data,'contactEnquiries'),false);assert.doesNotMatch(JSON.stringify(data),/contact_messages|contactEnquiries/);}assert.equal(contactReads,0);
+ const g=fixture();for(let i=0;i<501;i++)g.values.set('contact_messages/contact'+i,{name:'Synthetic',email:'local@example.test',createdAt:initial,message:'Synthetic enquiry'});
+ await assert.rejects(g.service.load(admin),{code:'DATASET_LIMIT_REACHED'});assert.equal(Object.hasOwn(await g.service.load(a),'contactEnquiries'),false);
+});
+
+test('contact DTO preserves unknown historical fields as empty/null and rejects unsafe email/phone values',()=>{
+ const row=contactEnquiryDTO({id:'legacy',name:'Original name',email:'<script>@example.test',phone:'javascript:alert(1)',service:'invented-service',postalCode:8203,channel:'sms',effectiveChannel:'invented',language:'unknown',createdAt:'not-a-date',reference:'invented-reference',message:'<script>Still only text</script>',admin:true});
+ assert.equal(row?.email,'');assert.equal(row?.phone,'');assert.equal(row?.service,null);assert.equal(row?.postalCode,'');assert.equal(row?.channel,null);assert.equal(row?.effectiveChannel,null);assert.equal(row?.locale,'de');assert.equal(row?.createdAt,null);assert.equal(row?.reference,null);assert.equal(row?.message,'<script>Still only text</script>');assert.equal(Object.hasOwn(row!,'admin'),false);
+ assert.equal(contactEnquiryDTO({id:'sdk-timestamp',createdAt:{toMillis:()=>initial}})?.createdAt,new Date(initial).toISOString());assert.equal(contactEnquiryDTO({id:'bad-timestamp',createdAt:{toMillis:()=>Infinity}})?.createdAt,null);assert.equal(contactEnquiryDTO({id:'huge-timestamp',createdAt:1e30})?.createdAt,null);
 });
