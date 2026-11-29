@@ -10,6 +10,31 @@ import { businessHoursLabel, businessHoursTimeZoneLabel } from '../src/config/bu
 const escape=(value:unknown)=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]!));
 const money=(cents:number)=>`CHF ${(cents/100).toFixed(2)}`;
 
+const MAX_PDF_ATTACHMENT_BYTES = 768 * 1024;
+/** Only server-produced PDFs are accepted. Remote paths and arbitrary payloads
+ * are deliberately excluded; archived bytes are hydrated just before sending. */
+function pdfAttachments(value:unknown):Array<{filename:string;content:string}>|undefined {
+  if(value===undefined)return undefined;
+  const invalid=():never=>{const error=new BookingError('EMAIL_ATTACHMENT_INVALID',400) as BookingError&{definitelyNotSent:boolean};error.definitelyNotSent=true;throw error;};
+  if(!Array.isArray(value)||value.length>2)return invalid();
+  const attachments=value.map(item=>{
+    if(!item||typeof item!=='object'||Array.isArray(item)||Object.keys(item).some(key=>!['filename','content'].includes(key))
+      ||typeof item.filename!=='string'||!/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}\.pdf$/i.test(item.filename)||item.filename.includes('..'))return invalid();
+    let bytes:Buffer;
+    if(Buffer.isBuffer(item.content))bytes=item.content;
+    else if(typeof item.content==='string'){
+      if(!item.content.length||item.content.length>4*Math.ceil(MAX_PDF_ATTACHMENT_BYTES/3)||item.content.length%4!==0
+        ||!/^[A-Za-z0-9+/]+={0,2}$/.test(item.content))return invalid();
+      bytes=Buffer.from(item.content,'base64');
+      if(bytes.toString('base64')!==item.content)return invalid();
+    }else return invalid();
+    if(bytes.length<12||bytes.length>MAX_PDF_ATTACHMENT_BYTES||bytes.subarray(0,5).toString()!=='%PDF-'
+      ||!bytes.subarray(-1024).toString('latin1').includes('%%EOF'))return invalid();
+    return {filename:item.filename,content:bytes.toString('base64')};
+  });
+  return attachments.length?attachments:undefined;
+}
+
 /** Transactional HTML/text reuses the approved six-language Journey copy. */
 export function renderBookingEmail(booking:any, kind:'request'|'receipt', origin:string, token:string) {
   const copy=journeyCopy(booking.language), receipt=kind==='receipt';
@@ -40,7 +65,8 @@ export function createResendEmailAdapter(apiKey:string, fetcher:typeof fetch=fet
   const send = async (message:any)=>{
     let response:Response;
     const from=typeof message.from==='object'?`${JSON.stringify(message.from.name)} <${message.from.email}>`:message.from;
-    try { response=await fetcher('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${apiKey}`,'Content-Type':'application/json','Idempotency-Key':message.idempotencyKey},body:JSON.stringify({from,to:[message.to],subject:message.subject,html:message.html,text:message.text,...(message.replyTo?{reply_to:message.replyTo}:{}),...(message.headers?{headers:message.headers}:{}),...(message.scheduledAt?{scheduled_at:message.scheduledAt}:{})}),signal:AbortSignal.timeout(10000)}); }
+    const attachments=pdfAttachments(message.attachments);
+    try { response=await fetcher('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${apiKey}`,'Content-Type':'application/json','Idempotency-Key':message.idempotencyKey},body:JSON.stringify({from,to:[message.to],subject:message.subject,html:message.html,text:message.text,...(message.replyTo?{reply_to:message.replyTo}:{}),...(message.headers?{headers:message.headers}:{}),...(message.scheduledAt?{scheduled_at:message.scheduledAt}:{}),...(attachments?{attachments}:{})}),signal:AbortSignal.timeout(10000)}); }
     catch { throw new BookingError('EMAIL_OUTCOME_UNKNOWN',503); }
     const parsed=await response.json().catch(()=>null);
     if(!response.ok) {

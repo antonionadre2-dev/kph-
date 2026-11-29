@@ -137,6 +137,7 @@ export function createHttpGateway(options: HttpGatewayOptions): Gateway {
       data.bookings.forEach(assertBooking);
       if(options.expectedUid&&data.session.uid!==options.expectedUid)throw new GatewayError('SESSION_CHANGED','The session has changed.',401);
       if(data.capabilities){
+        if(data.capabilities.invoices!==undefined&&typeof data.capabilities.invoices!=='boolean')throw new GatewayError('INVALID_SERVER_DATA','Invalid invoice capability.',502);
         const configured=data.capabilities.allowedCheckoutOrigins;
         if(!Array.isArray(configured)||configured.length>10||configured.some(value=>typeof value!=='string'))throw new GatewayError('INVALID_SERVER_DATA','Invalid checkout configuration.',502);
         allowedCheckoutOrigins.clear();allowedCheckoutOrigins.add(origin.origin);

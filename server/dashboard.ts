@@ -3,6 +3,7 @@ import {isStaffIdentity} from '../src/auth/access.ts';
 import {DashboardError,only} from './dashboard-domain.ts';
 import type {DashboardActor} from './dashboard-service.ts';
 import {recentRegistration} from './dashboard-onboarding.ts';
+import {BookingInvoiceError} from './booking-invoices.ts';
 const base='/api/kraken-dashboard';
 const id=/^[A-Za-z0-9_-]{1,128}$/;
 const privateHeaders={'Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'};
@@ -24,6 +25,24 @@ export function createDashboardHandler({getRuntime,getAuth,validCapture,schedule
    const actor:DashboardActor={uid:claims.uid,email:claims.email.trim().toLowerCase(),name:typeof claims.name==='string'?claims.name.slice(0,120):claims.email.split('@')[0],verified:claims.email_verified===true,admin:isStaffIdentity({email:claims.email,emailVerified:claims.email_verified===true,admin:claims.admin}),locale:typeof claims.locale==='string'&&['de','en','es','fr','it','pt'].includes(claims.locale.split('-')[0])?claims.locale.split('-')[0]:'de'};
    if(!actor.verified&&!(req.path===base+'/profile'&&req.method==='PATCH'))throw new DashboardError('EMAIL_VERIFICATION_REQUIRED',403);
    if(req.method==='GET'&&req.path===base+'/dashboard'){phase='load';return res.json({data:await runtime.dashboard.load(actor)});}
+   const invoiceRoute=new RegExp('^'+base+'/invoices(?:/([A-Za-z0-9_-]{1,160})(?:/(pdf|receipt))?)?$').exec(req.path);
+   if(req.method==='GET'&&invoiceRoute){
+    phase='load';
+    if(!runtime.invoices||!runtime.invoiceDocuments)throw new DashboardError('INVOICES_UNAVAILABLE',503);
+    if(!await runtime.store.consumeRate(`invoice-read:${actor.uid}`,clock(),3600000,150))throw new DashboardError('TOO_MANY_REQUESTS',429);
+    if(!invoiceRoute[1])return res.json({data:await runtime.invoices.list(actor)});
+    if(!invoiceRoute[2])return res.json({data:await runtime.invoices.get(actor,invoiceRoute[1])});
+    const source=await runtime.invoices.getDocumentSource(actor,invoiceRoute[1]);
+    const kind=invoiceRoute[2]==='receipt'?'receipt':'invoice';
+    if(kind==='receipt'&&!source.invoice.receiptReady)throw new DashboardError('PAYMENT_RECEIPT_NOT_AVAILABLE',409);
+    const document=await runtime.invoiceDocuments.getOrCreate(source,kind);
+    if(kind==='invoice'&&!source.invoice.documentReady){
+      if(!await runtime.invoices.markDocumentReady(source.invoice.id,source.invoice.test,document.documentId,document.sourceHash))throw new DashboardError('DOCUMENT_NOT_READY',503);
+    }
+    if(!/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}\.pdf$/.test(document.filename))throw new DashboardError('INVALID_DOCUMENT',503);
+    res.type('application/pdf').set('Content-Disposition',`attachment; filename="${document.filename}"`);
+    return res.send(document.bytes);
+   }
    phase='write';
    if(!['POST','PATCH'].includes(req.method))throw new DashboardError('METHOD_NOT_ALLOWED',405);
    if(req.get('Origin')!==runtime.origin||!validCapture(req,runtime))throw new DashboardError('CSRF_REQUIRED',403);
@@ -33,7 +52,17 @@ export function createDashboardHandler({getRuntime,getAuth,validCapture,schedule
    const key=req.get('Idempotency-Key');if(typeof key!=='string'||!/^[A-Za-z0-9._:-]{8,160}$/.test(key))throw new DashboardError('INVALID_IDEMPOTENCY_KEY');
    const revision=()=>{const expected=req.body?.expectedRevision;if(!Number.isSafeInteger(expected)||expected<1||req.get('If-Match')!==`"${expected}"`)throw new DashboardError('REVISION_CONFLICT',412);return expected;};
    let result:any;
-   if(req.path===base+'/properties'&&req.method==='POST'){only(req.body,['input']);result=await runtime.dashboard.property(actor,key,req.body.input);}
+   if(req.path===base+'/invoices/issue'&&req.method==='POST'){
+    if(!actor.admin)throw new DashboardError('FORBIDDEN',403);
+    if(!runtime.invoices||!runtime.invoiceDocuments)throw new DashboardError('INVOICES_UNAVAILABLE',503);
+    only(req.body,['bookingId','expectedRevision']);
+    if(typeof req.body.bookingId!=='string'||!id.test(req.body.bookingId))throw new DashboardError('INVALID_BOOKING_ID');
+    const invoice=await runtime.invoices.issue(actor,req.body.bookingId,revision());
+    const document=await runtime.invoiceDocuments.getOrCreate(await runtime.invoices.getDocumentSource(actor,invoice.id),'invoice');
+    if(!await runtime.invoices.markDocumentReady(invoice.id,invoice.test,document.documentId,document.sourceHash))throw new DashboardError('DOCUMENT_NOT_READY',503);
+    return res.status(201).json({data:await runtime.invoices.get(actor,invoice.id)});
+   }
+   else if(req.path===base+'/properties'&&req.method==='POST'){only(req.body,['input']);result=await runtime.dashboard.property(actor,key,req.body.input);}
    else if(req.path===base+'/quotes'&&req.method==='POST')result=await runtime.dashboard.quote(actor,key,req.body);
    else if(req.path===base+'/bookings'&&req.method==='POST')result=await runtime.dashboard.request(actor,key,req.body);
    else if(req.path===base+'/profile'&&req.method==='PATCH'){
@@ -64,6 +93,6 @@ export function createDashboardHandler({getRuntime,getAuth,validCapture,schedule
    }
    try{await runtime.dashboard.after(result.effect);}catch{/* State/outbox is durable; never fabricate delivery. */}
    return res.json({data:result.data});
-  }catch(cause:any){const known=cause instanceof DashboardError;const status=known?cause.status:503;if(!known)console.error('[dashboard:unavailable]',{phase,errorCode:diagnosticErrorCodes.has(cause?.code)?cause.code:'unknown'});return res.status(status).json({error:{code:known?cause.code:'DASHBOARD_UNAVAILABLE',message:known&&cause.status===401?'Inicia sesión para continuar.':known&&cause.status===403?'Verifica tu sesión y permisos antes de continuar.':known&&cause.status===409?'El registro ha cambiado o necesita revisión. Actualiza la vista.':'No se pudo completar la operación. Revisa el estado antes de reintentar.',fields:known?cause.fields:{}}});}
+  }catch(cause:any){const known=cause instanceof DashboardError||cause instanceof BookingInvoiceError;const status=known?cause.status:503;if(!known)console.error('[dashboard:unavailable]',{phase,errorCode:diagnosticErrorCodes.has(cause?.code)?cause.code:'unknown'});return res.status(status).json({error:{code:known?cause.code:'DASHBOARD_UNAVAILABLE',message:known&&cause.status===401?'Inicia sesión para continuar.':known&&cause.status===403?'Verifica tu sesión y permisos antes de continuar.':known&&cause.status===409?'El registro ha cambiado o necesita revisión. Actualiza la vista.':'No se pudo completar la operación. Revisa el estado antes de reintentar.',fields:known&&cause instanceof DashboardError?cause.fields:{}}});}
  };
 }

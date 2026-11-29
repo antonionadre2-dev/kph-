@@ -1,0 +1,42 @@
+/** Local visual fixture only. Never imported by App.tsx or a production route. */
+import React from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import {registerHooks} from 'node:module';
+import {readFile,writeFile} from 'node:fs/promises';
+import type {BookingInvoice} from '../../src/invoicing/types';
+import type {Locale} from '../../src/dashboard/types';
+registerHooks({load(url,context,nextLoad){return url.endsWith('.css')?{format:'module',source:'export {};',shortCircuit:true}:nextLoad(url,context);}});
+const {default:InvoicePanel}=await import('../../components/account/InvoicePanel');
+const styles=await readFile(new URL('../../components/account/invoice-test-panel.css',import.meta.url),'utf8');
+const logo=await readFile(new URL('../../public/logo-kraken-azul.webp',import.meta.url));
+let font=await readFile(new URL('../../src/styles/fonts.css',import.meta.url),'utf8');
+for(const match of [...font.matchAll(/url\('([^']+)'\)/g)]){
+  const bytes=await readFile(new URL('../../public'+match[1],import.meta.url));
+  font=font.replaceAll(match[0],`url(data:font/woff2;base64,${bytes.toString('base64')})`);
+}
+const locales=['de','en','es','pt','it','fr'] as const;
+const translated=(text:string)=>Object.fromEntries(locales.map(locale=>[locale,text])) as Record<Locale,string>;
+const service={de:'Wohnungsabgabe: Endreinigung mit vereinbartem Zusatzumfang und sorgfältiger Kontrolle aller Räume',en:'End-of-tenancy cleaning with the agreed extras and a careful check of every room',es:'Limpieza de fin de alquiler con los extras acordados y una revisión detallada de todas las habitaciones',pt:'Limpeza de fim de arrendamento com os extras acordados e uma verificação cuidada de todas as divisões',it:'Pulizia di fine locazione con gli extra concordati e un controllo accurato di tutte le stanze',fr:'Nettoyage de fin de bail avec les prestations supplémentaires convenues et un contrôle attentif de toutes les pièces'};
+const descriptions=[
+ {de:'Bestätigte Reinigung des Wohnbereichs einschliesslich schwer zugänglicher Ecken, Türen, Schränke und sämtlicher vereinbarter Kontaktflächen.',en:'Confirmed cleaning of living areas, including difficult corners, doors, cupboards and all agreed contact surfaces.',es:'Limpieza confirmada de las zonas de vivienda, incluidas las esquinas de difícil acceso, puertas, armarios y las superficies de contacto acordadas.',pt:'Limpeza confirmada das zonas de habitação, incluindo cantos de difícil acesso, portas, armários e superfícies de contacto acordadas.',it:'Pulizia confermata delle zone abitative, compresi angoli difficili da raggiungere, porte, armadi e superfici di contatto concordate.',fr:'Nettoyage confirmé des espaces de vie, y compris les angles difficiles d’accès, les portes, les placards et les surfaces de contact convenues.'},
+ {de:'Vereinbarter Zusatzumfang: Küche, Kühlschrank und Backofen mit dokumentierten Zugangsbedingungen und den im Auftrag bestätigten Angaben.',en:'Agreed extras: kitchen, refrigerator and oven, subject to the access conditions and details confirmed in the service.',es:'Extras acordados: cocina, frigorífico y horno, de acuerdo con las condiciones de acceso y los detalles confirmados en el encargo.',pt:'Extras acordados: cozinha, frigorífico e forno, de acordo com as condições de acesso e os detalhes confirmados no serviço.',it:'Extra concordati: cucina, frigorifero e forno, secondo le condizioni di accesso e i dettagli confermati nel servizio.',fr:'Prestations supplémentaires convenues : cuisine, réfrigérateur et four, selon les conditions d’accès et les détails confirmés dans la commande.'},
+ {de:'Abschliessende Kontrolle der vereinbarten Leistung. Abrechnung ausschliesslich nach dem gespeicherten und bestätigten Leistungsumfang.',en:'Final check of the agreed service. Billing follows only the saved, confirmed scope of work.',es:'Revisión final del servicio acordado. La factura se basa exclusivamente en el alcance guardado y confirmado.',pt:'Verificação final do serviço acordado. A faturação baseia-se apenas no âmbito guardado e confirmado.',it:'Controllo finale del servizio concordato. La fatturazione segue esclusivamente le prestazioni salvate e confermate.',fr:'Contrôle final de la prestation convenue. La facturation repose uniquement sur le contenu enregistré et confirmé.'},
+];
+const address={name:'María Alexandra Ejemplo · données fictives pour la mise en page',street:'Beispielstrasse mit einem langen Strassennamen',houseNumber:'123B',postalCode:'8203',city:'Schaffhausen',country:'CH'};
+const invoice:BookingInvoice={id:'local-layout-invoice',number:'R-2026-0042',bookingId:'local-layout-confirmed-order',customerId:'local-layout-customer',locale:'es',customer:{...address},serviceAddress:{...address,name:'Wohnung im dritten Obergeschoss · Beispiel für lange Adressangaben'},serviceName:service,serviceDate:'2026-12-04T09:00:00+01:00',issuedAt:'2026-11-29T10:00:00Z',dueAt:'2026-12-02T09:00:00+01:00',currency:'CHF',lines:[{description:descriptions[0],quantity:2.5,unitCents:4000,totalCents:10000},{description:descriptions[1],quantity:1,unitCents:18000,totalCents:18000},{description:descriptions[2],quantity:1,unitCents:9000,totalCents:9000}],totalCents:37000,status:'open',refundedCents:0,test:false,bookingRevision:3,canCheckout:true,documentReady:true};
+const disabled=async()=>{throw Error('LOCAL_LAYOUT_ONLY_NO_PAYMENT_OR_DOWNLOAD');};
+const cases=[
+ {file:'open-es.html',locale:'es' as Locale,records:[invoice],selected:invoice.id,owner:false},
+ {file:'open-fr.html',locale:'fr' as Locale,records:[{...invoice,locale:'fr' as Locale}],selected:invoice.id,owner:false},
+ {file:'paid-es.html',locale:'es' as Locale,records:[{...invoice,status:'paid' as const,canCheckout:false,receiptReady:true,paymentProof:{transactionId:'local-layout-verification-only',amountCents:37000,verifiedAt:'2026-11-30T10:00:00Z'}}],selected:invoice.id,owner:false},
+ {file:'cash-fr.html',locale:'fr' as Locale,records:[invoice,{...invoice,id:'local-layout-second',number:'R-2026-0043',status:'overdue' as const,customer:{...address,name:'Exemple de personne avec un nom de famille particulièrement long'}},{...invoice,id:'local-layout-third',number:'R-2026-0044',status:'paid' as const,canCheckout:false,paymentProof:{transactionId:'local-layout-proof-third',amountCents:37000,verifiedAt:null}}],selected:undefined,owner:true},
+];
+for(const item of cases){
+ let body=renderToStaticMarkup(<InvoicePanel environment="account" actor={{uid:item.owner?'local-layout-owner':invoice.customerId,role:item.owner?'owner':'customer'}} invoices={item.records} initialInvoiceId={item.selected} locale={item.locale} paymentDetails={Object.fromEntries(item.records.map(row=>[row.id,{onlineAvailable:row.canCheckout,bankDetailsVerified:false}]))} actions={{checkout:disabled,download:disabled}}/>);
+ body=body.replace('<link rel="preload" as="image" href="/logo-kraken-azul.webp"/>','');
+ body=body.replaceAll('src="/logo-kraken-azul.webp"',`src="data:image/webp;base64,${logo.toString('base64')}"`);
+ const links=cases.map(value=>`<a href="${value.file}">${value.file}</a>`).join('');
+ const html=`<!doctype html><html lang="${item.locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'"><title>Kraken · revisión local de facturas</title><style>${font}*{box-sizing:border-box}body{margin:0;background:#f0f7fa;color:#073451;font-family:Manrope,system-ui,sans-serif}.local-review{padding:16px 22px;background:#fff5d8;font-size:14px;line-height:1.5}.local-review nav{display:flex;gap:12px;flex-wrap:wrap;margin-top:9px}.local-review a{color:#073451;min-height:44px;display:inline-flex;align-items:center}.local-frame{max-width:1180px;margin:28px auto;padding:0 22px 32px}${styles}@media(max-width:500px){.local-frame{margin:22px auto;padding:0 16px 24px}.local-review{padding:14px 16px}}</style></head><body><aside class="local-review"><strong>REVISIÓN LOCAL · Datos ficticios, no es una factura real.</strong><br>Se reproduce la presentación LIVE. Los botones no están conectados: no se crea ningún pago, descarga ni encargo.<nav>${links}</nav></aside><div class="local-frame">${body}</div></body></html>`;
+ await writeFile(new URL(item.file,import.meta.url),html);
+}
+console.log(cases.map(item=>item.file).join('\n'));

@@ -30,6 +30,10 @@ import {createDashboardService} from './dashboard-service.ts';
 import {createDashboardHandler} from './dashboard.ts';
 import {createDashboardAccessHandler} from './dashboard-access.ts';
 import {createAuthEmailHandlers} from './auth-email.ts';
+import {createFirestoreBookingInvoiceStore} from './booking-invoice-store.ts';
+import {createBookingInvoicesService} from './booking-invoices.ts';
+import {createBookingInvoiceDocuments,createFirestoreBookingInvoiceArchive} from './booking-invoice-documents.ts';
+import {createBookingInvoiceLifecycle} from './booking-invoice-lifecycle.ts';
 import firebaseConfig from '../firebase-applet-config.json' with {type:'json'};
 
 export { BOOKING_TERMS_VERSION };
@@ -92,6 +96,7 @@ export function createBookingService({store,tokenSecret,origin,mode='unconfigure
   const token=(id:string)=>crypto.createHmac('sha256',tokenSecret).update(`booking:${id}`).digest('base64url');
   let recoveryService=recovery;
   let createCustomerAccessLink:((email:string,language:string)=>Promise<string>)|null=null;
+  let invoiceIntegration:ReturnType<typeof createBookingInvoiceLifecycle>|null=null;
   const checkoutDeadline=(record:any)=>usesFullPrepayment(record)?Date.parse(record.payment.checkoutAvailableUntil||bookingAppointmentStart(record)||''):Math.min(Date.parse(record.scheduling.holdExpiresAt),usesTermsPaymentDeadline(record)?Date.parse(record.payment.depositDueAt):Infinity);
   const canCheckout=(record:any)=>Boolean((!record.dashboard||(!record.dashboard.requiresCustomerAcceptance&&record.dashboard.confirmedPrice)) && payment && ['confirmed','held'].includes(record.scheduling.status) && checkoutDeadline(record)>clock() && (usesFullPrepayment(record)?record.payment.totalDueCents:record.quote.totalCents)>0 && !record.quote.manualReviewReasons.length && !['paid','test_paid','refunded','partially_refunded','chargeback','disputed','reconciliation_required'].includes(record.payment.status) && !['cancelled','expired','completed'].includes(record.status));
   const cancellationQuote=(record:any)=>{if(!usesFullPrepayment(record))return undefined;try{return cancellationRefundQuote(record,Date.parse(bookingAppointmentStart(record)!),record.cancelledAt||clock());}catch{return null;}};
@@ -136,6 +141,7 @@ export function createBookingService({store,tokenSecret,origin,mode='unconfigure
     },
     setRecovery(value:any){recoveryService=value;},
     setCustomerAccessLink(value:(email:string,language:string)=>Promise<string>){createCustomerAccessLink=value;},
+    setInvoiceIntegration(value:ReturnType<typeof createBookingInvoiceLifecycle>){invoiceIntegration=value;},
     async create(input:any) {
       const value=validateBookingRequest(input,clock());
       // Validate a linked recovery capability before creating the booking.
@@ -282,7 +288,7 @@ export function createBookingService({store,tokenSecret,origin,mode='unconfigure
           }else if(billingPeriod!==undefined)throw new BookingError('INVALID_BILLING_PERIOD');
           const total=monthly?.totalCents??record.quote.totalCents;
           const due=new Date(fullPaymentDeadline(confirmedAt,start)).toISOString();
-          return {...record,status:'confirmed',mode,confirmedAt,confirmedBy:operatorId,revision:record.revision+1,
+          return {...record,...(invoiceIntegration?{invoiceDocumentPending:true}:{}),status:'confirmed',mode,confirmedAt,confirmedBy:operatorId,revision:record.revision+1,
             ...(record.coverageReview==='outside'?{coverageReviewedAt:confirmedAt,coverageReviewedBy:operatorId}:{}),
             payment:{...record.payment,status:'awaiting_payment',totalDueCents:total,initialChargeCents:total,amountDueNowCents:total,outstandingCents:total,paymentDueAt:due,checkoutAvailableUntil:new Date(start).toISOString(),...(monthly?{billingPeriod:{...monthly,confirmedAt,confirmedBy:operatorId}}:{})},
             ...(notifyPaymentReady?{email:{...record.email,payment_ready:'queued'}}:{}),scheduling:{...record.scheduling,status:'confirmed'}};
@@ -300,6 +306,7 @@ export function createBookingService({store,tokenSecret,origin,mode='unconfigure
         }
         return jobs;
       });
+      if(invoiceIntegration&&usesFullPrepayment(saved))try{await invoiceIntegration.capture(id,saved.revision);}catch{console.warn('[booking:invoice]',{phase:'confirmation_pending'});}
       if(usesFullPrepayment(saved))try{await reminders.schedule(id);}catch{}
       return await store.get(id)||saved;
     },
@@ -473,6 +480,7 @@ export function createBookingService({store,tokenSecret,origin,mode='unconfigure
               const rendered=job.kind==='customer_access'?job.message:renderBookingEmail(record,job.kind,origin,token(record.bookingId));
               message={from:sender,to:job.email||record.customer.email,...rendered,idempotencyKey:`kraken-booking:${job.id}`};
             }
+            if(invoiceIntegration&&['payment_ready','receipt'].includes(job.kind))message={...message,invoiceAttachments:await invoiceIntegration.describe(record,job,message.to)};
             if(typeof store.prepareMail==='function')message=await store.prepareMail(job.id,message,clock(),job.expiresAt);
             else if(fullFinancial||emailCollectionEnabled||job.accessProvider==='firebase')throw Object.assign(new Error('EMAIL_PREPARATION_STORE_REQUIRED'),{definitelyNotSent:true});
             if(!message)continue;
@@ -480,8 +488,18 @@ export function createBookingService({store,tokenSecret,origin,mode='unconfigure
           if(job.preparedExpiresAt&&job.preparedExpiresAt<=clock()){await store.finishMail(job.id,'cancelled',null);continue;}
           if(await store.isEmailSuppressed(message.to)){await store.finishMail(job.id,'cancelled',null);continue;}
           if(!eligibleNotification(job.bookingId?await store.get(job.bookingId):null,job)){await store.finishMail(job.id,'cancelled',null);continue;}
+          let outgoing=message;
+          if(message.invoiceAttachments){
+            if(!invoiceIntegration)throw Object.assign(new Error('INVOICE_ATTACHMENTS_UNAVAILABLE'),{definitelyNotSent:true});
+            outgoing={...message,attachments:await invoiceIntegration.hydrate(record,message.to,message.invoiceAttachments)};
+          }
+          // Hydration can perform private archive reads. Recheck the canonical
+          // state after that I/O so a concurrent payment/cancellation/proposal
+          // cannot dispatch an obsolete payment request.
+          if(await store.isEmailSuppressed(message.to)){await store.finishMail(job.id,'cancelled',null);continue;}
+          if(!eligibleNotification(job.bookingId?await store.get(job.bookingId):null,job)){await store.finishMail(job.id,'cancelled',null);continue;}
           providerAttempted=true;
-          const accepted=await sendEmail(message);
+          const accepted=await sendEmail(outgoing);
           await store.finishMail(job.id,'sent',accepted.id);
           if(job.kind!=='customer_access')await store.mutate(record.bookingId,current=>({...current,email:{...current.email,[job.kind]:'sent'}}));
           sent++;
@@ -505,7 +523,7 @@ export function createBookingService({store,tokenSecret,origin,mode='unconfigure
   return service;
 }
 
-interface Runtime { dashboard?:ReturnType<typeof createDashboardService>; service:ReturnType<typeof createBookingService>|null; recovery:any; handleRecovery:any; store:BookingStore|null; auth:any; origin:string; mode:string; paymentReady:boolean; emailReady:boolean; customerAccess:boolean; secret:string; db?:import('firebase-admin/firestore').Firestore; sendEmail?:any; }
+interface Runtime { dashboard?:ReturnType<typeof createDashboardService>; invoices?:ReturnType<typeof createBookingInvoicesService>; invoiceDocuments?:ReturnType<typeof createBookingInvoiceDocuments>; invoiceLifecycle?:ReturnType<typeof createBookingInvoiceLifecycle>; service:ReturnType<typeof createBookingService>|null; recovery:any; handleRecovery:any; store:BookingStore|null; auth:any; origin:string; mode:string; paymentReady:boolean; emailReady:boolean; customerAccess:boolean; secret:string; db?:import('firebase-admin/firestore').Firestore; sendEmail?:any; }
 export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.now,schedulePaymentEmails}:{env?:NodeJS.ProcessEnv;fetcher?:typeof fetch;clock?:()=>number;schedulePaymentEmails?:PaymentEmailScheduler}={}) {
   let initialization:Promise<Runtime>|null=null;
   let operatorAuth:Promise<import('firebase-admin/auth').Auth>|null=null;
@@ -559,8 +577,13 @@ export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.
       }):null;
       const emailCollection=collectionConfiguration(env,origin);
       const service=createBookingService({store,tokenSecret:secret,origin,mode,payment,sendEmail,sender:env.BOOKING_EMAIL_FROM,clock,emailCollectionEnabled:emailCollection.enabled,paymentNotificationsEnabled:env.BOOKING_EMAIL_COLLECTION_PAYMENTS_ENABLED==='true'});
+      const invoiceStore=env.BOOKING_INVOICES_ENABLED==='true'&&['live','test'].includes(mode)?createFirestoreBookingInvoiceStore(db):null;
+      const invoices=invoiceStore?createBookingInvoicesService({store:invoiceStore,bookingService:service,mode:mode as 'live'|'test',clock}):undefined;
+      const invoiceDocuments=invoices?createBookingInvoiceDocuments({archive:createFirestoreBookingInvoiceArchive(db),clock}):undefined;
+      const invoiceLifecycle=invoices&&invoiceStore&&invoiceDocuments?createBookingInvoiceLifecycle({invoices,store:invoiceStore,documents:invoiceDocuments}):undefined;
+      if(invoiceLifecycle)service.setInvoiceIntegration(invoiceLifecycle);
       const checkoutOrigins=paymentReady?[`https://${env.PAYREXX_INSTANCE}.payrexx.com`,`https://${env.PAYREXX_INSTANCE}.payrexx.ch`]:[];
-      const dashboard=createDashboardService({store:createDashboardStore(db),bookingService:service,bookingStore:store,origin,mode,paymentReady,emailReady,emailReplies:emailReady&&emailCollection.enabled,allowedCheckoutOrigins:checkoutOrigins,validateAppointment,clock});
+      const dashboard=createDashboardService({store:createDashboardStore(db),bookingService:service,bookingStore:store,origin,mode,paymentReady,emailReady,emailReplies:emailReady&&emailCollection.enabled,allowedCheckoutOrigins:checkoutOrigins,validateAppointment,clock,invoicesEnabled:Boolean(invoices),onInvoiceConfirmed:invoiceLifecycle?.capture});
       const remindersEnabled=env.BOOKING_RECOVERY_REMINDERS_ENABLED==='true'&&(env.RESEND_WEBHOOK_SECRET||'').length>=32&&Boolean(suppressionScope(env));
       const recovery=emailReady&&(env.RECOVERY_TOKEN_SECRET||'').length>=32&&(env.CRON_SECRET||'').length>=32?createRecoveryService({store:createFirestoreRecoveryStore(db),calculatePrice,sendEmail,resolveBookingForRecovery:service.resolveBookingForRecovery,publicBaseUrl:origin,sender:env.BOOKING_EMAIL_FROM!,tokenSecret:env.RECOVERY_TOKEN_SECRET!,remindersEnabled,emailCollection,clock}):null;
       const customerAccess=env.BOOKING_CUSTOMER_ACCESS_ENABLED==='true'&&emailReady&&Boolean(recovery);
@@ -580,7 +603,7 @@ export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.
         return session&&remote?{rateKey:remote}:null;
       }}:{})});
       diagnostic('ready');
-      return {service,dashboard,recovery,store,auth,origin,mode,paymentReady,emailReady,customerAccess,handleRecovery,secret,db,sendEmail};
+      return {service,dashboard,invoices,invoiceDocuments,invoiceLifecycle,recovery,store,auth,origin,mode,paymentReady,emailReady,customerAccess,handleRecovery,secret,db,sendEmail};
     }catch(cause){diagnostic(phase,cause);return disabled;}
   })();
   const getOperatorAuth=()=>operatorAuth||=(async()=>{
@@ -612,6 +635,7 @@ export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.
         const runtime=await initialize();
         if(!runtime.service || !runtime.emailReady)throw new BookingError('EMAIL_NOT_CONFIGURED',503);
         const deadlineAt=performance.now()+180000;
+        await runtime.invoiceLifecycle?.runPending(6);
         await runtime.dashboard?.runEffects(3);
         const booking=await runtime.service.runDue({limit:6,deadlineAt});
         const recovery=await runtime.recovery?.runDue({limit:6,deadlineAt})||{sent:0,cancelled:0,deferred:0,failed:0,unknown:0};
@@ -648,7 +672,7 @@ export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.
           const signature=crypto.createHmac('sha256',runtime.secret).update(value).digest('base64url');
           res.cookie('kraken_capture',`${value}.${signature}`,{httpOnly:true,sameSite:'strict',secure:runtime.origin.startsWith('https://'),path:'/',maxAge:3600000});
         }
-        return res.json({available:Boolean(runtime.service),paymentReady:runtime.paymentReady,emailReady:runtime.emailReady,mode:runtime.mode,termsVersion:BOOKING_TERMS_VERSION,termsDocuments:currentTermsDocuments(),paymentModel:'full_prepayment',scheduledRemindersReady:runtime.service?await runtime.service.remindersReady():false});
+        return res.json({available:Boolean(runtime.service),paymentReady:runtime.paymentReady,emailReady:runtime.emailReady,invoicesReady:Boolean(runtime.invoices),mode:runtime.mode,termsVersion:BOOKING_TERMS_VERSION,termsDocuments:currentTermsDocuments(),paymentModel:'full_prepayment',scheduledRemindersReady:runtime.service?await runtime.service.remindersReady():false});
       }
       if(req.path.startsWith('/api/recovery/')||req.path==='/api/bookings/activity'||req.path==='/recovery/unsubscribe') {
         const headers=new Headers();for(const [key,value]of Object.entries(req.headers))if(typeof value==='string')headers.set(key,value);

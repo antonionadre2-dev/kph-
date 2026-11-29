@@ -1,0 +1,16 @@
+{
+  "name": "kraken-invoices-test-integration",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --import tsx --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "pdfkit": "0.21.0",
+    "swissqrbill": "4.4.4"
+  },
+  "devDependencies": {
+    "@types/pdfkit": "0.17.3"
+  }
+}

@@ -54,7 +54,7 @@ export interface DashboardData {
   messages: ThreadMessage[]; audit: AuditEvent[];
   contactEnquiries?: ContactEnquiry[];
   onboarding?: DashboardOnboarding;
-  capabilities?: { allowedCheckoutOrigins: string[]; emailReady?: boolean; paymentReady?: boolean; messages?: boolean; emailReplies?: boolean; payments?: boolean; refunds?: boolean };
+  capabilities?: { allowedCheckoutOrigins: string[]; emailReady?: boolean; paymentReady?: boolean; messages?: boolean; emailReplies?: boolean; payments?: boolean; refunds?: boolean; invoices?: boolean };
 }
 export interface QuoteInput { propertyId: string; service: ServiceId; scope: Scope; locale: Locale }
 export interface Quote {

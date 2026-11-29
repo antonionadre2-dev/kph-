@@ -1,0 +1,252 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createFirestoreBookingInvoiceStore, BOOKING_INVOICE_COLLECTIONS as C } from '../server/booking-invoice-store.ts';
+import { createBookingInvoicesService } from '../server/booking-invoices.ts';
+import type { DashboardActor } from '../server/dashboard-service.ts';
+import { createConfirmedTestBookingFixture } from '../reference/invoices-test-review/booking-fixture.ts';
+import { defaultSelection } from '../src/booking/pricing.ts';
+import { createBookingService } from '../server/booking.ts';
+import { createFirestoreBookingStore } from '../server/booking-store.ts';
+import { createBookingInvoiceDocuments, createFirestoreBookingInvoiceArchive } from '../server/booking-invoice-documents.ts';
+
+const clone = <T>(value: T): T => structuredClone(value);
+const initial = Date.parse('2026-11-29T10:00:00.000Z');
+const admin: DashboardActor = { uid: 'staffA', email: 'staff@example.test', name: 'TEST staff', admin: true, verified: true };
+const alice: DashboardActor = { uid: 'customerA', email: 'same@example.test', name: 'A', admin: false, verified: true };
+const bob: DashboardActor = { ...alice, uid: 'customerB' };
+/** Serialized transactions exercise the actual Firestore adapter, not a substitute
+ * invoice repository. All documents/providers are isolated in memory. */
+function database() {
+  const values = new Map<string, any>(); let tail = Promise.resolve();
+  const snap = (key: string) => ({ id: key.slice(key.indexOf('/') + 1), exists: values.has(key), data: () => clone(values.get(key)), ref: { key } });
+  const query = (name: string, filters: any[] = [], bound = 10000): any => ({
+    doc: (id: string) => ({ key: name + '/' + id, get: async () => snap(name + '/' + id) }),
+    where: (key: string, op: string, value: any) => query(name, [...filters, [key, op, value]], bound), limit: (max: number) => query(name, filters, max),
+    get: async () => ({ docs: [...values.keys()].filter(key => key.startsWith(name + '/')).map(snap).filter(row => filters.every(([key, op, value]) => {
+      const actual = key.split('.').reduce((current, field) => current?.[field], row.data()); return op === 'in' ? value.includes(actual) : actual === value;
+    })).slice(0, bound) }),
+  });
+  const db: any = { collection: (name: string) => query(name), runTransaction: (work: any) => {
+    const pending = tail.then(async () => { const writes: any[] = []; const result = await work({
+      get: async (ref: any) => ref.key ? snap(ref.key) : ref.get(),
+      create: (ref: any, value: any) => writes.push(() => { assert.equal(values.has(ref.key), false); values.set(ref.key, clone(value)); }),
+      set: (ref: any, value: any) => writes.push(() => values.set(ref.key, clone(value))),
+      update: (ref: any, value: any) => writes.push(() => values.set(ref.key, { ...values.get(ref.key), ...clone(value) })),
+    }); writes.forEach(write => write()); return result; }); tail = pending.catch(() => {}); return pending;
+  } };
+  return { db, values };
+}
+async function fixture() {
+  const data = database(), store = createFirestoreBookingInvoiceStore(data.db);
+  const service = createBookingInvoicesService({ store, mode: 'live', clock: () => initial, bookingService: { canCheckout: () => true } });
+  const made = await createConfirmedTestBookingFixture({ locale: 'es' });
+  const record = { ...made.record, mode: 'live', ownerUid: alice.uid, invoiceDocumentPending: true };
+  const set = (value = record) => data.values.set('kraken_bookings/' + value.bookingId, clone(value)); set();
+  const current = () => clone(data.values.get('kraken_bookings/' + record.bookingId));
+  return { ...data, store, service, record, set, current };
+}
+
+test('production issuance is transactional, numbered, explicit and idempotent without changing booking money or creating any transport', async () => {
+  const f = await fixture(), before = f.current();
+  assert.deepEqual(await f.service.list(alice), []);
+  await assert.rejects(f.service.issue(alice, f.record.bookingId, f.record.revision), { code: 'FORBIDDEN' });
+  const [first, retry] = await Promise.all([f.service.issue(admin, f.record.bookingId, f.record.revision), f.service.captureConfirmedBooking(f.record.bookingId, f.record.revision)]);
+  assert.equal(first.id, 'R-2026-0001'); assert.equal(first.id, retry.id); assert.equal(first.test, false); assert.equal(first.canCheckout, true);
+  assert.equal(first.totalCents, f.record.payment.totalDueCents); assert.equal(first.receiptReady, false);
+  assert.deepEqual(f.current(), before); assert.equal(f.values.get(C.live.counters + '/2026').value, 1);
+  assert.equal([...f.values.keys()].filter(key => key.startsWith('kraken_booking_outbox/')).length, 0);
+  assert.equal((await f.service.list(alice)).length, 1);
+  const source = await f.service.getDocumentSource(alice, first.id);
+  assert.match(source.issuerSnapshot.companyName, /Gomes Mendes/); assert.equal(source.issuerSnapshot.uid, 'CHE-435.882.969');
+  assert.equal('bank' in source, false); assert.equal('issuerSnapshot' in first, false);
+});
+
+test('UID ownership never adopts equal-email or guest documents and verified staff scope stays server-owned', async () => {
+  const f = await fixture(), invoice = await f.service.issue(admin, f.record.bookingId, f.record.revision);
+  assert.deepEqual(await f.service.list(bob), []);
+  await assert.rejects(f.service.get(bob, invoice.id), { code: 'INVOICE_NOT_FOUND' });
+  await assert.rejects(f.service.getDocumentSource({ ...admin, verified: false }, invoice.id), { code: 'EMAIL_VERIFICATION_REQUIRED' });
+  const guest = f.current(); delete guest.ownerUid; guest.bookingId = 'isolated-guest'; f.set(guest);
+  await f.service.issue(admin, guest.bookingId, guest.revision);
+  assert.equal((await f.service.list(admin)).length, 2); assert.equal((await f.service.list(alice)).length, 1);
+  const transferred = f.current(); transferred.ownerUid = bob.uid; f.set(transferred);
+  assert.deepEqual(await f.service.list(alice), []); await assert.rejects(f.service.get(alice, invoice.id), { code: 'INVOICE_NOT_FOUND' });
+});
+
+test('TEST and LIVE documents have isolated counters/namespaces and provider-mode mismatch disables checkout', async () => {
+  const f = await fixture(); await f.service.issue(admin, f.record.bookingId, f.record.revision);
+  const other = { ...f.current(), bookingId: 'isolated-test-booking', mode: 'test' }; f.set(other);
+  const doc = await f.service.issue(admin, other.bookingId, other.revision);
+  assert.equal(doc.id, 'TEST-R-2026-0001'); assert.equal(doc.test, true); assert.equal(doc.canCheckout, false);
+  assert.equal(f.values.get(C.test.counters + '/2026').value, 1);
+  const testService = createBookingInvoicesService({ store: f.store, mode: 'test', clock: () => initial, bookingService: { canCheckout: () => true } });
+  assert.equal((await testService.get(alice, doc.id)).canCheckout, true);
+  assert.equal((await testService.get(alice, 'R-2026-0001')).canCheckout, false);
+  await assert.rejects(f.service.issue(admin, 'missing', 1), { code: 'BOOKING_NOT_FOUND' });
+  const conflict = { ...f.current(), isTest: true }; f.set(conflict);
+  await assert.rejects(f.service.captureConfirmedBooking(conflict.bookingId, conflict.revision), { code: 'INVOICE_INVALID_MODE' });
+});
+
+test('new verified payments and refunds are projections of canonical booking state, never browser or invoice-ledger writes', async () => {
+  const f = await fixture(), invoice = await f.service.issue(admin, f.record.bookingId, f.record.revision);
+  const paid = f.current(); paid.revision++; paid.lastVerifiedAt = initial + 1000;
+  Object.assign(paid.payment, { status: 'paid', transactionId: '42', amountPaidCents: invoice.totalCents, outstandingCents: 0 }); f.set(paid);
+  const read = await f.service.get(alice, invoice.id);
+  assert.equal(read.status, 'paid'); assert.equal(read.canCheckout, false); assert.equal(read.receiptReady, true);
+  assert.deepEqual(read.paymentProof, { transactionId: '42', amountCents: invoice.totalCents, verifiedAt: '2026-11-29T10:00:01.000Z' });
+  assert.equal(read.payment, undefined); assert.equal(f.values.get(C.live.invoices + '/' + invoice.id).invoice.status, 'open');
+  paid.payment.status = 'partially_refunded'; paid.payment.refundedCents = 1000; f.set(paid);
+  assert.equal((await f.service.get(alice, invoice.id)).status, 'partially_refunded');
+  paid.payment.status = 'refunded'; paid.payment.refundedCents = invoice.totalCents; f.set(paid);
+  assert.equal((await f.service.get(alice, invoice.id)).status, 'refunded');
+  paid.payment.refundedCents = 0; f.set(paid);
+  const inconsistent = await f.service.get(alice, invoice.id);
+  assert.equal(inconsistent.status, 'open'); assert.equal(inconsistent.receiptReady, false); assert.ok(inconsistent.paymentReviewCode);
+});
+
+test('paid-at-issuance freezes honest verification facts and never invents transaction time or payment method', async () => {
+  const f = await fixture(), paid = f.current(); Object.assign(paid.payment, { status: 'paid', amountPaidCents: paid.payment.totalDueCents, transactionId: '88', outstandingCents: 0 });
+  paid.lastVerifiedAt = initial - 1000; f.set(paid);
+  const issued = await f.service.issue(admin, paid.bookingId, paid.revision), source = await f.service.getInternalDocumentSource(issued.id);
+  assert.equal(issued.status, 'paid'); assert.equal(source.issuanceSnapshot?.status, 'paid');
+  assert.equal(source.issuanceSnapshot?.paymentProof?.verifiedAt, '2026-11-29T09:59:59.000Z');
+  paid.lastVerifiedAt = initial + 4000; f.set(paid);
+  const later = await f.service.getInternalDocumentSource(issued.id);
+  assert.equal(later.issuanceSnapshot?.paymentProof?.verifiedAt, source.issuanceSnapshot?.paymentProof?.verifiedAt);
+  assert.equal(later.invoice.paymentProof?.verifiedAt, '2026-11-29T10:00:04.000Z');
+  assert.equal(later.invoice.payment, undefined);
+});
+
+test('pending proposals, changed amounts, disputes and ambiguous provider work cannot appear paid or start another checkout', async () => {
+  const f = await fixture(), invoice = await f.service.issue(admin, f.record.bookingId, f.record.revision), base = f.current();
+  for (const mutate of [
+    (r: any) => { r.dashboard = { requiresCustomerAcceptance: true, proposal: {} }; },
+    (r: any) => { r.checkout = { status: 'unknown' }; },
+    (r: any) => { r.payment.status = 'disputed'; r.payment.amountPaidCents = invoice.totalCents; },
+    (r: any) => { r.payment.status = 'paid'; r.payment.amountPaidCents = 1; r.payment.transactionId = '42'; },
+    (r: any) => { r.payment.status = 'paid'; r.payment.amountPaidCents = invoice.totalCents; r.payment.transactionId = '99999999999999999999'; },
+    (r: any) => { r.payment.status = 'test_paid'; r.payment.amountPaidCents = invoice.totalCents; r.payment.transactionId = '42'; },
+    (r: any) => { r.payment.refunds = [{ status: 'unknown' }]; },
+  ]) {
+    const changed = clone(base); mutate(changed); f.set(changed); const read = await f.service.get(alice, invoice.id);
+    assert.notEqual(read.status, 'paid'); assert.equal(read.canCheckout, false); assert.equal(read.receiptReady, false); assert.ok(read.paymentReviewCode);
+  }
+  const badAmount = clone(base); badAmount.payment.amountDueNowCents++; f.set(badAmount);
+  assert.equal((await f.service.get(alice, invoice.id)).canCheckout, false);
+});
+
+test('a newly accepted unpaid agreement replaces the previous invoice while proposals and paid amendments are blocked', async () => {
+  const f = await fixture(), first = await f.service.issue(admin, f.record.bookingId, f.record.revision), updated = f.current();
+  updated.revision++; updated.customer.address = 'New agreed address 2'; f.set(updated);
+  const next = await f.service.issue(admin, updated.bookingId, updated.revision);
+  assert.equal(next.id, 'R-2026-0002'); assert.equal(next.previousInvoiceId, first.id);
+  const old = await f.service.get(alice, first.id); assert.equal(old.status, 'void'); assert.equal(old.replacementInvoiceId, next.id);
+  assert.equal((await f.service.getDocumentSource(alice, first.id)).invoice.customer.street, 'Testweg 1');
+  updated.revision++; updated.payment.amountPaidCents = next.totalCents; updated.payment.status = 'paid'; updated.payment.transactionId = '42'; updated.customer.name = 'Different paid scope'; f.set(updated);
+  await assert.rejects(f.service.issue(admin, updated.bookingId, updated.revision), { code: 'INVOICE_SETTLEMENT_REVIEW_REQUIRED' });
+});
+
+test('a durable pending marker is cleared only for the captured exact revision and replays after interruption', async () => {
+  const f = await fixture(); assert.deepEqual(await f.store.listPending(), [{ bookingId: f.record.bookingId, revision: f.record.revision }]);
+  assert.equal(await f.store.markProcessed(f.record.bookingId, f.record.revision), false);
+  await f.service.captureConfirmedBooking(f.record.bookingId, f.record.revision);
+  const changed = f.current(); changed.revision++; f.set(changed);
+  assert.equal(await f.store.markProcessed(changed.bookingId, f.record.revision), false);
+  const replay = await f.service.captureConfirmedBooking(changed.bookingId, changed.revision);
+  assert.equal(replay.id, 'R-2026-0001'); assert.equal(await f.store.markProcessed(changed.bookingId, changed.revision), true);
+  assert.deepEqual(await f.store.listPending(), []); assert.deepEqual(f.current().payment, changed.payment);
+});
+
+test('legacy, mismatched totals and unconfirmed requests cannot allocate a number or silently reprice an agreement', async () => {
+  const f = await fixture(), base = f.current();
+  for (const patch of [{ status: 'awaiting_confirmation' }, { confirmedAt: undefined }, { termsVersion: 'kraken-agb-2026-11-26-v2' },
+    { quote: { ...base.quote, totalCents: 1 } }, { payment: { ...base.payment, initialChargeCents: 1 } },
+    { dashboard: { requiresCustomerAcceptance: true, proposal: { totalCents: 2 } } }]) {
+    f.set({ ...base, ...patch }); await assert.rejects(f.service.captureConfirmedBooking(base.bookingId, base.revision));
+  }
+  assert.equal([...f.values.keys()].some(key => key.startsWith(C.live.counters)), false);
+  f.set(base); await assert.rejects(f.service.issue(admin, base.bookingId, base.revision + 1), { code: 'REVISION_CONFLICT' });
+});
+
+test('an invalid counter or broken ledger head cannot allocate a document or clear its pending marker', async () => {
+  const f = await fixture(); f.values.set(C.live.counters + '/2026', { value: -1 });
+  await assert.rejects(f.service.captureConfirmedBooking(f.record.bookingId, f.record.revision), { code: 'INVOICE_COUNTER_REVIEW_REQUIRED' });
+  assert.equal([...f.values.keys()].some(key => key.startsWith(C.live.invoices + '/')), false);
+  f.values.delete(C.live.counters + '/2026');
+  const doc = await f.service.captureConfirmedBooking(f.record.bookingId, f.record.revision);
+  f.values.delete(C.live.invoices + '/' + doc.id);
+  assert.equal(await f.store.markProcessed(f.record.bookingId, f.record.revision), false);
+  await assert.rejects(f.service.captureConfirmedBooking(f.record.bookingId, f.record.revision), { code: 'INVOICE_LEDGER_REVIEW_REQUIRED' });
+});
+
+test('monthly totals, real discount lines and stored capped amounts retain the agreed cents', async () => {
+  const f = await fixture();
+  const cleaning = { ...defaultSelection('endOfTenancy'), rooms: 1.5, areaM2: 40 };
+  const examples = [await createConfirmedTestBookingFixture({ selection: { ...defaultSelection('regular'), hours: 4 }, billingPeriod: { start: '2026-12-01', end: '2026-12-31', visits: 5 } }),
+    await createConfirmedTestBookingFixture({ selection: { ...defaultSelection('moving'), mode: 'fixed', rooms: 1.5, distanceKm: 5, sameAddress: true, cleaning } })];
+  for (const example of examples) { const r = { ...example.record, mode: 'live', ownerUid: alice.uid }; f.set(r);
+    const invoice = await f.service.issue(admin, r.bookingId, r.revision); assert.equal(invoice.totalCents, r.payment.totalDueCents);
+    assert.equal(invoice.lines.reduce((sum, line) => sum + line.totalCents, 0), invoice.totalCents);
+    if (r.selection.service === 'moving') assert.ok(invoice.lines.some(line => line.totalCents < 0));
+  }
+  const capped = f.current(); capped.quote.lines = [{ id: 'eot-extra-area', label: 'Stored capped area', labelKey: 'pricing.lines.eot-extra-area', quantity: 20, unit: 'm2', unitPriceCents: 100, totalCents: 1500, params: { capped: true, excessM2: 20, capCents: 1500 } }];
+  Object.assign(capped.quote, { totalCents: 1500, totalPayableCents: 1500, subtotalCents: 1500 });
+  Object.assign(capped.payment, { totalDueCents: 1500, amountDueNowCents: 1500, initialChargeCents: 1500, outstandingCents: 1500 }); f.set(capped);
+  const doc = await f.service.issue(admin, capped.bookingId, capped.revision); assert.equal(doc.lines[0].unitCents, 1500); assert.equal(doc.lines[0].quantity, 1);
+});
+
+test('internal attachment lookup requires the latest exact canonical agreement and exposes no provider configuration', async () => {
+  const f = await fixture(); assert.equal(await f.service.lookupInternalForBooking(f.record.bookingId), null);
+  const doc = await f.service.issue(admin, f.record.bookingId, f.record.revision), source = await f.service.lookupInternalForBooking(f.record.bookingId);
+  assert.equal(source?.invoice.id, doc.id); assert.equal('secret' in source!, false); assert.equal('bank' in source!.issuerSnapshot, false);
+  const proposal = f.current(); proposal.dashboard = { requiresCustomerAcceptance: true, proposal: {} }; f.set(proposal);
+  assert.equal(await f.service.lookupInternalForBooking(f.record.bookingId), null);
+});
+
+test('a guest language preference changes communications without replacing its frozen invoice or original PDF', async () => {
+  const f = await fixture(), guest = f.current(); delete guest.ownerUid; f.set(guest);
+  const first = await f.service.issue(admin, guest.bookingId, guest.revision);
+  const documents = createBookingInvoiceDocuments({ archive: createFirestoreBookingInvoiceArchive(f.db), clock: () => initial });
+  const originalSource = await f.service.getInternalDocumentSource(first.id), original = await documents.getOrCreate(originalSource, 'invoice');
+  const core = createBookingService({ store: createFirestoreBookingStore(f.db), tokenSecret: 'isolated-language-test-not-a-production-secret',
+    origin: 'https://example.invalid', clock: () => initial });
+  await core.changeEmailLanguage(guest.bookingId, core.token(guest.bookingId), { language: 'fr' });
+  assert.equal(f.current().languageSnapshot.language, 'fr');
+  const replay = await f.service.captureConfirmedBooking(guest.bookingId, f.current().revision);
+  assert.equal(replay.id, first.id); assert.equal(replay.locale, 'es');
+  const laterSource = await f.service.getInternalDocumentSource(first.id);
+  assert.equal(laterSource.agreementHash, originalSource.agreementHash); assert.equal(laterSource.invoice.paymentReviewCode, undefined);
+  assert.deepEqual((await documents.getOrCreate(laterSource, 'invoice')).bytes, original.bytes);
+  assert.equal(f.values.get(C.live.counters + '/2026').value, 1);
+});
+
+test('a server-owned guest-to-UID link grants its original invoice and history without matching email, numbering or PDF changes', async () => {
+  const f = await fixture(), guest = f.current(); delete guest.ownerUid; guest.customer.email = alice.email; f.set(guest);
+  const first = await f.service.issue(admin, guest.bookingId, guest.revision);
+  const documents = createBookingInvoiceDocuments({ archive: createFirestoreBookingInvoiceArchive(f.db), clock: () => initial });
+  const before = await f.service.getInternalDocumentSource(first.id), pdf = await documents.getOrCreate(before, 'invoice');
+  assert.deepEqual(await f.service.list(alice), []); await assert.rejects(f.service.get(alice, first.id), { code: 'INVOICE_NOT_FOUND' });
+  const linked = f.current(); linked.ownerUid = alice.uid; linked.revision++; f.set(linked); // Existing trusted server link, never inferred from email.
+  const listed = await f.service.list(alice); assert.equal(listed.length, 1); assert.equal(listed[0].id, first.id); assert.equal(listed[0].customerId, alice.uid);
+  assert.equal((await f.service.get(alice, first.id)).id, first.id); assert.deepEqual(await f.service.list(bob), []);
+  await assert.rejects(f.service.get(bob, first.id), { code: 'INVOICE_NOT_FOUND' });
+  const replay = await f.service.captureConfirmedBooking(linked.bookingId, linked.revision); assert.equal(replay.id, first.id);
+  const after = await f.service.getDocumentSource(alice, first.id);
+  assert.equal(after.agreementHash, before.agreementHash); assert.deepEqual((await documents.getOrCreate(after, 'invoice')).bytes, pdf.bytes);
+  assert.equal(f.values.get(C.live.counters + '/2026').value, 1); assert.equal(f.values.get(C.live.invoices + '/' + first.id).ownerUid, null);
+});
+
+test('document readiness requires a matching intact private archive and never exposes its bytes or descriptor', async () => {
+  const f = await fixture(), first = await f.service.issue(admin, f.record.bookingId, f.record.revision);
+  assert.equal(first.documentReady, false);
+  assert.equal(await f.service.markDocumentReady(first.id, false, 'a'.repeat(64), 'b'.repeat(64)), false);
+  const documents = createBookingInvoiceDocuments({ archive: createFirestoreBookingInvoiceArchive(f.db), clock: () => initial });
+  const pdf = await documents.getOrCreate(await f.service.getInternalDocumentSource(first.id), 'invoice');
+  assert.equal(await f.service.markDocumentReady(first.id, true, pdf.documentId, pdf.sourceHash), false);
+  assert.equal(await f.service.markDocumentReady(first.id, false, pdf.documentId, '0'.repeat(64)), false);
+  assert.equal(await f.service.markDocumentReady(first.id, false, pdf.documentId, pdf.sourceHash), true);
+  const ready = await f.service.get(alice, first.id); assert.equal(ready.documentReady, true);
+  assert.equal('bytes' in ready, false); assert.equal('documentId' in ready, false); assert.equal('sourceHash' in ready, false);
+  const archived = f.values.get('kraken_invoice_documents/' + pdf.documentId); archived.bytes = new Uint8Array([1, 2, 3]);
+  assert.equal(await f.service.markDocumentReady(first.id, false, pdf.documentId, pdf.sourceHash), false);
+});

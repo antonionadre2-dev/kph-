@@ -18,7 +18,7 @@ test('compiled server serves migrated language URLs and real HTTP redirect/remov
     assert.equal(options.rewriteRelativeImportExtensions, true);
     const names = [
       'src/auth/access.ts', 'server.ts', 'seoConfig.ts', 'i18n.ts', 'src/locale.ts', 'src/data/locations.ts',
-      'src/dashboard/domain.ts', 'src/dashboard/types.ts',
+      'src/dashboard/domain.ts', 'src/dashboard/types.ts', 'integrations/invoices-test/shared/invoice.ts',
       'components/home/homeTranslations.ts', 'components/contact/contactTranslations.ts', 'components/services/servicesTranslations.ts',
       'src/contact/routing-server.ts', 'src/booking/pricing.ts', 'src/booking/publicPricing.ts', 'src/booking/publicPricingCopy.ts',
       'src/booking/kaiTransfer.ts', 'src/booking/privateStorage.ts', 'src/home/calculator.ts',
@@ -32,7 +32,7 @@ test('compiled server serves migrated language URLs and real HTTP redirect/remov
       const destination = path.join(directory, name.replace(/\.ts$/, '.js'));
       mkdirSync(path.dirname(destination), { recursive: true }); writeFileSync(destination, output);
     }
-    for (const name of ['src/config/service-names.mjs', 'src/config/business-hours.mjs', 'src/legal/terms-manifest.json', 'src/legal/terms-policy.generated.json', 'firebase-applet-config.json', 'src/media/manifest.json', 'src/media/hero-formats.json', ...['service', 'http', 'policy', 'emails', 'firestore-store'].map(name => `integrations/recovery/${name}.mjs`)]) {
+    for (const name of ['src/config/service-names.mjs', 'src/config/business-hours.mjs', 'src/legal/impressum-copy.json', 'src/legal/terms-manifest.json', 'src/legal/terms-policy.generated.json', 'firebase-applet-config.json', 'src/media/manifest.json', 'src/media/hero-formats.json', ...['service', 'http', 'policy', 'emails', 'firestore-store'].map(name => `integrations/recovery/${name}.mjs`)]) {
       const destination = path.join(directory, name); mkdirSync(path.dirname(destination), { recursive: true });
       writeFileSync(destination, readFileSync(path.join(root, name)));
     }
