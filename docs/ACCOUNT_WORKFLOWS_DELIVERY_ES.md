@@ -33,6 +33,27 @@ La comprobación pública final devuelve `mode: live`, `paymentReady: true`, `em
 
 Los interruptores nuevos de seguridad, recuperación, enlace al correo y borrado requieren despliegue y configuración. Las reglas reforzadas de Firestore se entregan como código, sin publicar. Los cuatro encargos TEST indicados por el propietario permanecen intactos.
 
+| Función | Estado al cerrar la revisión |
+|---|---|
+| Pagos Payrexx | `live`; pago disponible según la configuración pública |
+| Enlace por correo | Desactivado en los dos puntos de configuración públicos |
+| Mensajes internos | Configurados como activos en la versión auditada; sin cambios |
+| Devoluciones | Configuradas como activas; permiso efectivo de reembolso del proveedor sin probar |
+| Respuestas por correo | Configuradas como activas; `emailReady: true`; sin enviar correos reales en esta entrega |
+| Nueva seguridad y borrado | Código de revisión sin activar en producción |
+
+## Cambios previstos en la base de datos
+
+No se ejecutó una migración ni una escritura de esta entrega en la base de datos de producción. Los campos nuevos son opcionales para leer registros anteriores. Los datos de las pruebas se crearon en emuladores locales y se limpiaron por sus identificadores sintéticos.
+
+- Nuevas colecciones privadas `kraken_account_security` y `kraken_account_auth_outbox`: sesiones y versiones de revocación, intentos, pruebas de contraseña, capacidades de un uso y cola de correo. Las capacidades del proveedor se cifran; los identificadores sensibles se derivan con HMAC. La caducidad se comprueba en servidor y no implica borrado físico instantáneo.
+- Nueva colección privada `kraken_account_deletions`: estado duradero del borrado confirmado, identificador HMAC del usuario y barrera contra escrituras concurrentes. El mantenimiento puede terminar una eliminación de identidad ya autorizada; nunca inicia borrados por su cuenta.
+- Nueva colección privada `kraken_dashboard_customer_notes`: nota interna por cliente, revisión y autoría. Nunca se incluye en la respuesta del cliente.
+- `kraken_dashboard_properties`: preferencias de limpieza, selección del catálogo, zonas, frecuencia y prioridades. Las importaciones de invitado guardan el origen y los campos incompletos; no se pueden cotizar hasta completarlas.
+- `kraken_bookings`: historial de pagos manuales y fecha verificable de cobro; solicitud de cambio de fecha, vista previa de cancelación, nota interna y archivo TEST dentro de `dashboard`. Los avisos de vencimiento, mañana sin pagar y devolución demorada se calculan al responder. Las operaciones reutilizan la auditoría e idempotencia existentes.
+- `kraken_booking_outbox`: instantánea financiera limitada para cada recibo, conservada junto al evento de correo para que un reintento no cambie su importe. Los PDF se generan mediante acceso privado, sin crear enlaces públicos a documentos.
+- Al borrar una cuenta se eliminan sus datos auxiliares autorizados y se reduce el encargo financiero a lo necesario para la conservación legal, con propietario seudonimizado, acceso público revocado y fecha de retención. Las obligaciones abiertas, envíos pendientes y activos externos sin resolver bloquean la operación.
+
 ## Configuración y pruebas externas pendientes
 
 1. Preparar un proyecto Firebase TEST separado, con Identity Platform y TOTP. Su emulador no permite comprobar TOTP completo. El propietario debe introducir personalmente la clave en su aplicación y su código de confirmación. [Limitaciones oficiales del SDK](https://github.com/firebase/firebase-js-sdk/blob/main/packages/auth/README.md).
