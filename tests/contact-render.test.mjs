@@ -30,11 +30,18 @@ try {
 const escape = value => value.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/'/g,'&#x27;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 test('contact uses the shared public header, branding and direct-contact actions in every language',()=>{
   const header = html => html.match(/<header class="site-header"[\s\S]*?<\/header>/)?.[0];
-  const withoutCurrentPage = html => html.replace(/ aria-current="page"/g,'');
+  // React useId includes the parent-tree position, which differs between a full
+  // contact page and the isolated shared header. Keep every other attribute.
+  const sharedHeaderMarkup = html => html.replace(/ aria-current="page"/g,'')
+    .replace(/aria-controls="[^"]+-account"/g,'aria-controls="generated-account"');
   for(const language of languages){
     const html=renderPage(language),contactHeader=header(html),sharedHeader=header(renderSharedHeader(language));
     assert.ok(contactHeader&&sharedHeader);
-    assert.equal(withoutCurrentPage(contactHeader),withoutCurrentPage(sharedHeader));
+    for(const markup of [contactHeader,sharedHeader]){
+      assert.equal((markup.match(/aria-controls="[^"]+-account"/g)||[]).length,1);
+      assert.match(markup,/<button[^>]*class="ka-account-trigger"[^>]*aria-expanded="false"[^>]*aria-controls="[^"]+-account"/);
+    }
+    assert.equal(sharedHeaderMarkup(contactHeader),sharedHeaderMarkup(sharedHeader));
     assert.match(contactHeader,/class="header-contact-bar"/);
     assert.ok(contactHeader.includes(escape(homeText(language,'Reinigung & kleine Umzüge'))));
     assert.ok(contactHeader.includes(`href="${publicHref('/kontakt',language)}" aria-current="page"`));

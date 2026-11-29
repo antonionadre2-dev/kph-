@@ -7,6 +7,8 @@ export type PaymentStatus = 'not_requested' | 'awaiting_payment' | 'processing' 
 export type RefundStatus = 'none' | 'review' | 'processing' | 'partial' | 'refunded' | 'failed';
 export interface Session { uid: string; role: Role; name: string; email: string; locale: Locale }
 export interface Customer { id: string; name: string; email: string; phone: string; locale: Locale; isTest: boolean }
+/** Versioned, account-owned UI preference; never an authentication or business entitlement. */
+export interface DashboardOnboarding { version: 1; eligible: boolean; status: null | 'completed' | 'dismissed' }
 export interface Property {
   id: string; ownerId: string; name: string; type: 'apartment' | 'house';
   street: string; number: string; postalCode: string; city: string;
@@ -51,6 +53,7 @@ export interface DashboardData {
   session: Session; customers: Customer[]; properties: Property[]; bookings: Booking[];
   messages: ThreadMessage[]; audit: AuditEvent[];
   contactEnquiries?: ContactEnquiry[];
+  onboarding?: DashboardOnboarding;
   capabilities?: { allowedCheckoutOrigins: string[]; emailReady?: boolean; paymentReady?: boolean; messages?: boolean; emailReplies?: boolean; payments?: boolean; refunds?: boolean };
 }
 export interface QuoteInput { propertyId: string; service: ServiceId; scope: Scope; locale: Locale }
@@ -81,6 +84,8 @@ export interface Gateway {
   acceptProposal(bookingId: string, revision: number, idempotencyKey: string): Promise<void>;
   sendMessage(bookingId: string, text: string, idempotencyKey: string): Promise<void>;
   updateProfile(input: Pick<Customer, 'name' | 'phone' | 'locale'>): Promise<void>;
+  markOnboardingEligible?(): Promise<void>;
+  writeOnboarding?(version: 1, status: 'completed' | 'dismissed'): Promise<void>;
   adminAction(bookingId: string, revision: number, action: AdminAction, idempotencyKey: string): Promise<void>;
   signOut(): Promise<void>;
 }

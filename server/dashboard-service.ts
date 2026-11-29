@@ -11,8 +11,10 @@ import {digest} from './booking-store.ts';
 import {catalogs} from '../integrations/email-collection/index.mjs';
 import {mailRetryBlock} from './booking-mail-safety.ts';
 import {contactEnquiryDTO} from './dashboard-contact.ts';
+import {dashboardOnboarding} from './dashboard-onboarding.ts';
+import type {DashboardOnboarding,ContactEnquiry} from '../src/dashboard/types.ts';
 
-export interface DashboardActor{uid:string;email:string;name:string;verified:boolean;admin:boolean;locale?:string}
+export interface DashboardActor{uid:string;email:string;name:string;verified:boolean;admin:boolean;locale?:string;onboardingRegistrationEligible?:boolean}
 export function createDashboardService({store,bookingService,bookingStore,origin,mode,paymentReady,emailReady,emailReplies,allowedCheckoutOrigins=[],validateAppointment,clock=Date.now}:{store:DashboardStore;bookingService:any;bookingStore:any;origin:string;mode:string;paymentReady:boolean;emailReady:boolean;emailReplies:boolean;allowedCheckoutOrigins:string[];validateAppointment:any;clock?:()=>number}){
  const checkoutMessage=(selected:string)=>({de:'Der Zahlungsstatus muss geprüft werden. Aktualisieren Sie den Auftrag; starten Sie keine weitere Zahlung.',en:'The payment status needs review. Refresh the order; do not start another payment.',es:'Hay que revisar el estado del pago. Actualice el encargo; no inicie otro pago.',fr:'Le paiement doit être vérifié. Actualisez la commande sans lancer un autre paiement.',it:'Il pagamento deve essere verificato. Aggiorni l’incarico senza avviare un altro pagamento.',pt:'É necessário verificar o pagamento. Atualize o serviço sem iniciar outro pagamento.'} as Record<string,string>)[selected]||'Payment status requires review.';
  const capabilities={allowedCheckoutOrigins,emailReady,paymentReady,messages:true,emailReplies,payments:paymentReady,refunds:paymentReady};
@@ -76,7 +78,8 @@ export function createDashboardService({store,bookingService,bookingStore,origin
      shownMessages.push({id:`mail:${job.id}`,bookingId:r.bookingId,author:'system',text:title,createdAt:new Date(job.createdAt||job.preparedAt||(job.kind==='request'?r.createdAt:r.confirmedAt)||r.createdAt).toISOString(),delivery:deliveryFor(job.status),locale:selected});
     }
    }
-   return{session:{uid:actor.uid,role:actor.admin?'admin':'customer',name:profile?.name||actor.name,email:actor.email,locale:profile?.locale||actor.locale||'de'},customers:[...customers.values()],properties:properties.filter((p:any)=>actor.admin||p.ownerId===actor.uid),bookings:permitted.map(bookingDTO),messages:shownMessages,audit:events.filter((e:any)=>ids.has(e.bookingId)),capabilities,...(actor.admin?{contactEnquiries:contacts.map(contactEnquiryDTO).filter((row):row is NonNullable<typeof row>=>row!==null).sort((a,b)=>(b.createdAt||'').localeCompare(a.createdAt||''))}:{})};
+   const accountPreferences:{onboarding?:DashboardOnboarding;contactEnquiries?:ContactEnquiry[]}=actor.admin?{contactEnquiries:contacts.map(contactEnquiryDTO).filter((row):row is NonNullable<typeof row>=>row!==null).sort((a,b)=>(b.createdAt||'').localeCompare(a.createdAt||''))}:{onboarding:dashboardOnboarding(profile?.onboarding)};
+   return{session:{uid:actor.uid,role:actor.admin?'admin':'customer',name:profile?.name||actor.name,email:actor.email,locale:profile?.locale||actor.locale||'de'},customers:[...customers.values()],properties:properties.filter((p:any)=>actor.admin||p.ownerId===actor.uid),bookings:permitted.map(bookingDTO),messages:shownMessages,audit:events.filter((e:any)=>ids.has(e.bookingId)),capabilities,...accountPreferences};
   },
   async property(actor:DashboardActor,key:string,input:any,id?:string,expected?:number,archive=false){
    const value=archive?null:propertyInput(input),propertyId=id||uidId();
@@ -88,9 +91,25 @@ export function createDashboardService({store,bookingService,bookingStore,origin
    });
   },
   async profile(actor:DashboardActor,key:string,input:any){
+   only(input,['name','phone','locale','onboardingRegistration','onboarding']);
+   if(Object.hasOwn(input,'onboardingRegistration')||Object.hasOwn(input,'onboarding')){
+    const registration=Object.hasOwn(input,'onboardingRegistration');
+    only(input,registration?['onboardingRegistration']:['onboarding']);
+    if(registration){if(input.onboardingRegistration!==true)throw new DashboardError('INVALID_BODY');}
+    else{only(input.onboarding,['version','status']);if(input.onboarding.version!==1||!['completed','dismissed'].includes(input.onboarding.status))throw new DashboardError('INVALID_BODY');}
+    return store.transact(actor.uid,registration?'profile:onboarding:registration:v1':'profile:onboarding:preference:v1',key,input,async tx=>{
+     const old=await tx.get(C.profiles,actor.uid),previous=dashboardOnboarding(old?.onboarding);
+     if(registration&&actor.onboardingRegistrationEligible!==true)throw new DashboardError('ONBOARDING_NOT_ELIGIBLE',409);
+     // An explicit repeated registration marker must never reopen a completed or dismissed tour.
+     const onboarding=registration?(previous.status===null?{...previous,eligible:true}:previous):{...previous,status:input.onboarding.status};
+     const fallback={name:actor.name,phone:'',locale:actor.locale||'de'};
+     tx.set(C.profiles,actor.uid,{...(old||fallback),id:actor.uid,email:actor.email,onboarding,isTest:mode==='test',revision:(old?.revision||0)+1});
+     return{data:null};
+    });
+   }
    only(input,['name','phone','locale']);const value={name:text(input.name,120,2),phone:text(input.phone,40),locale:locale(input.locale)};
    if(value.phone&&!/^\+?[0-9 ()-]{7,40}$/.test(value.phone))throw new DashboardError('INVALID_PHONE');
-   return store.transact(actor.uid,'profile:update',key,input,async tx=>{const old=await tx.get(C.profiles,actor.uid);tx.set(C.profiles,actor.uid,{id:actor.uid,email:actor.email,...value,isTest:mode==='test',revision:(old?.revision||0)+1});return{data:null};});
+   return store.transact(actor.uid,'profile:update',key,input,async tx=>{const old=await tx.get(C.profiles,actor.uid);tx.set(C.profiles,actor.uid,{id:actor.uid,email:actor.email,...value,...(old?.onboarding!==undefined?{onboarding:dashboardOnboarding(old.onboarding)}:{}),isTest:mode==='test',revision:(old?.revision||0)+1});return{data:null};});
   },
   async quote(actor:DashboardActor,key:string,input:any){
    const value=quoteInput(input),id=uidId();

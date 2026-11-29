@@ -317,3 +317,84 @@ test('contact DTO preserves unknown historical fields as empty/null and rejects 
  assert.equal(row?.email,'');assert.equal(row?.phone,'');assert.equal(row?.service,null);assert.equal(row?.postalCode,'');assert.equal(row?.channel,null);assert.equal(row?.effectiveChannel,null);assert.equal(row?.locale,'de');assert.equal(row?.createdAt,null);assert.equal(row?.reference,null);assert.equal(row?.message,'<script>Still only text</script>');assert.equal(Object.hasOwn(row!,'admin'),false);
  assert.equal(contactEnquiryDTO({id:'sdk-timestamp',createdAt:{toMillis:()=>initial}})?.createdAt,new Date(initial).toISOString());assert.equal(contactEnquiryDTO({id:'bad-timestamp',createdAt:{toMillis:()=>Infinity}})?.createdAt,null);assert.equal(contactEnquiryDTO({id:'huge-timestamp',createdAt:1e30})?.createdAt,null);
 });
+
+test('missing or corrupt onboarding metadata never treats a legacy account as new and customer DTOs expose only their own preference',async()=>{
+ const f=fixture();
+ for(const raw of [undefined,null,{}, {version:1,eligible:true}, {version:2,eligible:true,status:null}, {version:1,eligible:'yes',status:null}, {version:1,eligible:true,status:'running'}]){
+  f.values.set(`${C.profiles}/${a.uid}`,{id:a.uid,name:a.name,phone:'',locale:'es',...(raw===undefined?{}:{onboarding:raw})});
+  assert.deepEqual((await f.service.load(a)).onboarding,{version:1,eligible:false,status:null});
+ }
+ f.values.set(`${C.profiles}/${a.uid}`,{id:a.uid,onboarding:{version:1,eligible:true,status:'completed',privateLegacyNote:'must not escape'}});
+ f.values.set(`${C.profiles}/${b.uid}`,{id:b.uid,onboarding:{version:1,eligible:true,status:null}});
+ const before=clone([...f.values]);
+ assert.deepEqual((await f.service.load(a)).onboarding,{version:1,eligible:true,status:'completed'});
+ assert.deepEqual((await f.service.load(b)).onboarding,{version:1,eligible:true,status:null});
+ assert.equal(Object.hasOwn(await f.service.load(admin),'onboarding'),false);
+ assert.deepEqual([...f.values],before);assert.equal(f.calls.emails.length,0);assert.equal(f.calls.checkout,0);
+});
+
+test('registration eligibility needs server proof, is scoped to the actor UID and is idempotent after the fresh-registration window',async()=>{
+ const f=fixture(),key='synthetic-registration-marker',fresh={...a,onboardingRegistrationEligible:true};
+ await assert.rejects(f.service.profile(a,f.key(),{onboardingRegistration:true}),{code:'ONBOARDING_NOT_ELIGIBLE'});
+ assert.equal(await f.store.get(C.profiles,a.uid),null);
+ const result=await f.service.profile(fresh,key,{onboardingRegistration:true}),saved=await f.store.get(C.profiles,a.uid);
+ assert.deepEqual(saved.onboarding,{version:1,eligible:true,status:null});assert.equal(saved.name,a.name);assert.equal(saved.email,a.email);
+ assert.equal(await f.store.get(C.profiles,b.uid),null);
+ assert.deepEqual((await f.service.profile(a,key,{onboardingRegistration:true})).data,result.data);
+ assert.deepEqual(await f.store.get(C.profiles,a.uid),saved);
+ await assert.rejects(f.service.profile(a,'different-registration-intent',{onboardingRegistration:true}),{code:'ONBOARDING_NOT_ELIGIBLE'});
+});
+
+test('manual tour preferences preserve contact data, survive ordinary edits, and registration never reopens completed or dismissed state',async()=>{
+ const f=fixture(),fresh={...a,onboardingRegistrationEligible:true};
+ f.values.set(`${C.profiles}/${a.uid}`,{id:a.uid,email:a.email,name:'Legacy name',phone:'+41770000000',locale:'fr',revision:7,legacyPreference:'kept during tour write'});
+ await f.service.profile(a,f.key(),{onboarding:{version:1,status:'dismissed'}});
+ let saved=await f.store.get(C.profiles,a.uid);
+ assert.equal(saved.name,'Legacy name');assert.equal(saved.phone,'+41770000000');assert.equal(saved.locale,'fr');assert.equal(saved.legacyPreference,'kept during tour write');
+ assert.deepEqual(saved.onboarding,{version:1,eligible:false,status:'dismissed'});
+ for(const status of ['completed','dismissed']){
+  await f.service.profile(a,f.key(),{onboarding:{version:1,status}});
+  await f.service.profile(fresh,f.key(),{onboardingRegistration:true});
+  await f.service.profile(a,f.key(),{name:'Contact edited',phone:'+41771111111',locale:'de'});
+  saved=await f.store.get(C.profiles,a.uid);assert.deepEqual(saved.onboarding,{version:1,eligible:false,status});assert.equal(saved.name,'Contact edited');
+ }
+ assert.equal(f.calls.emails.length,0);assert.equal(f.calls.checkout,0);assert.equal(f.calls.refund,0);
+});
+
+test('onboarding profile writes reject client eligibility, owner IDs, arbitrary versions and mixed contact payloads before mutation',async()=>{
+ const f=fixture();
+ const attempts=[{onboardingRegistration:false},{onboardingRegistration:true,uid:b.uid},{onboardingRegistration:true,name:'Mixed'},
+  {onboarding:{version:1,status:'completed',eligible:true}},{onboarding:{version:1,status:null}},{onboarding:{version:2,status:'completed'}},
+  {onboarding:{version:1,status:'dismissed'},name:'Mixed'}, {onboarding:null}, {onboarding:[]}, {onboarding:{version:1,status:'completed'},onboardingRegistration:true}];
+ for(const input of attempts)await assert.rejects(f.service.profile({...a,onboardingRegistrationEligible:true},f.key(),input),{code:'INVALID_BODY'});
+ assert.equal(f.values.size,0);
+ const key='synthetic-tour-terminal-intent';await f.service.profile(a,key,{onboarding:{version:1,status:'completed'}});
+ await assert.rejects(f.service.profile(a,key,{onboarding:{version:1,status:'dismissed'}}),{code:'IDEMPOTENCY_MISMATCH'});
+ assert.deepEqual((await f.store.get(C.profiles,a.uid)).onboarding,{version:1,eligible:false,status:'completed'});
+});
+
+test('profile HTTP accepts eligibility only from matching recent Firebase creation metadata, never token claims or client flags',async()=>{
+ const cases=[{age:0,good:true},{age:300000,good:true},{age:300001,good:false},{age:-1,good:false},
+  {creation:'not-a-date',good:false},{missing:true,good:false},{otherUid:true,good:false},{disabled:true,good:false}];
+ for(const item of cases){
+  const f=fixture(),lookups:string[]=[],provider={verifyIdToken:async(_token:string,revoked:boolean)=>{assert.equal(revoked,true);return{uid:a.uid,email:a.email,name:a.name,email_verified:false,onboardingRegistrationEligible:true};},
+   getUser:async(uid:string)=>{lookups.push(uid);return{uid:item.otherUid?b.uid:a.uid,disabled:item.disabled===true,metadata:item.missing?{}:{creationTime:item.creation??new Date(initial-(item.age??0)).toISOString()}};}};
+  const handler=createDashboardHandler({getRuntime:async()=>({dashboard:f.service,store:f.bookingStore,origin:'https://kraken.example'}),getAuth:async()=>provider,validCapture:()=>true,clock:()=>initial});
+  const response=await invoke(handler,'/api/kraken-dashboard/profile',{method:'PATCH',body:{input:{onboardingRegistration:true}}});
+  assert.equal(response.statusCode,item.good?200:409,JSON.stringify(item));assert.deepEqual(lookups,[a.uid]);
+  assert.equal((await f.store.get(C.profiles,a.uid))?.onboarding.eligible,item.good?true:undefined);
+  assert.equal(await f.store.get(C.profiles,b.uid),null);assert.equal(f.calls.emails.length,0);
+ }
+});
+
+test('profile metadata lookup is limited to explicit registration after CSRF and schema checks; ordinary preferences use no new Firebase operation',async()=>{
+ const f=fixture();let gets=0;
+ const handler=createDashboardHandler({getRuntime:async()=>({dashboard:f.service,store:f.bookingStore,origin:'https://kraken.example'}),getAuth:async()=>({verifyIdToken:async()=>({uid:a.uid,email:a.email,name:a.name,email_verified:true}),getUser:async()=>{gets++;throw Object.assign(Error('SENSITIVE_PROVIDER_DETAIL'),{code:'auth/insufficient-permission'});}}),validCapture:()=>true,clock:()=>initial});
+ assert.equal((await invoke(handler,'/api/kraken-dashboard/profile',{method:'PATCH',body:{input:{onboardingRegistration:true}},headers:{Origin:'https://untrusted.invalid'}})).statusCode,403);
+ assert.equal((await invoke(handler,'/api/kraken-dashboard/profile',{method:'PATCH',body:{input:{onboardingRegistration:true,uid:b.uid}}})).statusCode,400);assert.equal(gets,0);
+ assert.equal((await invoke(handler,'/api/kraken-dashboard/profile',{method:'PATCH',body:{input:{name:a.name,phone:'',locale:'es'}}})).statusCode,200);
+ assert.equal((await invoke(handler,'/api/kraken-dashboard/profile',{method:'PATCH',body:{input:{onboarding:{version:1,status:'dismissed'}}}})).statusCode,200);assert.equal(gets,0);
+ const original=console.error;console.error=()=>{};
+ try{const response=await invoke(handler,'/api/kraken-dashboard/profile',{method:'PATCH',body:{input:{onboardingRegistration:true}}});assert.equal(response.statusCode,503);assert.doesNotMatch(JSON.stringify(response.body),/SENSITIVE_PROVIDER_DETAIL/);}finally{console.error=original;}
+ assert.equal(gets,1);assert.equal((await f.store.get(C.profiles,a.uid)).onboarding.status,'dismissed');
+});

@@ -43,3 +43,32 @@ test('optional contact inbox is compatible with older payloads and accepted only
   const gateway=createHttpGateway({origin,expectedUid:'uid-one',getIdToken:async()=>'synthetic-token',signOut:async()=>{},fetchImpl:async()=>Response.json({data:response})});await assert.rejects(gateway.load(),{code:'INVALID_SERVER_DATA'});
  }
 });
+
+test('optional onboarding DTO accepts legacy absence and versioned preferences but rejects malformed eligible state',async()=>{
+ for(const response of [data,...[null,'completed','dismissed'].map(status=>({...data,onboarding:{version:1,eligible:status===null,status}}))]){
+  const gateway=createHttpGateway({origin,expectedUid:'uid-one',getIdToken:async()=>'synthetic-token',signOut:async()=>{},fetchImpl:async()=>Response.json({data:response})});assert.deepEqual(await gateway.load(),response);
+ }
+ for(const onboarding of [null,{}, {version:1,eligible:true}, {version:1,eligible:'true',status:null}, {version:2,eligible:true,status:null}, {version:1,eligible:true,status:'pending'}, {version:1,eligible:true,status:null,uid:'other'}]){
+  const gateway=createHttpGateway({origin,expectedUid:'uid-one',getIdToken:async()=>'synthetic-token',signOut:async()=>{},fetchImpl:async()=>Response.json({data:{...data,onboarding}})});await assert.rejects(gateway.load(),{code:'INVALID_SERVER_DATA'});
+ }
+});
+
+test('onboarding uses the own-account profile endpoint and retains the idempotency key after an uncertain write',async()=>{
+ const requests:any[]=[];let fail=true;
+ const gateway=createHttpGateway({origin,expectedUid:'uid-one',getIdToken:async()=>'synthetic-token',signOut:async()=>{},fetchImpl:async(input,init)=>{
+  requests.push({url:String(input),method:init?.method,body:JSON.parse(String(init?.body)),headers:new Headers(init?.headers)});
+  if(fail){fail=false;throw Error('isolated response loss');}return Response.json({data:null});
+ }});
+ await assert.rejects(gateway.markOnboardingEligible!(),{code:'NETWORK_ERROR'});await gateway.markOnboardingEligible!();
+ assert.equal(requests[0].headers.get('Idempotency-Key'),requests[1].headers.get('Idempotency-Key'));
+ await gateway.writeOnboarding!(1,'completed');
+ assert.deepEqual(requests.map(row=>row.body),[{input:{onboardingRegistration:true}},{input:{onboardingRegistration:true}},{input:{onboarding:{version:1,status:'completed'}}}]);
+ assert.ok(requests.every(row=>row.url===origin+'/api/kraken-dashboard/profile'&&row.method==='PATCH'&&row.headers.get('Authorization')==='Bearer synthetic-token'));
+ await assert.rejects(gateway.writeOnboarding!(2 as any,'completed'),{code:'INVALID_ONBOARDING'});assert.equal(requests.length,3);
+});
+
+test('an identity switch during onboarding capture cannot write another account preference',async()=>{
+ let identity:any={uid:'uid-one',getIdToken:async()=>'synthetic-token'};const calls:string[]=[];
+ const gateway=createConnectedDashboardGateway({uid:'uid-one',origin,currentIdentity:()=>identity,signOut:async()=>{},fetcher:async(input)=>{calls.push(String(input));identity={uid:'uid-two'};return Response.json({});}});
+ await assert.rejects(gateway.writeOnboarding!(1,'dismissed'),{code:'SESSION_CHANGED'});assert.deepEqual(calls,[origin+'/api/booking/config']);
+});

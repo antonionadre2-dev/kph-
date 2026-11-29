@@ -1,0 +1,53 @@
+/* Adapt the supplied account design to existing controls and the original Brand. */
+.kr-account.kr-account-experience{background:#fff;min-height:70vh}
+.kr-account-experience .kraken-auth{min-block-size:max(760px,calc(100dvh - 40px));font-size:1rem}
+.kr-account-experience .kraken-auth .ka-story{min-height:0}
+.kr-account-experience .kraken-auth .ka-story .brand{display:inline-flex;align-items:center;gap:18px;max-width:100%;text-decoration:none;color:#fff}
+.kr-account-experience .kraken-auth .ka-story .brand .account-brand-logo{width:156px}
+.kr-account-experience .kraken-auth .ka-story .brand .account-brand-descriptor{padding-left:18px;border-left:1px solid #ffffff3d;color:#dae6ef;font-size:13px;line-height:1.5}
+.kr-account-experience .kraken-auth .ka-story-copy{margin-block-start:40px}
+.kr-account-experience .kraken-auth .ka-eyebrow{margin-bottom:12px}
+.kr-account-experience .kraken-auth .ka-story-description{margin-top:18px}
+.kr-account-experience .kraken-auth .ka-scene{padding:0;margin:26px 0;aspect-ratio:3/2}
+.kr-account-experience .kraken-auth .ka-scene img{width:100%;height:100%;object-fit:contain;object-position:center}
+.kr-account-experience .kraken-auth .ka-benefits{padding:0;margin-top:auto;margin-bottom:0}
+.kr-account-experience .kraken-auth .ka-panel{justify-content:space-between}
+.kr-account-experience .kraken-auth .ka-panel-top{align-items:center;gap:16px}
+.kr-account-experience .kraken-auth .ka-language{flex:0 0 auto;width:auto;min-width:106px;max-width:132px;font-size:14px;min-height:42px;border-color:#c9d9e4}
+.kr-account-experience .kraken-auth .ka-form-card>h1{margin:0 0 12px;font-size:clamp(1.75rem,2.7vw,2.125rem);line-height:1.2}
+.kr-account-experience .kraken-auth .ka-description{margin-bottom:26px}
+.kr-account-experience .kraken-auth .ka-state-icon{flex-shrink:0}
+.kr-account-experience .kraken-auth .ka-field{font-size:15px}
+.kr-account-experience .kraken-auth .ka-field input,.kr-account-experience .kraken-auth .ka-field select{min-height:48px;border-radius:11px;font-size:16px}
+.kr-account-experience .kraken-auth .ka-button{font-size:16px;min-height:48px;font-weight:650;transition:background-color 180ms ease-out}
+.kr-account-experience .kraken-auth .ka-button:hover{transform:none}
+.kr-account-experience .kraken-auth .ka-auth-switch{display:flex;align-items:center;justify-content:flex-start;gap:12px 20px;flex-wrap:wrap;text-align:start;margin-top:22px}
+.kr-account-experience .kraken-auth .ka-auth-switch a{display:inline-flex;align-items:center;min-height:44px;padding-block:6px;font-size:14px;font-weight:650}
+.kr-account-experience .kraken-auth .ka-link{display:inline-flex;align-items:center;min-height:44px}
+.kr-account-experience .kraken-auth .ka-guest{margin-top:28px}
+.kr-account-experience .kraken-auth .ka-guest>p{margin-bottom:5px}
+.kr-account-experience .kraken-auth .ka-guest>a{display:inline-flex;align-items:center;min-height:44px}
+.kr-account-experience .kraken-auth .ka-fineprint{margin-top:24px}
+.kr-account-experience .kraken-auth .ka-message{margin-block:4px 14px}
+.kr-account-experience .kraken-auth .ka-recovery-hint{margin-bottom:24px}
+.kr-account-experience .kraken-auth .ka-verification-actions{display:grid;gap:12px}
+.kr-account-experience .kraken-auth .ka-email-address{padding:12px 14px;margin-bottom:18px;border-radius:11px;background:#f4f8fb;font-size:15px;overflow-wrap:anywhere}
+.kr-account-experience .kraken-auth .ka-state-card{padding-block:20px}
+@media(max-width:64rem){.kr-account-experience .kraken-auth .ka-story .brand{gap:12px}.kr-account-experience .kraken-auth .ka-story .brand .account-brand-logo{width:132px}.kr-account-experience .kraken-auth .ka-story .brand .account-brand-descriptor{padding-left:12px;font-size:12px}}
+@media(max-width:48rem){
+ .kr-account-experience .kraken-auth{min-block-size:0}
+ .kr-account-experience .kraken-auth .ka-story{grid-template-columns:minmax(0,1fr) 90px;padding:18px 24px;gap:12px}
+ .kr-account-experience .kraken-auth .ka-story .brand{align-items:flex-start;flex-direction:column;gap:0}
+ .kr-account-experience .kraken-auth .ka-story .brand .account-brand-logo{width:112px}
+ .kr-account-experience .kraken-auth .ka-story .brand .account-brand-descriptor{padding:0;border:0;font-size:12px;line-height:1.35}
+ .kr-account-experience .kraken-auth .ka-scene{width:90px;height:60px;margin:0}
+ .kr-account-experience .kraken-auth .ka-story-copy,.kr-account-experience .kraken-auth .ka-benefits{display:none}
+ .kr-account-experience .kraken-auth .ka-panel{padding:20px 24px 28px}
+ .kr-account-experience .kraken-auth .ka-panel-top{margin-bottom:26px}
+ .kr-account-experience .kraken-auth .ka-form-card{padding:0;max-width:480px}
+ .kr-account-experience .kraken-auth .ka-state-icon{margin-bottom:18px}
+ .kr-account-experience .kraken-auth .ka-description{margin-bottom:22px}
+ .kr-account-experience .kraken-auth .ka-fineprint{margin-top:26px}
+}
+@media(max-width:25rem){.kr-account-experience .kraken-auth .ka-story,.kr-account-experience .kraken-auth .ka-panel{padding-inline:20px}}
+@media(prefers-reduced-motion:reduce){.kr-account-experience .kraken-auth *{animation:none!important;transition:none!important;scroll-behavior:auto!important}}

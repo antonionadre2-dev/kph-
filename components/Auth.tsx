@@ -8,7 +8,7 @@ import { registerAccountWithVerification, type VerificationEmailStatus } from '.
 
 interface User { name: string; email: string; uid?: string; emailVerified: boolean; staff: boolean }
 interface AuthContextType {
-  user: User | null; loading: boolean;
+  user: User | null; loading: boolean; resolved?: boolean;
   login: (email: string, pass: string) => Promise<User>;
   loginWithGoogle: () => Promise<User>;
   loginWithEmailLink: (email: string, link: string) => Promise<User>;
@@ -48,6 +48,9 @@ async function authenticatedUser(person: import('firebase/auth').User): Promise<
 export const AuthProvider: FC<{ children: ReactNode }> = ({ children }) => {
   const { language } = useTranslation();
   const [user, setUser] = useState<User | null>(null);
+  // Public pages stay neutral until the existing, lazily started controller has
+  // delivered an identity. Reading this flag never starts Firebase.
+  const [resolved, setResolved] = useState(false);
   const [loading, setLoading] = useState(() => typeof window !== 'undefined' && needsAuthSession(window.location.pathname));
   const session = useRef<AuthController | null>(null);
   if (!session.current) session.current = createAuthSession({
@@ -56,7 +59,7 @@ export const AuthProvider: FC<{ children: ReactNode }> = ({ children }) => {
     current: sdk => sdk.auth.currentUser && !sdk.auth.currentUser.isAnonymous ? sdk.auth.currentUser : null,
     resolve: authenticatedUser,
     signOut: sdk => sdk.signOut(sdk.auth),
-    changed: state => { if ('user' in state) setUser(state.user!); if ('loading' in state) setLoading(state.loading!); },
+    changed: state => { if ('user' in state) { setUser(state.user!); setResolved(true); } if ('loading' in state) setLoading(state.loading!); },
   });
   const controller = session.current;
   useEffect(() => {
@@ -80,7 +83,7 @@ export const AuthProvider: FC<{ children: ReactNode }> = ({ children }) => {
   const loginWithGoogle = () => controller.authenticate(async sdk => (await sdk.signInWithPopup(sdk.auth, new sdk.GoogleAuthProvider())).user);
   const loginWithEmailLink = createEmailLinkLogin(controller);
   const logout = () => controller.logout();
-  return <AuthContext.Provider value={{ user, loading, login, loginWithGoogle, loginWithEmailLink, logout, register }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ user, loading, resolved, login, loginWithGoogle, loginWithEmailLink, logout, register }}>{children}</AuthContext.Provider>;
 };
 export function useAuth(): AuthContextType {
   const context = useContext(AuthContext);

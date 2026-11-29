@@ -2,6 +2,7 @@ import type {RequestHandler,Request} from 'express';
 import {isStaffIdentity} from '../src/auth/access.ts';
 import {DashboardError,only} from './dashboard-domain.ts';
 import type {DashboardActor} from './dashboard-service.ts';
+import {recentRegistration} from './dashboard-onboarding.ts';
 const base='/api/kraken-dashboard';
 const id=/^[A-Za-z0-9_-]{1,128}$/;
 const privateHeaders={'Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'};
@@ -35,7 +36,16 @@ export function createDashboardHandler({getRuntime,getAuth,validCapture,schedule
    if(req.path===base+'/properties'&&req.method==='POST'){only(req.body,['input']);result=await runtime.dashboard.property(actor,key,req.body.input);}
    else if(req.path===base+'/quotes'&&req.method==='POST')result=await runtime.dashboard.quote(actor,key,req.body);
    else if(req.path===base+'/bookings'&&req.method==='POST')result=await runtime.dashboard.request(actor,key,req.body);
-   else if(req.path===base+'/profile'&&req.method==='PATCH'){only(req.body,['input']);result=await runtime.dashboard.profile(actor,key,req.body.input);}
+   else if(req.path===base+'/profile'&&req.method==='PATCH'){
+    only(req.body,['input']);
+    if(req.body.input?.onboardingRegistration===true){
+     only(req.body.input,['onboardingRegistration']);
+     // Client flags and query strings are not proof of a newly created Firebase identity.
+     const person=await auth.getUser(actor.uid);
+     actor.onboardingRegistrationEligible=recentRegistration(person,actor.uid,clock());
+    }
+    result=await runtime.dashboard.profile(actor,key,req.body.input);
+   }
    else{
     const property=new RegExp('^'+base+'/properties/([A-Za-z0-9_-]{1,128})(/archive)?$').exec(req.path);
     const booking=new RegExp('^'+base+'/bookings/([A-Za-z0-9_-]{1,128})/(checkout|accept-proposal|messages)$').exec(req.path);

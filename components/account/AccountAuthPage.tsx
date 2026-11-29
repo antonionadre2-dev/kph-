@@ -6,9 +6,13 @@ import { createConnectedDashboardGateway } from '../../src/dashboard/connected';
 import { configureAccountPersistence } from '../../src/auth/account-persistence';
 import { requestAccountEmailVerification, requestAccountPasswordReset, signInErrorKey, signInHelpText } from '../../src/auth/sign-in-help';
 import type { Locale } from '../../src/dashboard/types';
-import { Brand, ErrorText, FormField, Icon } from './ui';
+import { ErrorText, Icon } from './ui';
 import { accountLocale, accountText, type AccountKey } from './copy';
+import { AccountScene } from './experience/AccountScene';
+import { authCopy } from './experience/auth.copy';
 import './dashboard.css';
+import './experience/auth.css';
+import './experience/connected-auth.css';
 
 type AccessMode = 'login' | 'register' | 'customer-access';
 type Props = { mode: AccessMode; onNavigate(path: string): void; returnTo?: '/dashboard' | '/admin' };
@@ -17,6 +21,10 @@ const localeNames: Record<Locale, string> = { de: 'Deutsch', en: 'English', es: 
 
 /** A caller cannot turn an authentication return path into an external redirect. */
 export function accountReturnPath(value: unknown): '/dashboard' | '/admin' { return value === '/admin' ? '/admin' : '/dashboard'; }
+/** A completed provider operation uses the current UI language, not its start-time snapshot. */
+export function createAccountReturnNavigation(currentLanguage: { readonly current: string }, onNavigate: (path: string) => void) {
+  return (path: '/dashboard' | '/admin', query?: URLSearchParams) => onNavigate(publicHref(accountReturnPath(path) + (query?.size ? '?' + query.toString() : ''), currentLanguage.current));
+}
 /** Remove consumed Firebase capabilities before any dashboard load or subsequent navigation. */
 export function cleanAccountAccessUrl(href: string): string {
   const url = new URL(href);
@@ -47,6 +55,8 @@ export default function AccountAuthPage({ mode, onNavigate, returnTo }: Props) {
   const accessAttempt = useRef<{ fingerprint: string; key: string } | null>(null);
   const destination = accountReturnPath(returnTo);
   const href = (path: string) => publicHref(path, language);
+  const currentLanguage = useRef(language); currentLanguage.current = language;
+  const navigateReturn = createAccountReturnNavigation(currentLanguage, onNavigate);
 
   useEffect(() => {
     alive.current = true;
@@ -87,6 +97,9 @@ export default function AccountAuthPage({ mode, onNavigate, returnTo }: Props) {
     if (auth.currentUser?.uid !== uid) throw new Error('SESSION_CHANGED');
     const gateway = createConnectedDashboardGateway({ uid, currentIdentity: () => auth.currentUser, signOut: logout, origin: window.location.origin, allowLoopbackHttp: isLoopback(window.location.origin) });
     await gateway.updateProfile({ name: personName, phone: '', locale });
+    // Only an actual successful registration reaches this function. The server
+    // independently checks account age; an onboarding outage cannot undo signup.
+    await gateway.markOnboardingEligible?.();
   }
   async function requestEmailAccess(address: string) {
     const fingerprint = JSON.stringify({ email: address, locale: accountLocale(language) });
@@ -127,7 +140,7 @@ export default function AccountAuthPage({ mode, onNavigate, returnTo }: Props) {
         return;
       }
       if (mode === 'customer-access') {
-        if (hasAccessLink) { await finishAccessLink(address); if (alive.current && ticket === generation.current) { setPassword(''); onNavigate(href(destination)); } }
+        if (hasAccessLink) { await finishAccessLink(address); if (alive.current && ticket === generation.current) { setPassword(''); navigateReturn(destination); } }
         else { await requestEmailAccess(address); if (alive.current && ticket === generation.current) setNoticeKey('neutralAccess'); }
         return;
       }
@@ -141,11 +154,11 @@ export default function AccountAuthPage({ mode, onNavigate, returnTo }: Props) {
         if (alive.current && ticket === generation.current) {
           const query = new URLSearchParams({ verification: created.verificationEmail });
           if (profilePending) query.set('profile', 'pending');
-          setPassword(''); onNavigate(href('/dashboard?' + query));
+          setPassword(''); navigateReturn('/dashboard', query);
         }
       } else {
         await login(address, password);
-        if (alive.current && ticket === generation.current) { setPassword(''); onNavigate(href(destination)); }
+        if (alive.current && ticket === generation.current) { setPassword(''); navigateReturn(destination); }
       }
     } catch (error) {
       if (alive.current && ticket === generation.current) {
@@ -158,11 +171,11 @@ export default function AccountAuthPage({ mode, onNavigate, returnTo }: Props) {
     if (operationPending.current || busy || loading) return;
     operationPending.current = true;
     const ticket = generation.current; setBusy(true); setErrorKey(null); setAuthFailure(null); setNoticeKey(null);
-    try { const [{auth},sdk]=await Promise.all([import('../firebase'),import('firebase/auth')]);await configureAccountPersistence(auth,sdk);await loginWithGoogle(); if (alive.current && ticket === generation.current) { setPassword(''); onNavigate(href(destination)); } }
+    try { const [{auth},sdk]=await Promise.all([import('../firebase'),import('firebase/auth')]);await configureAccountPersistence(auth,sdk);await loginWithGoogle(); if (alive.current && ticket === generation.current) { setPassword(''); navigateReturn(destination); } }
     catch { if (alive.current && ticket === generation.current) setErrorKey('authError'); }
     finally { operationPending.current = false; if (alive.current) setBusy(false); }
   }
-  return <AccountAuthView mode={mode} onNavigate={onNavigate} name={name} email={email} password={password} locale={locale} busy={busy} loading={loading} checkingAccess={checkingAccess} accessEnabled={accessEnabled} hasAccessLink={hasAccessLink} passwordReset={passwordReset} onPasswordResetChange={value => { if (!busy && !operationPending.current) { setPasswordReset(value); setPassword(''); } }} error={authFailure ? signInHelpText(language, authFailure) : errorKey ? t(errorKey) : ''} notice={resetSent ? signInHelpText(language, 'resetNotice') : noticeKey ? t(noticeKey) : ''} onNameChange={setName} onEmailChange={setEmail} onPasswordChange={setPassword} onLocaleChange={value => { setLocaleEdited(true); setLocale(value); }} onSubmit={submit} onGoogleLogin={googleLogin}/>;
+  return <AccountAuthView mode={mode} onNavigate={onNavigate} name={name} email={email} password={password} locale={locale} busy={busy} loading={loading} checkingAccess={checkingAccess} accessEnabled={accessEnabled} hasAccessLink={hasAccessLink} passwordReset={passwordReset} resetSent={resetSent} onPasswordResetChange={value => { if (!busy && !operationPending.current) { setPasswordReset(value); setPassword(''); } }} error={authFailure ? signInHelpText(language, authFailure) : errorKey ? t(errorKey) : ''} notice={resetSent ? signInHelpText(language, 'resetNotice') : noticeKey ? t(noticeKey) : ''} onNameChange={setName} onEmailChange={setEmail} onPasswordChange={setPassword} onLocaleChange={value => { setLocaleEdited(true); setLocale(value); }} onSubmit={submit} onGoogleLogin={googleLogin}/>;
 }
 
 export type AccountAuthViewProps = {
@@ -170,28 +183,30 @@ export type AccountAuthViewProps = {
   name?: string; email?: string; password?: string; locale?: Locale;
   busy?: boolean; loading?: boolean; checkingAccess?: boolean; accessEnabled?: boolean; hasAccessLink?: boolean;
   error?: string; notice?: string;
-  passwordReset?: boolean; onPasswordResetChange?(value: boolean): void;
+  passwordReset?: boolean; resetSent?: boolean; onPasswordResetChange?(value: boolean): void;
   onNameChange?(value: string): void; onEmailChange?(value: string): void; onPasswordChange?(value: string): void; onLocaleChange?(value: Locale): void;
   onSubmit?(event: FormEvent): void; onGoogleLogin?(): Promise<void>;
 };
 /** Presentational entry point for isolated visual QA; it has no business or authentication effects. */
 export function AccountAuthView(props: AccountAuthViewProps) {
   const { language, setLanguage } = useTranslation();
+  const selected = accountLocale(language), copy = authCopy[selected];
   const t = (key: AccountKey) => accountText(language, key);
-  const { mode, onNavigate, name = '', email = '', password = '', locale = accountLocale(language), busy = false, loading = false, checkingAccess = false, accessEnabled = false, hasAccessLink = false, error = '', notice = '' } = props;
+  const { mode, onNavigate, name = '', email = '', password = '', locale = selected, busy = false, loading = false, checkingAccess = false, accessEnabled = false, hasAccessLink = false, error = '', notice = '' } = props;
   const passwordReset = mode === 'login' && props.passwordReset === true;
+  const resetSent = passwordReset && props.resetSent === true;
   const [showPassword, setShowPassword] = useState(false);
-  const formHeading = useRef<HTMLHeadingElement | null>(null), previousReset = useRef(passwordReset);
+  const formHeading = useRef<HTMLHeadingElement | null>(null), previousReset = useRef(passwordReset), previousAccepted = useRef(resetSent);
   useEffect(() => {
-    if (previousReset.current === passwordReset) return;
+    setShowPassword(false);
+    if (previousReset.current === passwordReset && previousAccepted.current === resetSent) return;
     previousReset.current = passwordReset;
-    // Announce the new form and keep its first field in view after the shorter recovery panel replaces sign-in.
-    formHeading.current?.focus();
-  }, [passwordReset]);
+    previousAccepted.current = resetSent;
+    formHeading.current?.focus({ preventScroll: true });
+  }, [mode, passwordReset, resetSent]);
   const help = (key: Parameters<typeof signInHelpText>[1]) => signInHelpText(language, key);
   const setName = props.onNameChange || (() => {}), setEmail = props.onEmailChange || (() => {}), setPassword = props.onPasswordChange || (() => {}), setLocale = props.onLocaleChange || (() => {});
   const submit = props.onSubmit || ((event: FormEvent) => event.preventDefault());
-  const googleLogin = props.onGoogleLogin || (async () => {});
   const href = (path: string) => publicHref(path, language);
   function link(event: MouseEvent<HTMLAnchorElement>, path: string) {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -200,30 +215,46 @@ export function AccountAuthView(props: AccountAuthViewProps) {
   const title = mode === 'register' ? 'registerTitle' : mode === 'customer-access' ? 'recoverTitle' : 'loginTitle';
   const intro = mode === 'register' ? 'registerIntro' : mode === 'customer-access' ? 'recoverIntro' : 'loginIntro';
   const blocked = busy || loading || checkingAccess || (mode === 'customer-access' && !hasAccessLink && !accessEnabled);
-  return <div className="kr-account" lang={accountLocale(language)}><main className="auth-layout" id="main">
-    <section className="auth-story"><Brand light href={href('/')}/><div className="auth-story-copy"><span className="eyebrow">{t('space')}</span><h1>{t('prepared')}</h1><p>{t('intro')}</p><div className="auth-benefits"><span><Icon name="home"/>{t('benefitHome')}</span><span><Icon name="calendar"/>{t('benefitStatus')}</span><span><Icon name="shield"/>{t('benefitPay')}</span></div></div><img className="auth-kai" src="/dashboard-approved/kai.webp" width="1254" height="1254" style={{height: 'auto'}} alt={t('kaiAlt')}/></section>
-    <section className="auth-panel"><div className="auth-error-actions"><a className="back-link" href={href('/')} onClick={e => link(e, '/')}>{t('website')}</a><select className="account-language" aria-label={t('interfaceLanguage')} value={accountLocale(language)} onChange={e => setLanguage(e.target.value as Locale)}>{locales.map(value => <option value={value} key={value}>{localeNames[value]}</option>)}</select></div>
-      <div className="auth-form-card"><span className="icon-tile"><Icon name="user" size={30}/></span><h2 ref={formHeading} tabIndex={-1}>{passwordReset ? help('resetTitle') : t(title)}</h2><p className="muted">{passwordReset ? help('resetIntro') : hasAccessLink ? t('confirmEmail') : t(intro)}</p>
-        {mode === 'customer-access' && checkingAccess && <p role="status" className="info-note">{t('accessChecking')}</p>}
-        {mode === 'customer-access' && !checkingAccess && !accessEnabled && !hasAccessLink && <p className="info-note">{t('accessDisabled')}</p>}
-        <form onSubmit={submit} className="stack" aria-busy={busy}>
-          {mode === 'register' && <FormField label={t('name')}><input value={name} onChange={e => setName(e.target.value)} required minLength={1} maxLength={120} autoComplete="name" disabled={busy}/></FormField>}
-          <FormField label={t('email')}><input type="email" value={email} onChange={e => setEmail(e.target.value)} required maxLength={254} autoComplete="email" disabled={busy || (mode === 'customer-access' && !hasAccessLink && !accessEnabled)}/></FormField>
-          {mode !== 'customer-access' && !passwordReset && <div className="auth-password-field"><FormField label={t('password')}><input type={showPassword ? 'text' : 'password'} value={password} onChange={e => setPassword(e.target.value)} required minLength={mode === 'register' ? 8 : undefined} maxLength={4096} autoComplete={mode === 'register' ? 'new-password' : 'current-password'} disabled={busy}/></FormField><button type="button" className="auth-reset-link" aria-pressed={showPassword} disabled={busy} onClick={() => setShowPassword(value => !value)}>{help(showPassword ? 'hide' : 'show')}</button></div>}
-          {mode === 'register' && <FormField label={t('language')}><select value={locale} onChange={e => setLocale(e.target.value as Locale)} disabled={busy}>{locales.map(value => <option value={value} key={value}>{localeNames[value]}</option>)}</select></FormField>}
-          <ErrorText error={error}/>{notice && <p role="status" className="info-note">{notice}{passwordReset && <> {help('emailInboxHelp')}</>}</p>}
-          <button type="submit" className="button full-width" disabled={blocked}>{busy ? <Icon name="loading" className="spinner"/> : null}{busy || loading ? t('authWorking') : passwordReset ? help('resetSubmit') : mode === 'register' ? t('register') : mode === 'customer-access' ? hasAccessLink ? t('confirmAccess') : t('receiveAccess') : t('access')}</button>
-          {mode !== 'customer-access' && !passwordReset && <button type="button" className="button secondary full-width" disabled={busy || loading} onClick={() => void googleLogin()}>{t('googleSignIn')}</button>}
-        </form>
-        <nav className="auth-links">{mode === 'login' && <button type="button" className="auth-reset-link" disabled={busy || loading} onClick={() => props.onPasswordResetChange?.(!passwordReset)}>{help(passwordReset ? 'backToLogin' : 'forgot')}</button>}{mode !== 'login' && <a href={href('/login')} onClick={e => link(e, '/login')}>{t('haveAccount')}</a>}{mode !== 'register' && !passwordReset && <a href={href('/register')} onClick={e => link(e, '/register')}>{t('register')}</a>}{mode !== 'customer-access' && !passwordReset && accessEnabled && <a href={href('/customer-access')} onClick={e => link(e, '/customer-access')}>{t('recover')}</a>}</nav>
-        <p className="auth-guest">{t('guest')}<a href={href('/offerte')} onClick={e => link(e, '/offerte')}>{t('request')}</a></p>
-      </div><p className="auth-fineprint">Kraken Properties &amp; Facilities Management</p>
+  const scene = mode === 'register' ? 'register' : passwordReset || mode === 'customer-access' ? 'recovery' : 'login';
+  return <div className="kr-account kr-account-experience" lang={selected}><main className="kraken-auth" id="main">
+    <AccountScene kind={scene} locale={selected}/>
+    <section className="ka-panel">
+      <div className="ka-panel-top"><a href={href('/')} onClick={event => link(event, '/')}>{t('website')}</a><select className="account-language ka-language" aria-label={t('interfaceLanguage')} value={selected} onChange={event => setLanguage(event.target.value as Locale)}>{locales.map(value => <option value={value} key={value}>{localeNames[value]}</option>)}</select></div>
+      <div className={`ka-form-card${resetSent ? ' ka-state-card' : ''}`}>
+        <span className="ka-state-icon"><Icon name={resetSent ? 'mail' : passwordReset ? 'shield' : mode === 'register' ? 'home' : 'user'} size={27}/></span>
+        <h1 ref={formHeading} tabIndex={-1}>{resetSent ? copy.screens['reset-sent'].title : passwordReset ? help('resetTitle') : t(title)}</h1>
+        <p className="ka-description" role={resetSent ? 'status' : undefined}>{resetSent ? copy.screens['reset-sent'].description : passwordReset ? help('resetIntro') : hasAccessLink ? t('confirmEmail') : t(intro)}</p>
+        {mode === 'customer-access' && checkingAccess && <p role="status" className="ka-message">{t('accessChecking')}</p>}
+        {mode === 'customer-access' && !checkingAccess && !accessEnabled && !hasAccessLink && <p className="ka-message">{t('accessDisabled')}</p>}
+        {!resetSent && <>
+          {mode !== 'customer-access' && !passwordReset && props.onGoogleLogin && <><button type="button" className="ka-button ka-google" disabled={busy || loading} onClick={() => void props.onGoogleLogin?.()}><span className="ka-google-letter" aria-hidden="true">G</span>{t('googleSignIn')}</button><div className="ka-divider"><span>{copy.separator}</span></div></>}
+          <form onSubmit={submit} className="ka-form" aria-busy={busy}>
+            {mode === 'register' && <label className="ka-field"><span>{t('name')}</span><input name="name" value={name} onChange={event => setName(event.target.value)} required minLength={1} maxLength={120} autoComplete="name" disabled={busy}/></label>}
+            <label className="ka-field"><span>{t('email')}</span><input name="email" type="email" inputMode="email" autoCapitalize="none" spellCheck={false} value={email} onChange={event => setEmail(event.target.value)} required maxLength={254} autoComplete="email" disabled={busy || (mode === 'customer-access' && !hasAccessLink && !accessEnabled)}/></label>
+            {mode !== 'customer-access' && !passwordReset && <div className="ka-password-field"><label className="ka-field"><span>{t('password')}</span><input name="password" type={showPassword ? 'text' : 'password'} value={password} onChange={event => setPassword(event.target.value)} required minLength={mode === 'register' ? 8 : undefined} maxLength={4096} autoComplete={mode === 'register' ? 'new-password' : 'current-password'} disabled={busy}/></label><div className="ka-password-tools"><button type="button" className="ka-link" aria-pressed={showPassword} disabled={busy} onClick={() => setShowPassword(value => !value)}>{help(showPassword ? 'hide' : 'show')}</button>{mode === 'login' && <button type="button" className="ka-link" disabled={busy || loading} onClick={() => props.onPasswordResetChange?.(true)}>{help('forgot')}</button>}</div></div>}
+            {mode === 'register' && <label className="ka-field"><span>{t('language')}</span><select name="locale" value={locale} onChange={event => setLocale(event.target.value as Locale)} disabled={busy}>{locales.map(value => <option value={value} key={value}>{localeNames[value]}</option>)}</select></label>}
+            <ErrorText error={error}/>{notice && <p role="status" className="ka-message">{notice}{passwordReset && <> {help('emailInboxHelp')}</>}</p>}
+            <button type="submit" className="ka-button ka-primary" disabled={blocked}>{busy && <Icon name="loading" className="spinner"/>}{busy || loading ? t('authWorking') : passwordReset ? help('resetSubmit') : mode === 'register' ? t('register') : mode === 'customer-access' ? hasAccessLink ? t('confirmAccess') : t('receiveAccess') : t('access')}</button>
+          </form>
+          {mode === 'register' && <p className="ka-privacy">{copy.privacyPrefix} <a href={href('/gdpr')} onClick={event => link(event, '/gdpr')}>{copy.privacyLink}</a>.</p>}
+        </>}
+        {resetSent && <><p className="ka-recovery-hint">{help('emailInboxHelp')}</p><button type="button" className="ka-button ka-primary" disabled={busy || loading} onClick={() => props.onPasswordResetChange?.(false)}>{help('backToLogin')}</button></>}
+        <nav className="ka-auth-switch">
+          {passwordReset && !resetSent && <button type="button" className="ka-link" disabled={busy || loading} onClick={() => props.onPasswordResetChange?.(false)}>{help('backToLogin')}</button>}
+          {mode !== 'login' && <a href={href('/login')} onClick={event => link(event, '/login')}>{t('haveAccount')}</a>}
+          {mode !== 'register' && !passwordReset && <a href={href('/register')} onClick={event => link(event, '/register')}>{t('register')}</a>}
+          {mode !== 'customer-access' && !passwordReset && accessEnabled && <a href={href('/customer-access')} onClick={event => link(event, '/customer-access')}>{t('recover')}</a>}
+        </nav>
+        <div className="ka-guest"><p>{t('guest')}</p><a href={href('/offerte')} onClick={event => link(event, '/offerte')}>{t('request')}</a></div>
+      </div>
+      <p className="ka-fineprint">Kraken Properties &amp; Facilities Management</p>
     </section>
   </main></div>;
 }
 
 export function VerificationPanel({ onNavigate }: { onNavigate(path: string): void }) {
   const { language } = useTranslation(); const t = (key: AccountKey) => accountText(language, key);
+  const currentLanguage = useRef(language); currentLanguage.current = language;
   const { user, logout } = useAuth(); const alive = useRef(true), operationPending = useRef(false);
   const [busy, setBusy] = useState(false), [errorKey, setErrorKey] = useState<AccountKey | null>(null), [noticeKey, setNoticeKey] = useState<AccountKey | null>(null);
   const [registrationMail, setRegistrationMail] = useState(() => typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('verification') : null);
@@ -239,16 +270,48 @@ export function VerificationPanel({ onNavigate }: { onNavigate(path: string): vo
         if (alive.current && auth.currentUser?.uid === person.uid) { setRegistrationMail(null); setNoticeKey('verifySent'); }
       } else {
         await person.reload(); await person.getIdToken(true);
-        if (alive.current && auth.currentUser?.uid === person.uid) { if (person.emailVerified) onNavigate(publicHref('/dashboard', language)); else setNoticeKey('verifyNotYet'); }
+        if (alive.current && auth.currentUser?.uid === person.uid) { if (person.emailVerified) onNavigate(publicHref('/dashboard', currentLanguage.current)); else setNoticeKey('verifyNotYet'); }
       }
     } catch { if (alive.current) setErrorKey('verifyError'); }
     finally { operationPending.current = false; if (alive.current) setBusy(false); }
   }
   async function signOut() {
     if (operationPending.current || busy) return; operationPending.current = true; setBusy(true); setErrorKey(null);
-    try { await logout(); if (alive.current) onNavigate(publicHref('/login', language)); }
+    try { await logout(); if (alive.current) onNavigate(publicHref('/login', currentLanguage.current)); }
     catch { if (alive.current) setErrorKey('logoutError'); }
     finally { operationPending.current = false; if (alive.current) setBusy(false); }
   }
-  return <main id="main" className="loading-screen"><span className="icon-tile"><Icon name="shield" size={30}/></span><h1>{t('verifyTitle')}</h1><p>{t('verifyBody')}</p>{user?.email && <p>{user.email}</p>}<ErrorText error={errorKey ? t(errorKey) : ''}/>{(noticeKey || registrationMail === 'sent' || registrationMail === 'pending') && <p role="status" className="info-note">{noticeKey ? t(noticeKey) : registrationMail === 'pending' ? signInHelpText(language, 'verificationPending') : t('verifySent')}</p>}<p>{signInHelpText(language, 'emailInboxHelp')}</p><div className="auth-error-actions"><button type="button" className="button" disabled={busy || !user?.uid} onClick={() => void verify(true)}>{t('verifySend')}</button><button type="button" className="button secondary" disabled={busy || !user?.uid} onClick={() => void verify(false)}>{t('verifyRefresh')}</button><button type="button" className="button secondary" disabled={busy} onClick={() => void signOut()}>{t('logout')}</button></div></main>;
+  return <VerificationPanelView onNavigate={onNavigate} email={user?.email} busy={busy} canVerify={Boolean(user?.uid)}
+    error={errorKey ? t(errorKey) : ''}
+    notice={noticeKey ? t(noticeKey) : registrationMail === 'pending' ? signInHelpText(language, 'verificationPending') : registrationMail === 'sent' ? t('verifySent') : ''}
+    onSend={() => void verify(true)} onRefresh={() => void verify(false)} onSignOut={() => void signOut()}/>;
+}
+
+export type VerificationPanelViewProps = {
+  onNavigate(path: string): void; email?: string; busy?: boolean; canVerify?: boolean;
+  error?: string; notice?: string; onSend?(): void; onRefresh?(): void; onSignOut?(): void;
+};
+/** Provider state and actions are supplied by VerificationPanel; visual QA has no SDK side effects. */
+export function VerificationPanelView({ onNavigate, email, busy = false, canVerify = false, error = '', notice = '', onSend, onRefresh, onSignOut }: VerificationPanelViewProps) {
+  const { language, setLanguage } = useTranslation();
+  const selected = accountLocale(language), t = (key: AccountKey) => accountText(language, key);
+  const home = publicHref('/', language);
+  return <div className="kr-account kr-account-experience" lang={selected}><main className="kraken-auth" id="main">
+    <AccountScene kind="welcome" locale={selected}/>
+    <section className="ka-panel">
+      <div className="ka-panel-top"><a href={home} onClick={event => { if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onNavigate(home); } }}>{t('website')}</a><select className="account-language ka-language" aria-label={t('interfaceLanguage')} value={selected} onChange={event => setLanguage(event.target.value as Locale)}>{locales.map(value => <option value={value} key={value}>{localeNames[value]}</option>)}</select></div>
+      <div className="ka-form-card ka-state-card">
+        <span className="ka-state-icon"><Icon name="mail" size={27}/></span><h1>{t('verifyTitle')}</h1><p className="ka-description">{t('verifyBody')}</p>
+        {email && <p className="ka-email-address">{email}</p>}
+        <ErrorText error={error}/>{notice && <p role="status" className="ka-message">{notice}</p>}
+        <p className="ka-recovery-hint">{signInHelpText(language, 'emailInboxHelp')}</p>
+        <div className="ka-verification-actions" aria-busy={busy}>
+          {onSend && <button type="button" className="ka-button ka-primary" disabled={busy || !canVerify} onClick={onSend}>{busy && <Icon name="loading" className="spinner"/>}{t('verifySend')}</button>}
+          {onRefresh && <button type="button" className="ka-button ka-google" disabled={busy || !canVerify} onClick={onRefresh}>{t('verifyRefresh')}</button>}
+          {onSignOut && <button type="button" className="ka-link" disabled={busy} onClick={onSignOut}>{t('logout')}</button>}
+        </div>
+      </div>
+      <p className="ka-fineprint">Kraken Properties &amp; Facilities Management</p>
+    </section>
+  </main></div>;
 }

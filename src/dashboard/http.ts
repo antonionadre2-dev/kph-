@@ -131,6 +131,9 @@ export function createHttpGateway(options: HttpGatewayOptions): Gateway {
       if (!data || !record(data.session) || typeof data.session.uid !== 'string' || !['customer', 'admin'].includes(data.session.role)
         || ![data.customers, data.properties, data.bookings, data.messages, data.audit].every(Array.isArray)) throw new GatewayError('INVALID_SERVER_DATA', 'La sesión o los datos del panel no son válidos.', 502);
       if(data.contactEnquiries!==undefined&&(data.session.role!=='admin'||!Array.isArray(data.contactEnquiries)))throw new GatewayError('INVALID_SERVER_DATA','Invalid private contact inbox.',502);
+      if(data.onboarding!==undefined&&(!record(data.onboarding)||data.onboarding.version!==1||typeof data.onboarding.eligible!=='boolean'
+        ||data.onboarding.status!==null&&data.onboarding.status!=='completed'&&data.onboarding.status!=='dismissed'
+        ||Object.keys(data.onboarding).some(key=>!['version','eligible','status'].includes(key))))throw new GatewayError('INVALID_SERVER_DATA','Invalid onboarding preference.',502);
       data.bookings.forEach(assertBooking);
       if(options.expectedUid&&data.session.uid!==options.expectedUid)throw new GatewayError('SESSION_CHANGED','The session has changed.',401);
       if(data.capabilities){
@@ -178,6 +181,11 @@ export function createHttpGateway(options: HttpGatewayOptions): Gateway {
     async acceptProposal(bookingId, revision, key) { await request(`/bookings/${pathId(bookingId)}/accept-proposal`, 'POST', { expectedRevision: revision }, key, revision); },
     async sendMessage(bookingId, text, key) { await request(`/bookings/${pathId(bookingId)}/messages`, 'POST', { text }, key); },
     async updateProfile(input: Pick<Customer, 'name' | 'phone' | 'locale'>) { await implicitMutation('/profile', { input }, key => request('/profile', 'PATCH', { input }, key)); },
+    async markOnboardingEligible() { const input={onboardingRegistration:true};await implicitMutation('/profile',{input},key=>request('/profile','PATCH',{input},key)); },
+    async writeOnboarding(version, status) {
+      if(version!==1||!['completed','dismissed'].includes(status))throw new GatewayError('INVALID_ONBOARDING','Invalid onboarding preference.');
+      const input={onboarding:{version,status}};await implicitMutation('/profile',{input},key=>request('/profile','PATCH',{input},key));
+    },
     async adminAction(bookingId: string, revision: number, action: AdminAction, key: string) { await request(`/admin/bookings/${pathId(bookingId)}/actions`, 'POST', { action, expectedRevision: revision }, key, revision); },
     async signOut() { await options.signOut(); unresolvedKeys.clear(); },
   };

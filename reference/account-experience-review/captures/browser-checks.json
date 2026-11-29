@@ -1,0 +1,436 @@
+{
+  "responsive": [
+    {
+      "screen": "login",
+      "locale": "de",
+      "width": 375,
+      "heading": "Willkommen zurück",
+      "images": [
+        {
+          "alt": "Kraken",
+          "fit": "contain",
+          "height": 112,
+          "loaded": true,
+          "width": 112
+        },
+        {
+          "alt": "",
+          "fit": "contain",
+          "height": 58,
+          "loaded": true,
+          "width": 88
+        }
+      ],
+      "innerWidth": 375,
+      "scrollWidth": 375
+    },
+    {
+      "screen": "login",
+      "locale": "en",
+      "width": 375,
+      "heading": "Welcome back",
+      "images": [
+        {
+          "alt": "Kraken",
+          "fit": "contain",
+          "height": 112,
+          "loaded": true,
+          "width": 112
+        },
+        {
+          "alt": "",
+          "fit": "contain",
+          "height": 58,
+          "loaded": true,
+          "width": 88
+        }
+      ],
+      "innerWidth": 375,
+      "scrollWidth": 375
+    },
+    {
+      "screen": "login",
+      "locale": "es",
+      "width": 375,
+      "heading": "Le damos la bienvenida",
+      "images": [
+        {
+          "alt": "Kraken",
+          "fit": "contain",
+          "height": 112,
+          "loaded": true,
+          "width": 112
+        },
+        {
+          "alt": "",
+          "fit": "contain",
+          "height": 58,
+          "loaded": true,
+          "width": 88
+        }
+      ],
+      "innerWidth": 375,
+      "scrollWidth": 375
+    },
+    {
+      "screen": "login",
+      "locale": "pt",
+      "width": 375,
+      "heading": "Bem-vindo de novo",
+      "images": [
+        {
+          "alt": "Kraken",
+          "fit": "contain",
+          "height": 112,
+          "loaded": true,
+          "width": 112
+        },
+        {
+          "alt": "",
+          "fit": "contain",
+          "height": 58,
+          "loaded": true,
+          "width": 88
+        }
+      ],
+      "innerWidth": 375,
+      "scrollWidth": 375
+    },
+    {
+      "screen": "login",
+      "locale": "it",
+      "width": 375,
+      "heading": "Bentornato",
+      "images": [
+        {
+          "alt": "Kraken",
+          "fit": "contain",
+          "height": 112,
+          "loaded": true,
+          "width": 112
+        },
+        {
+          "alt": "",
+          "fit": "contain",
+          "height": 58,
+          "loaded": true,
+          "width": 88
+        }
+      ],
+      "innerWidth": 375,
+      "scrollWidth": 375
+    },
+    {
+      "screen": "login",
+      "locale": "fr",
+      "width": 375,
+      "heading": "Bienvenue à nouveau",
+      "images": [
+        {
+          "alt": "Kraken",
+          "fit": "contain",
+          "height": 112,
+          "loaded": true,
+          "width": 112
+        },
+        {
+          "alt": "",
+          "fit": "contain",
+          "height": 58,
+          "loaded": true,
+          "width": 88
+        }
+      ],
+      "innerWidth": 375,
+      "scrollWidth": 375
+    },
+    {
+      "screen": "login",
+      "locale": "de",
+      "width": 1280,
+      "heading": "Willkommen zurück",
+      "imageFit": "contain",
+      "innerWidth": 1280,
+      "scrollWidth": 1280
+    },
+    {
+      "screen": "login",
+      "locale": "en",
+      "width": 1280,
+      "heading": "Welcome back",
+      "imageFit": "contain",
+      "innerWidth": 1280,
+      "scrollWidth": 1280
+    },
+    {
+      "screen": "login",
+      "locale": "es",
+      "width": 1280,
+      "heading": "Le damos la bienvenida",
+      "imageFit": "contain",
+      "innerWidth": 1280,
+      "scrollWidth": 1280
+    },
+    {
+      "screen": "login",
+      "locale": "pt",
+      "width": 1280,
+      "heading": "Bem-vindo de novo",
+      "imageFit": "contain",
+      "innerWidth": 1280,
+      "scrollWidth": 1280
+    },
+    {
+      "screen": "login",
+      "locale": "it",
+      "width": 1280,
+      "heading": "Bentornato",
+      "imageFit": "contain",
+      "innerWidth": 1280,
+      "scrollWidth": 1280
+    },
+    {
+      "screen": "login",
+      "locale": "fr",
+      "width": 1280,
+      "heading": "Bienvenue à nouveau",
+      "imageFit": "contain",
+      "innerWidth": 1280,
+      "scrollWidth": 1280
+    }
+  ],
+  "accountMenu": [
+    {
+      "locale": "de",
+      "width": 375,
+      "left": 59,
+      "links": [
+        "Anmelden",
+        "Konto erstellen"
+      ],
+      "right": 359,
+      "scrollWidth": 375
+    },
+    {
+      "locale": "en",
+      "width": 375,
+      "left": 59,
+      "links": [
+        "Sign in",
+        "Create account"
+      ],
+      "right": 359,
+      "scrollWidth": 375
+    },
+    {
+      "locale": "es",
+      "width": 375,
+      "left": 59,
+      "links": [
+        "Iniciar sesión",
+        "Crear cuenta"
+      ],
+      "right": 359,
+      "scrollWidth": 375
+    },
+    {
+      "locale": "pt",
+      "width": 375,
+      "left": 59,
+      "links": [
+        "Iniciar sessão",
+        "Criar conta"
+      ],
+      "right": 359,
+      "scrollWidth": 375
+    },
+    {
+      "locale": "it",
+      "width": 375,
+      "left": 59,
+      "links": [
+        "Accedi",
+        "Crea un account"
+      ],
+      "right": 359,
+      "scrollWidth": 375
+    },
+    {
+      "locale": "fr",
+      "width": 375,
+      "left": 59,
+      "links": [
+        "Se connecter",
+        "Créer un compte"
+      ],
+      "right": 359,
+      "scrollWidth": 375
+    }
+  ],
+  "publicHeader": [
+    {
+      "locale": "fr",
+      "width": 375,
+      "controlsMatches": true,
+      "innerWidth": 375,
+      "loginHref": "/fr/login",
+      "position": {
+        "left": 20,
+        "right": 320
+      },
+      "scrollWidth": 375
+    },
+    {
+      "locale": "fr",
+      "width": 768,
+      "controlsMatches": true,
+      "innerWidth": 768,
+      "loginHref": "/fr/login",
+      "position": {
+        "left": 32,
+        "right": 332
+      },
+      "scrollWidth": 768
+    },
+    {
+      "locale": "fr",
+      "width": 1024,
+      "controlsMatches": true,
+      "innerWidth": 1024,
+      "loginHref": "/fr/login",
+      "position": {
+        "left": 537.734375,
+        "right": 837.734375
+      },
+      "scrollWidth": 1024
+    },
+    {
+      "locale": "fr",
+      "width": 1280,
+      "controlsMatches": true,
+      "innerWidth": 1280,
+      "loginHref": "/fr/login",
+      "position": {
+        "left": 833.734375,
+        "right": 1133.734375
+      },
+      "scrollWidth": 1280
+    }
+  ],
+  "tour": [
+    {
+      "step": 1,
+      "backgroundServiceDialog": 0,
+      "focus": "Su resumen",
+      "modal": true
+    },
+    {
+      "action": "Tab",
+      "focus": "Cerrar recorrido"
+    },
+    {
+      "action": "Shift+Tab",
+      "focus": "Siguiente"
+    },
+    {
+      "step": 3,
+      "serviceDialogCount": 0,
+      "target": true
+    }
+  ],
+  "checks": {
+    "completedFiveSteps": true,
+    "escapeDismisses": true,
+    "focusContainment": true,
+    "readFailureDoesNotAutoOpen": true,
+    "writeFailureLeavesAccountUsable": true,
+    "lateReadPreservesOtherDialog": true,
+    "missingTargetUnblocks": true,
+    "hungPreparationUnblocks": true,
+    "switchedAccountNoOldWelcome": true,
+    "reducedMotionPanel": {
+      "animation": "none",
+      "transition": "0s"
+    }
+  },
+  "welcome": [
+    {
+      "locale": "de",
+      "dialogOpen": true,
+      "imageFit": "contain",
+      "panel": {
+        "bottom": 800,
+        "left": 12,
+        "right": 363,
+        "top": 275.8125
+      },
+      "scrollWidth": 375,
+      "title": "Willkommen bei Kraken, Sofía."
+    },
+    {
+      "locale": "en",
+      "dialogOpen": true,
+      "imageFit": "contain",
+      "panel": {
+        "bottom": 800,
+        "left": 12,
+        "right": 363,
+        "top": 332.40625
+      },
+      "scrollWidth": 375,
+      "title": "Welcome to Kraken, Sofía."
+    },
+    {
+      "locale": "es",
+      "dialogOpen": true,
+      "imageFit": "contain",
+      "panel": {
+        "bottom": 800,
+        "left": 12,
+        "right": 363,
+        "top": 332.40625
+      },
+      "scrollWidth": 375,
+      "title": "Bienvenido a Kraken, Sofía."
+    },
+    {
+      "locale": "pt",
+      "dialogOpen": true,
+      "imageFit": "contain",
+      "panel": {
+        "bottom": 800,
+        "left": 12,
+        "right": 363,
+        "top": 332.40625
+      },
+      "scrollWidth": 375,
+      "title": "Bem-vindo à Kraken, Sofía."
+    },
+    {
+      "locale": "it",
+      "dialogOpen": true,
+      "imageFit": "contain",
+      "panel": {
+        "bottom": 800,
+        "left": 12,
+        "right": 363,
+        "top": 332.40625
+      },
+      "scrollWidth": 375,
+      "title": "Benvenuto in Kraken, Sofía."
+    },
+    {
+      "locale": "fr",
+      "dialogOpen": true,
+      "imageFit": "contain",
+      "panel": {
+        "bottom": 800,
+        "left": 12,
+        "right": 363,
+        "top": 275.8125
+      },
+      "scrollWidth": 375,
+      "title": "Bienvenue chez Kraken, Sofía."
+    }
+  ]
+}
