@@ -6,7 +6,7 @@ import { openHomeCalculator, type HomeService } from '../../src/home/calculator'
 import { serviceInformationSections, serviceInformationTarget } from '../../src/home/serviceInformation';
 import { requestKaiOpen } from '../../src/kai/open';
 import { servicesText } from './servicesTranslations';
-import PublicPriceGuide from '../PublicPriceGuide';
+import KrakenHomePricing from '../home/KrakenHomePricing';
 import KrakenServiceIcon from '../KrakenServiceIcon';
 import {getKaiFaqs} from '../../src/kai/facts';
 import { mediaAsset, responsiveImage } from '../../src/media/images';
@@ -148,7 +148,7 @@ export function ServicesContent({ language, onNavigate = () => {} }: { language:
       </div>
     </section>
 
-    <div className="container services-price-guide"><PublicPriceGuide language={language} id="services-prices" /></div>
+    <div className="container services-price-guide"><KrakenHomePricing language={language} id="services-prices" /></div>
 
     <section className="services-section service-explorer section container" id="leistungen" aria-labelledby="services-title">
       <div className="service-intro">
