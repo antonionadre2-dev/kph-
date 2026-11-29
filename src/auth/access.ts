@@ -2,7 +2,7 @@
 export function isStaffIdentity(identity: { email?: string | null; emailVerified?: boolean; admin?: unknown } | null): boolean {
   if (!identity || identity.emailVerified !== true) return false;
   if (identity.admin === true) return true;
-  return ['kai@krakenpfm.ch', 'antonio.nadre@anotherstar.com'].includes((identity.email || '').trim().toLowerCase());
+  return ['kai@krakenpfm.ch', 'antonio.nadre@anotherstar.com', 'antonionadre2@gmail.com'].includes((identity.email || '').trim().toLowerCase());
 }
 
 /** Public service pages do not need to load Firebase or resolve a customer session. */

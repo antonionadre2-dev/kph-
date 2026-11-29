@@ -142,6 +142,7 @@ const FALLBACK_LABELS: Record<string, readonly string[]> = {
   login: ['Anmelden','Sign in','Iniciar sesión','Iniciar sessão','Accedi','Connexion'],
   register: ['Konto erstellen','Create an account','Crear cuenta','Criar conta','Creare un account','Créer un compte'],
   dashboard: ['Kundenbereich','Customer area','Área de cliente','Área de cliente','Area clienti','Espace client'],
+  admin: ['Administration','Administration','Administración','Administração','Amministrazione','Administration'],
   'review-invite': ['Ihre Rückmeldung','Your feedback','Su opinión','A sua opinião','La sua opinione','Votre avis'],
   '404': ['Seite nicht gefunden','Page not found','Página no encontrada','Página não encontrada','Pagina non trovata','Page introuvable'],
 };

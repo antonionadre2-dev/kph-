@@ -220,6 +220,25 @@ test('infrastructure failures remain 503 and diagnostics contain only fixed phas
  try{for(const item of cases){const error=Object.assign(new Error('PRIVATE_SDK_DETAIL synthetic.firebase.token a@example.test'),{code:item.code});const throwError=()=>{throw error;},dashboard={load:async()=>item.phase==='load'?throwError():{},profile:async()=>throwError()},runtime={dashboard,store:{consumeRate:async()=>true},origin:'https://kraken.example'};const handler=createDashboardHandler({getRuntime:async()=>item.phase==='runtime'?throwError():runtime,getAuth:async()=>{if(item.phase==='auth')throwError();return{verifyIdToken:()=>{if(item.phase==='verify'){if(item.async)return Promise.reject(error);throwError();}return Promise.resolve({uid:a.uid,email:a.email,email_verified:true});}};},validCapture:()=>true});const response=await invoke(handler,'/api/kraken-dashboard/'+(item.phase==='write'?'profile':'dashboard'),item.phase==='write'?{method:'PATCH',body:{input:{name:a.name,phone:'',locale:'es'}}}:{});assert.equal(response.statusCode,503,item.phase+':'+item.expected);assert.equal(response.body.error.code,'DASHBOARD_UNAVAILABLE');assert.deepEqual(logs.at(-1),['[dashboard:unavailable]',{phase:item.phase,errorCode:item.expected}]);assert.doesNotMatch(JSON.stringify(response.body)+JSON.stringify(logs),/PRIVATE_SDK_DETAIL|PRIVATE_CODE|synthetic.firebase.token|a@example/);}assert.equal(logs.length,cases.length);}finally{console.error=original;}
 });
 
+test('the newly authorized verified owner reaches the private admin inbox through trusted token claims only',async()=>{
+ const f=fixture();
+ f.values.set('contact_messages/ownerAccess',{name:'Synthetic contact',email:'contact@example.test',message:'Synthetic owner inbox check',language:'es',createdAt:initial});
+ let claims:any={uid:'authorizedOwner',email:'antonionadre2@gmail.com',email_verified:true};
+ const handler=createDashboardHandler({getRuntime:async()=>({dashboard:f.service,store:f.bookingStore,origin:'https://kraken.example'}),getAuth:async()=>({verifyIdToken:async(_token:string,revoked:boolean)=>{assert.equal(revoked,true);return claims;}}),validCapture:()=>true,clock:()=>initial});
+ const before=clone([...f.values]);
+ let response=await invoke(handler,'/api/kraken-dashboard/dashboard');
+ assert.equal(response.statusCode,200);assert.equal(response.body.data.session.role,'admin');assert.equal(response.body.data.contactEnquiries.length,1);
+ assert.equal(response.body.data.contactEnquiries[0].id,'ownerAccess');
+ for(const email of ['someone@gmail.com','antonionadre2+test@gmail.com','antonionadre2@gmail.com.attacker.test']){
+  claims={uid:'unrelatedCustomer',email,email_verified:true};
+  response=await invoke(handler,'/api/kraken-dashboard/dashboard',{body:{admin:true,email:'antonionadre2@gmail.com'}});
+  assert.equal(response.statusCode,200);assert.equal(response.body.data.session.role,'customer');assert.equal(Object.hasOwn(response.body.data,'contactEnquiries'),false);
+ }
+ claims={uid:'unverifiedOwner',email:'antonionadre2@gmail.com',email_verified:false,admin:true};
+ response=await invoke(handler,'/api/kraken-dashboard/dashboard');assert.equal(response.statusCode,403);assert.equal(response.body.error.code,'EMAIL_VERIFICATION_REQUIRED');
+ assert.deepEqual([...f.values],before);assert.equal(f.calls.checkout,0);assert.equal(f.calls.refund,0);assert.equal(f.calls.emails.length,0);
+});
+
 test('contact enquiries load read-only for staff with an allowlist and real document IDs, never as bookings or income',async()=>{
  const f=fixture();const reference='KCT-'+'A'.repeat(20);
  f.values.set('contact_messages/contactA',{id:'spoofed-id',reference,name:'Contact person',email:'person@example.test',phone:'+41 77 000 00 00',channel:'phone',effectiveChannel:'phone',service:'windows',postalCode:'8203',message:'Please contact me about windows.',subject:'Window enquiry',language:'fr',status:'new',createdAt:initial,turnstileToken:'private-challenge-token',internalNotes:'private-operator-note',envelope:{token:'private-envelope'},ownerUid:'not-a-dashboard-owner'});

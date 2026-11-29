@@ -2,8 +2,30 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { injectPageSeo, escapeSeoHtml } from '../src/seo/html.ts';
 import { getPageSeo } from '../src/seo/metadata.ts';
+import { getRouteDisposition } from '../src/routing/route-policy.ts';
+import { parsePath } from '../src/routing/router.ts';
 
 const template = '<html lang="de-CH"><head><title>Old title</title><meta name="description" content="Old"><meta property="og:url" content="https://krakenpfm.ch/"><meta name="robots" content="index, follow"><link rel="canonical" href="https://invalid.example"><script type="application/ld+json">{"@type":"AggregateRating","ratingValue":"5"}</script></head><body><main>Actual content</main></body></html>';
+
+for (const [language, label] of Object.entries({ de: 'Administration', en: 'Administration', es: 'Administración', pt: 'Administração', it: 'Amministrazione', fr: 'Administration' })) {
+  test(`admin SSR has its translated title and remains a valid private route in ${language}`, () => {
+    const pathname = language === 'de' ? '/admin' : `/${language}/admin`;
+    assert.equal(getRouteDisposition(pathname).status, 200);
+    assert.equal(parsePath(pathname).page, 'admin');
+    const metadata = getPageSeo(pathname, language);
+    assert.equal(metadata.title, `${label} | Kraken PFM`);
+    assert.equal(metadata.h1, label);
+    assert.equal(metadata.indexable, false);
+    assert.equal(metadata.robots, 'noindex, follow');
+    assert.deepEqual(metadata.hreflangs, []);
+    assert.deepEqual(metadata.structuredData, []);
+    const html = injectPageSeo(template, pathname, language);
+    assert.ok(html.includes(`<title>${escapeSeoHtml(label)} | Kraken PFM</title>`));
+    assert.match(html, /name="robots" content="noindex, follow"/);
+    assert.doesNotMatch(html, /Seite nicht gefunden|Page not found|Página no encontrada|Página não encontrada|Pagina non trovata|Page introuvable|hreflang=/);
+    assert.equal((html.match(/<title>/g) || []).length, 1);
+  });
+}
 
 test('HTTP metadata matches the actual local page, with escaped attributes and one canonical/schema', () => {
   const path = '/services/zurich/window-cleaning?lang=fr';
