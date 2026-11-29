@@ -29,6 +29,7 @@ import {createDashboardStore} from './dashboard-store.ts';
 import {createDashboardService} from './dashboard-service.ts';
 import {createDashboardHandler} from './dashboard.ts';
 import {createDashboardAccessHandler} from './dashboard-access.ts';
+import {createAuthEmailHandlers} from './auth-email.ts';
 import firebaseConfig from '../firebase-applet-config.json' with {type:'json'};
 
 export { BOOKING_TERMS_VERSION };
@@ -504,7 +505,7 @@ export function createBookingService({store,tokenSecret,origin,mode='unconfigure
   return service;
 }
 
-interface Runtime { dashboard?:ReturnType<typeof createDashboardService>; service:ReturnType<typeof createBookingService>|null; recovery:any; handleRecovery:any; store:BookingStore|null; auth:any; origin:string; mode:string; paymentReady:boolean; emailReady:boolean; customerAccess:boolean; secret:string; }
+interface Runtime { dashboard?:ReturnType<typeof createDashboardService>; service:ReturnType<typeof createBookingService>|null; recovery:any; handleRecovery:any; store:BookingStore|null; auth:any; origin:string; mode:string; paymentReady:boolean; emailReady:boolean; customerAccess:boolean; secret:string; db?:import('firebase-admin/firestore').Firestore; sendEmail?:any; }
 export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.now,schedulePaymentEmails}:{env?:NodeJS.ProcessEnv;fetcher?:typeof fetch;clock?:()=>number;schedulePaymentEmails?:PaymentEmailScheduler}={}) {
   let initialization:Promise<Runtime>|null=null;
   let operatorAuth:Promise<import('firebase-admin/auth').Auth>|null=null;
@@ -579,7 +580,7 @@ export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.
         return session&&remote?{rateKey:remote}:null;
       }}:{})});
       diagnostic('ready');
-      return {service,dashboard,recovery,store,auth,origin,mode,paymentReady,emailReady,customerAccess,handleRecovery,secret};
+      return {service,dashboard,recovery,store,auth,origin,mode,paymentReady,emailReady,customerAccess,handleRecovery,secret,db,sendEmail};
     }catch(cause){diagnostic(phase,cause);return disabled;}
   })();
   const getOperatorAuth=()=>operatorAuth||=(async()=>{
@@ -591,13 +592,15 @@ export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.
   const operator=createBookingOperatorHandler({getRuntime:initialize,getAuth:getOperatorAuth,validCapture:(req,runtime)=>Boolean(cookieSession(req.get('cookie')||'',runtime.secret,clock())),clock});
   const dashboardHandler=createDashboardHandler({getRuntime:initialize,getAuth:getOperatorAuth,validCapture:(req,runtime)=>Boolean(cookieSession(req.get('cookie')||'',runtime.secret,clock())),schedule:schedulePaymentEmails,clock});
   const dashboardAccess=createDashboardAccessHandler({getRuntime:initialize,getAuth:getOperatorAuth,validCapture:(req,runtime)=>Boolean(cookieSession(req.get('cookie')||'',runtime.secret,clock())),schedule:schedulePaymentEmails,clock});
+  const authEmail=createAuthEmailHandlers({env,getRuntime:initialize,getAuth:getOperatorAuth,validCapture:(req,runtime)=>Boolean(cookieSession(req.get('cookie')||'',runtime.secret,clock())),schedule:schedulePaymentEmails,clock});
   let accessRecovery:any=null;
   const recoveryOptions=(runtime:Runtime)=>({secret:runtime.secret,origin:runtime.origin,store:runtime.store!,resolveBookingAccess:(id:string)=>runtime.service!.browserAccess(id),clock});
   const recoveryAccess=(runtime:Runtime)=>accessRecovery||=createBookingAccessRecovery(recoveryOptions(runtime));
   async function middleware(req:Request,res:Response,next:any) {
-    if(!/^\/api\/(?:booking(?:\/|$)|kraken-dashboard(?:\/|$)|bookings\/activity|recovery\/|customer\/)/.test(req.path)&&req.path!=='/recovery/unsubscribe')return next();
+    if(!/^\/api\/(?:booking(?:\/|$)|kraken-dashboard(?:\/|$)|bookings\/activity|recovery\/|customer\/|account\/auth-email\/)/.test(req.path)&&req.path!=='/recovery/unsubscribe')return next();
     privateResponse(res);
     try {
+      if(req.path.startsWith('/api/account/auth-email/'))return await authEmail.middleware(req,res,next);
       if(req.path.startsWith('/api/kraken-dashboard/'))return await dashboardAccess(req,res,()=>dashboardHandler(req,res,next));
       if(req.path.startsWith('/api/booking/operator/'))return await operator(req,res,next);
       if(req.path==='/api/booking/maintenance') {
@@ -612,6 +615,7 @@ export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.
         await runtime.dashboard?.runEffects(3);
         const booking=await runtime.service.runDue({limit:6,deadlineAt});
         const recovery=await runtime.recovery?.runDue({limit:6,deadlineAt})||{sent:0,cancelled:0,deferred:0,failed:0,unknown:0};
+        await authEmail.runDue(5,deadlineAt);
         return res.json({booking:{sent:booking.sent,unknown:booking.unknown},recovery});
       }
       const runtime=await initialize();
@@ -755,7 +759,7 @@ export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.
       return res.json(await applyVerifiedSuppression({event,id,fingerprint:digest(req.body.toString('utf8')),domain,store:runtime.store,recovery:runtime.recovery,now:clock()}));
     }catch(cause){return res.status(cause instanceof BookingError?cause.status:503).json({code:cause instanceof BookingError?cause.code:'EMAIL_WEBHOOK_UNAVAILABLE'});}
   };
-  return {middleware:middleware as RequestHandler,webhook,emailWebhook,initialize,async runDue(){const runtime=await initialize();const deadlineAt=performance.now()+180000;await runtime.dashboard?.runEffects(3);return {booking:await runtime.service?.runDue({limit:6,deadlineAt})||{disabled:true},recovery:await runtime.recovery?.runDue({limit:6,deadlineAt})||{disabled:true}};}};
+  return {middleware:middleware as RequestHandler,webhook,emailWebhook,initialize,async runDue(){const runtime=await initialize();const deadlineAt=performance.now()+180000;await runtime.dashboard?.runEffects(3);const result={booking:await runtime.service?.runDue({limit:6,deadlineAt})||{disabled:true},recovery:await runtime.recovery?.runDue({limit:6,deadlineAt})||{disabled:true}};await authEmail.runDue(5,deadlineAt);return result;}};
 }
 
 function cookieSession(header:string,secret:string,now:number) {

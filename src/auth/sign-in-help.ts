@@ -44,9 +44,65 @@ export type PasswordResetSdk = Pick<typeof import('firebase/auth'), 'sendPasswor
 export type VerificationSdk = Pick<typeof import('firebase/auth'), 'sendEmailVerification'>;
 export type RegistrationSdk = VerificationSdk & Pick<typeof import('firebase/auth'), 'createUserWithEmailAndPassword' | 'updateProfile'>;
 export type VerificationEmailStatus = 'sent' | 'pending' | 'not-needed';
-type PasswordResetOptions = { auth: Auth; sdk: PasswordResetSdk; email: string; language: string; continueUrl: string };
+export type AuthEmailTransportOptions = { fetcher?: typeof fetch; newRequestId?: () => string };
+type PasswordResetOptions = AuthEmailTransportOptions & { auth: Auth; sdk: PasswordResetSdk; email: string; language: string; continueUrl: string };
 const accepted = Object.freeze({ accepted: true as const });
 const resetError = (code: string) => Object.assign(new Error('Password reset request could not be completed.'), { code });
+const authEmailIntents = new Map<string, string>();
+const authEmailIntent = (kind: 'reset' | 'verify', identity: string, body: object) => JSON.stringify([kind, identity, body]);
+const emailFetchOptions = { credentials: 'same-origin', cache: 'no-store', redirect: 'error', referrerPolicy: 'strict-origin' } as const;
+
+/** A disabled or unavailable rollout config preserves the existing Firebase sender.
+ * Once a branded POST begins, its outcome can be uncertain: never send a second
+ * email through Firebase as a fallback. No secret or action code enters storage.
+ */
+async function brandedEmailTransport(options: AuthEmailTransportOptions, intent: string): Promise<typeof fetch | null> {
+  const fetcher = options.fetcher || (typeof window === 'undefined' ? null : globalThis.fetch);
+  // A response lost after POST may already have sent a message. A later rollout
+  // config failure must not switch that same intent to another provider.
+  if (authEmailIntents.has(intent)) {
+    if (!fetcher) throw resetError('auth/internal-error');
+    return fetcher;
+  }
+  if (!fetcher) return null;
+  try {
+    const response = await fetcher('/api/account/auth-email/config', { ...emailFetchOptions, signal: AbortSignal.timeout(5000) });
+    const config = response.ok ? await response.json().catch(() => null) : null;
+    return config?.enabled === true ? fetcher : null;
+  } catch { return null; }
+}
+
+async function primeAuthEmailCapture(fetcher: typeof fetch): Promise<void> {
+  try {
+    const response = await fetcher('/api/booking/config', { ...emailFetchOptions, signal: AbortSignal.timeout(8000) });
+    if (!response.ok) throw resetError('auth/internal-error');
+  } catch (cause) {
+    if (typeof cause === 'object' && cause !== null && 'code' in cause) throw cause;
+    throw resetError('auth/network-request-failed');
+  }
+}
+
+async function postBrandedAuthEmail(fetcher: typeof fetch, kind: 'reset' | 'verify', identity: string, body: object, options: AuthEmailTransportOptions, token?: string): Promise<typeof accepted> {
+  const intent = authEmailIntent(kind, identity, body);
+  let requestId = authEmailIntents.get(intent);
+  if (!requestId) {
+    // Never evict an uncertain intent: doing so could later switch providers.
+    if (authEmailIntents.size >= 20) throw resetError('auth/too-many-requests');
+    requestId = (options.newRequestId || (() => globalThis.crypto.randomUUID()))();
+    if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(requestId)) throw resetError('auth/internal-error');
+    authEmailIntents.set(intent, requestId);
+  }
+  let response: Response;
+  try {
+    response = await fetcher('/api/account/auth-email/' + kind, { ...emailFetchOptions, method: 'POST', signal: AbortSignal.timeout(15000),
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': requestId, ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: JSON.stringify(body) });
+  } catch { throw resetError('auth/network-request-failed'); }
+  if (!response.ok) throw resetError(response.status === 429 ? 'auth/too-many-requests' : 'auth/internal-error');
+  const result = await response.json().catch(() => null);
+  if (result?.accepted !== true) throw resetError('auth/internal-error');
+  authEmailIntents.delete(intent);
+  return accepted;
+}
 
 /** Restrict the return destination to Kraken login or an explicit local development login. */
 function accountContinueUrl(value: string, language: SignInLanguage, route: 'login' | 'dashboard'): string {
@@ -61,11 +117,17 @@ function accountContinueUrl(value: string, language: SignInLanguage, route: 'log
 }
 
 /** Firebase delivers and validates the reset; this helper never changes a password or grants a role. */
-export async function requestAccountPasswordReset({ auth, sdk, email, language, continueUrl }: PasswordResetOptions): Promise<typeof accepted> {
+export async function requestAccountPasswordReset({ auth, sdk, email, language, continueUrl, ...transportOptions }: PasswordResetOptions): Promise<typeof accepted> {
   const selected = locale(language), address = email.trim();
   const url = accountContinueUrl(continueUrl, selected, 'login');
   if (address.length > 254 || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(address)) throw resetError('auth/invalid-email');
   auth.languageCode = selected;
+  const body = { email: address, language: selected };
+  const branded = await brandedEmailTransport(transportOptions, authEmailIntent('reset', address.toLowerCase(), body));
+  if (branded) {
+    await primeAuthEmailCapture(branded);
+    return postBrandedAuthEmail(branded, 'reset', address.toLowerCase(), body, transportOptions);
+  }
   try {
     await sdk.sendPasswordResetEmail(auth, address, { url, handleCodeInApp: false });
     return accepted;
@@ -77,19 +139,28 @@ export async function requestAccountPasswordReset({ auth, sdk, email, language, 
 }
 
 /** Standard Firebase verification, shared by registration and the explicit retry button. */
-export async function requestAccountEmailVerification({ auth, sdk, person, language, continueUrl }: {
+export async function requestAccountEmailVerification({ auth, sdk, person, language, continueUrl, ...transportOptions }: AuthEmailTransportOptions & {
   auth: Auth; sdk: VerificationSdk; person: User; language: string; continueUrl: string;
 }): Promise<typeof accepted> {
   const selected = locale(language), url = accountContinueUrl(continueUrl, selected, 'dashboard');
   if (person.isAnonymous || !person.email || auth.currentUser?.uid !== person.uid) throw resetError('auth/user-token-expired');
   if (person.emailVerified) return accepted;
   auth.languageCode = selected;
+  const body = { language: selected };
+  const branded = await brandedEmailTransport(transportOptions, authEmailIntent('verify', person.uid, body));
+  if (branded) {
+    await primeAuthEmailCapture(branded);
+    if (auth.currentUser?.uid !== person.uid) throw resetError('auth/user-token-expired');
+    const token = await person.getIdToken();
+    if (auth.currentUser?.uid !== person.uid || !/^[A-Za-z0-9_.-]{20,8192}$/.test(token)) throw resetError('auth/user-token-expired');
+    return postBrandedAuthEmail(branded, 'verify', person.uid, body, transportOptions, token);
+  }
   await sdk.sendEmailVerification(person, { url, handleCodeInApp: false });
   return accepted;
 }
 
 /** An email outage cannot turn an already-created account into a failed registration. */
-export async function registerAccountWithVerification({ auth, sdk, name, email, password, language, continueUrl }: {
+export async function registerAccountWithVerification({ auth, sdk, name, email, password, language, continueUrl, ...transportOptions }: AuthEmailTransportOptions & {
   auth: Auth; sdk: RegistrationSdk; name: string; email: string; password: string; language: string; continueUrl: string;
 }): Promise<{ person: User; verificationEmail: VerificationEmailStatus }> {
   // Validate the fixed return route before creating any identity.
@@ -98,7 +169,7 @@ export async function registerAccountWithVerification({ auth, sdk, name, email, 
   try { await sdk.updateProfile(person, { displayName: name }); } catch { /* Profile editing can be retried separately. */ }
   if (person.emailVerified) return { person, verificationEmail: 'not-needed' };
   try {
-    await requestAccountEmailVerification({ auth, sdk, person, language, continueUrl });
+    await requestAccountEmailVerification({ auth, sdk, person, language, continueUrl, ...transportOptions });
     return { person, verificationEmail: 'sent' };
   } catch { return { person, verificationEmail: 'pending' }; }
 }

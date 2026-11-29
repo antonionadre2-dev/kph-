@@ -5,6 +5,7 @@ export const PATH_TO_PAGE_MAP: Record<string,string> = {
   '/':'home','/quote':'consultation','/quote-demo':'calculator-demo','/customer-access':'customer-access',
   '/about':'about','/leistungen':'approved-services','/kleine-umzuege':'moving-services','/kontakt':'kontakt','/einsatzgebiete':'coverage-hub',
   '/impressum':'impressum','/gdpr':'gdpr','/terms':'terms','/login':'login','/register':'register','/dashboard':'dashboard','/admin':'admin',
+  '/auth/action':'auth-action',
   '/review-invite':'review-invite','/reviews':'review-invite','/reviewsvip':'review-invite','/dejar-opinion':'review-invite',
 };
 export function isRouteValid(path: string): boolean {

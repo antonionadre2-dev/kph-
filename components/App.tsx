@@ -46,6 +46,7 @@ const ApprovedServices = lazyWithRetry(() => import('./services/ApprovedServices
 const MovingServicesPage = lazyWithRetry(() => import('./home/MovingServicesPage'));
 const LoginPage = lazyWithRetry(() => import('./LoginPage'));
 const RegisterPage = lazyWithRetry(() => import('./RegisterPage'));
+const KrakenAuthActionPage = lazyWithRetry(() => import('./account/KrakenAuthActionPage'));
 const Dashboard = lazyWithRetry(() => import('./account/AccountDashboard'));
 const GDPRPage = lazyWithRetry(() => import('./GDPRPage'));
 const TermsPage = lazyWithRetry(() => import('./TermsPage'));
@@ -153,6 +154,7 @@ const PATH_TO_PAGE_MAP: Record<string, string> = {
   '/kontakt': 'kontakt',
   '/login': 'login',
   '/register': 'register',
+  '/auth/action': 'auth-action',
   '/dashboard': 'dashboard',
   '/admin': 'admin',
   '/review-invite': 'review-invite',
@@ -184,6 +186,7 @@ const PAGE_TO_PATH_MAP: Record<string, string> = {
   'kontakt': '/kontakt',
   'login': '/login',
   'register': '/register',
+  'auth-action': '/auth/action',
   'dashboard': '/dashboard',
   'admin': '/admin',
   'review-invite': '/reviews',
@@ -347,6 +350,8 @@ const App: React.FC = () => {
               return <LoginPage onNavigate={handleNavigate} />;
             case 'register':
               return <RegisterPage onNavigate={handleNavigate} />;
+            case 'auth-action':
+              return <KrakenAuthActionPage />;
             case 'consultation':
               return <CalculatorRoute onNavigate={handleNavigate} cart={cart} />;
             case 'calculator-demo':
@@ -380,7 +385,8 @@ const App: React.FC = () => {
 };
 
   const isReviewPage = page === 'review-invite';
-  const isAccountPage = ['login','register','dashboard','admin','customer-access'].includes(page);
+  const isEmailActionPage = page === 'auth-action';
+  const isAccountPage = ['login','register','dashboard','admin','customer-access','auth-action'].includes(page);
   const isLocalSeo = ['region-hub', 'municipality-page', 'coverage-hub', 'seo-landing'].includes(page);
   const isApprovedHome = isLocalSeo || ['home', 'approved-services', 'moving-services', 'about', 'kontakt', 'consultation', 'calculator-demo', 'customer-access'].includes(page);
 
@@ -395,8 +401,8 @@ const App: React.FC = () => {
       {!isReviewPage && !isApprovedHome && !isAccountPage && <Header onNavigate={handleNavigate} currentPage={page as any} />}
       {isLocalSeo && <div className="kraken-home"><ApprovedHeader onNavigate={handleNavigate} page="local" /></div>}
       {renderPage()}
-      <Footer onNavigate={handleNavigate} contactPage={page === 'kontakt'} />
-      {mounted && !isReviewPage && (
+      {!isEmailActionPage && <Footer onNavigate={handleNavigate} contactPage={page === 'kontakt'} />}
+      {mounted && !isReviewPage && !isEmailActionPage && (
         <Suspense fallback={null}>
           <CookieConsent onNavigate={handleNavigate} />
         </Suspense>

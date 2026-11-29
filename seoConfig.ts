@@ -141,6 +141,7 @@ const FALLBACK_LABELS: Record<string, readonly string[]> = {
   terms: ['Allgemeine Geschäftsbedingungen','Terms and conditions','Condiciones generales','Condições gerais','Condizioni generali','Conditions générales'],
   login: ['Anmelden','Sign in','Iniciar sesión','Iniciar sessão','Accedi','Connexion'],
   register: ['Konto erstellen','Create an account','Crear cuenta','Criar conta','Creare un account','Créer un compte'],
+  'auth-action': ['Ihr Kraken-Konto','Your Kraken account','Su cuenta Kraken','A sua conta Kraken','Il suo account Kraken','Votre compte Kraken'],
   dashboard: ['Kundenbereich','Customer area','Área de cliente','Área de cliente','Area clienti','Espace client'],
   admin: ['Administration','Administration','Administración','Administração','Amministrazione','Administration'],
   'review-invite': ['Ihre Rückmeldung','Your feedback','Su opinión','A sua opinião','La sua opinione','Votre avis'],

@@ -59,8 +59,12 @@ export function localizedNavigationUrl(target: string, currentHref: string, lang
   const explicit = pathLanguage(destination.href);
   const targetKeys = new Set(destination.searchParams.keys());
   const bookingKeys = new Set(['booking', 'draft', 'guide', 'payment']);
+  const authKeys = new Set(['mode', 'oobcode', 'apikey', 'continueurl', 'languagecode', 'tenantid', 'link', 'deep_link_id']);
+  const changingRoute = toPublicPath(destination.pathname) !== toPublicPath(current.pathname);
   for (const [key, value] of current.searchParams) {
-    if (toPublicPath(destination.pathname) !== toPublicPath(current.pathname) && bookingKeys.has(key)) continue;
+    // Native email-action capabilities belong to their receiving route. Do not
+    // carry them to login, the dashboard or a public page during navigation.
+    if (changingRoute && (bookingKeys.has(key) || authKeys.has(key.toLowerCase()))) continue;
     if (!targetKeys.has(key)) destination.searchParams.append(key, value);
   }
   return publicHref(destination.pathname + destination.search + destination.hash, explicit || language);

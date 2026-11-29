@@ -1,0 +1,24 @@
+.kr-email-action{background:linear-gradient(145deg,#f0f8fc 0%,#f7fcfa 70%,#e7f7ef 100%);color:#062d52;min-height:100dvh}
+.kr-email-action .auth-action-shell{max-width:1120px;min-height:100dvh;margin:0 auto;padding:26px 32px 24px;display:flex;flex-direction:column}
+.kr-email-action .auth-action-header{display:flex;align-items:center;justify-content:space-between;gap:20px}
+.kr-email-action .auth-action-header .account-language{width:auto;min-width:132px;flex:0 0 auto;min-height:44px;border-color:#cbdde5;background:#fff;color:#123852}
+.kr-email-action .auth-action-main{flex:1;display:flex;align-items:center;justify-content:center;padding:48px 0}
+.kr-email-action .auth-action-card{background:#fff;border:1px solid #d8e6ec;border-radius:26px;box-shadow:0 18px 65px #0b3e5310;padding:38px;width:min(100%,520px);overflow-wrap:anywhere}
+.kr-email-action .auth-action-card>.icon-tile{margin-bottom:24px;background:#e4f7ee;color:#083951;width:60px;height:60px;border-radius:18px}
+.kr-email-action .auth-action-card>.eyebrow{color:#4e6f80;font-size:.73rem;letter-spacing:.12em;margin-bottom:12px}
+.kr-email-action .auth-action-card>h1{font-size:clamp(1.8rem,4.7vw,2.45rem);line-height:1.14;letter-spacing:-.035em;margin:0 0 16px}
+.kr-email-action .auth-action-card>.muted{line-height:1.65;margin-bottom:24px;color:#577080}
+.kr-email-action .auth-action-address{background:#f2f7fa;border-radius:10px;padding:12px 14px;font-size:.9rem;margin:0 0 24px;color:#183e57;font-weight:650;overflow-wrap:anywhere}
+.kr-email-action .auth-action-card .field input{min-height:48px;font-size:16px;width:100%;min-width:0}
+.kr-email-action .auth-action-show{justify-self:start;min-height:44px;max-width:100%;text-align:left}
+.kr-email-action .auth-action-loading{display:flex;align-items:center;gap:10px;font-size:.95rem;min-height:48px;color:#4c6b7d}
+.kr-email-action .auth-action-links{display:flex;flex-wrap:wrap;gap:15px 24px;margin-top:26px;padding-top:20px;border-top:1px solid #e3edf0;font-size:.86rem;font-weight:650}
+.kr-email-action .auth-action-links a,.kr-email-action .auth-action-footer a{text-decoration:underline;text-underline-offset:4px}
+.kr-email-action .auth-action-done{margin-top:24px}
+.kr-email-action .auth-action-card .error-text{align-items:flex-start;line-height:1.6}
+.kr-email-action .auth-action-footer{display:flex;flex-wrap:wrap;justify-content:center;gap:10px 20px;font-size:.75rem;color:#577080;text-align:center}
+.kr-email-action :focus-visible{outline:3px solid #197ba5;outline-offset:4px}
+@media(max-width:600px){.kr-email-action .auth-action-shell{padding:18px 18px 22px}.kr-email-action .auth-action-header .brand{gap:8px}.kr-email-action .auth-action-header .brand .account-brand-logo{width:104px}.kr-email-action .auth-action-header .account-brand-descriptor{font-size:.65rem;padding-left:9px}.kr-email-action .auth-action-header .account-language{min-width:0;max-width:105px;padding:8px 5px;font-size:.8rem}.kr-email-action .auth-action-main{padding:28px 0}.kr-email-action .auth-action-card{padding:25px 22px;border-radius:21px}.kr-email-action .auth-action-card>.icon-tile{width:52px;height:52px;margin-bottom:20px}.kr-email-action .auth-action-footer{font-size:.7rem}}
+@media(max-width:430px){.kr-email-action .auth-action-header .account-brand-descriptor{display:none}}
+@media(max-width:350px){.kr-email-action .auth-action-shell{padding:14px 12px 20px}.kr-email-action .auth-action-card{padding:24px 18px}}
+@media(prefers-reduced-motion:reduce){.kr-email-action .spinner{animation:none}.kr-email-action *, .kr-email-action *::before,.kr-email-action *::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}

@@ -110,6 +110,36 @@ test('booking and recovery context stays on its route during navigation', () => 
   assert.match(languageSelectionUrl(source, 'fr'), /#resume=opaque$/);
 });
 
+test('email action capabilities never follow a visitor to a different route', () => {
+  const authKeys = ['mode', 'oobCode', 'apiKey', 'continueUrl', 'languageCode', 'tenantId', 'link', 'deep_link_id'];
+  for (const language of ['de', 'en', 'es', 'pt', 'it', 'fr'] as const) {
+    const source = new URL(publicHref('/auth/action', language), 'https://krakenpfm.ch');
+    for (const key of authKeys) {
+      source.searchParams.append(key, 'private-action-value');
+      source.searchParams.append(key.toUpperCase(), 'private-action-value');
+    }
+    source.searchParams.append('utm_source', 'email');
+    source.searchParams.append('campaign', 'one'); source.searchParams.append('campaign', 'two');
+    for (const target of ['/login', '/dashboard', '/kontakt']) {
+      const destination = new URL(localizedNavigationUrl(target, source.href, language), source.origin);
+      assert.doesNotMatch(destination.href, /private-action-value/);
+      assert.ok([...destination.searchParams.keys()].every(key => !authKeys.some(authKey => authKey.toLowerCase() === key.toLowerCase())));
+      assert.equal(destination.searchParams.get('utm_source'), 'email');
+      assert.deepEqual(destination.searchParams.getAll('campaign'), ['one', 'two']);
+      assert.equal(pathLanguage(destination.href) || 'de', language);
+    }
+  }
+});
+
+test('changing language within the email action route retains its unconsumed action', () => {
+  const source = 'https://krakenpfm.ch/es/auth/action?mode=resetPassword&oobCode=unconsumed&apiKey=public-project-key';
+  const localized = new URL(localizedNavigationUrl('/fr/auth/action', source, 'es'), 'https://krakenpfm.ch');
+  assert.equal(localized.pathname, '/fr/auth/action');
+  assert.equal(localized.searchParams.get('mode'), 'resetPassword');
+  assert.equal(localized.searchParams.get('oobCode'), 'unconsumed');
+  assert.equal(localized.searchParams.get('apiKey'), 'public-project-key');
+});
+
 test('calculator navigation carries the active locale even without storage and merges target queries once', () => {
   for (const language of ['de', 'en', 'fr', 'it', 'es', 'pt'] as const) {
     const route = localizedNavigationUrl('/quote', 'https://krakenpfm.ch/?lang=de-CH#leistungen', language);

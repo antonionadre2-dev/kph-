@@ -8,7 +8,7 @@ export const PUBLIC_BASE_PATHS = [
   '/reinigung/kanton-schaffhausen', '/reinigung/region-winterthur', '/reinigung/region-zuerich',
   ...CITIES.flatMap(city => SERVICES.map(service => `/${service}/${city}`)),
 ];
-const PRIVATE_BASE_PATHS = ['/login', '/register', '/dashboard', '/admin', '/customer-access', '/quote-demo', '/reviews', '/reviewsvip', '/review-invite', '/dejar-opinion'];
+const PRIVATE_BASE_PATHS = ['/login', '/register', '/dashboard', '/admin', '/auth/action', '/customer-access', '/quote-demo', '/reviews', '/reviewsvip', '/review-invite', '/dejar-opinion'];
 const LEGAL_PATHS = ['/impressum', '/gdpr', '/terms'];
 export const RETIRED_PAGE_PATHS = ['/commercial', '/careers', '/sustainability', '/blog', '/comic', '/comic-shop', '/hse'];
 export const RETIRED_SERVICE_SLUGS = ['gardening', 'exterior-cleaning', 'pest-control', 'waste-management', 'car-detailing', 'gutter-cleaning', 'upholstery-cleaning', 'mudanza-cajas', 'pulido-suelos', 'bar-restaurant-cleaning', 'property-managers', 'airbnb-rentals', 'turnover-cleaning', 'offices-corporate', 'retail-showrooms', 'gastronomy-restaurants', 'kitchen-deep-cleaning', 'industry-logistics'];
@@ -35,6 +35,9 @@ export function getRouteDisposition(pathOrUrl: string): { status: 200 | 301 | 40
   if (municipality && !PUBLIC_BASE_PATHS.includes(pathname)) target = regionForMunicipality(municipality[1]);
   if (service && !PUBLIC_BASE_PATHS.includes(pathname)) target = regionForMunicipality(service[1]);
   if (!target && ![...PUBLIC_BASE_PATHS, ...LEGAL_PATHS, ...PRIVATE_BASE_PATHS].includes(pathname)) return { status: 404 };
+  // Keep email action capabilities on the original same-origin entry URL.
+  // The handler reads its language without redirecting one-time codes.
+  if (pathname === '/auth/action') return { status: 200 };
   const replacement = new URL(target || pathname, 'https://krakenpfm.ch');
   replacement.search = url.search;
   replacement.hash = url.hash;
