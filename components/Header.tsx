@@ -21,7 +21,6 @@ export default function Header({ onNavigate, currentPage }: HeaderProps) {
   const page = currentPage === 'terms' ? 'legal' : currentPage === 'home' ? 'home' : currentPage === 'about' ? 'about'
     : currentPage === 'services-page' ? 'services' : currentPage === 'consultation' ? 'calculator' : 'local';
   const accountControls = user ? <>
-    <a href={href('/dashboard')}>{t('Mein Konto')}</a>
     <button className="header-account-action" type="button" disabled={signingOut} onClick={async () => {
       setSigningOut(true);
       setLogoutError(false);
@@ -29,7 +28,7 @@ export default function Header({ onNavigate, currentPage }: HeaderProps) {
       catch { setLogoutError(true); }
       finally { setSigningOut(false); }
     }}>{t('Abmelden')}</button>
-  </> : <a href={href('/login')}>{t('Anmelden')}</a>;
+  </> : null;
   return <div className="kraken-home kraken-shared-header" lang={language}>
     <ApprovedHeader onNavigate={onNavigate} page={page} accountControls={accountControls} />
     {logoutError && <p className="header-account-error" role="alert">{t('Abmelden nicht möglich. Bitte versuchen Sie es erneut.')}</p>}

@@ -79,3 +79,5 @@ export function useAuth(): AuthContextType {
   if (!context) throw new Error('useAuth must be used within an AuthProvider');
   return context;
 }
+/** Public server-rendered navigation also works before the session provider is mounted. */
+export function useOptionalAuth(): AuthContextType | null { return useContext(AuthContext); }

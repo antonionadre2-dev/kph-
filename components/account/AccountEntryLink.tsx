@@ -1,0 +1,21 @@
+import React from 'react';
+import { useOptionalAuth } from '../Auth';
+import { homeText, normalizeHomeLanguage } from '../home/homeTranslations';
+import { publicHref } from '../../src/routing/site-paths';
+import './account-entry.css';
+
+const greetings = { de: 'Hallo', en: 'Hello', es: 'Hola', pt: 'Olá', it: 'Ciao', fr: 'Bonjour' };
+
+/** A neutral account entry works before session resolution without loading Firebase on public pages. */
+export default function AccountEntryLink({ language, plain = false }: { language: string; plain?: boolean }) {
+  const session = useOptionalAuth();
+  const locale = normalizeHomeLanguage(language), account = homeText(locale, 'Mein Konto');
+  const candidate = session?.user?.name.trim().split(/\s+/)[0];
+  const firstName = candidate && !candidate.includes('@') ? candidate : '';
+  const label = !plain && firstName ? `${greetings[locale]}, ${firstName}` : account;
+  // The existing protected route resolves sign-in, verification and the visitor's own dashboard.
+  return <a className={`kr-account-entry${plain ? ' kr-account-entry--plain' : ''}`} href={publicHref('/dashboard', locale)} aria-label={label === account ? account : `${label} · ${account}`} aria-busy={session?.loading || undefined}>
+    <span className="kr-account-entry-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 21v-2a7.5 7.5 0 0 1 15 0v2"/></svg></span>
+    <span className="kr-account-entry-label">{label}</span>
+  </a>;
+}
