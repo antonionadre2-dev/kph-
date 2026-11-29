@@ -40,7 +40,7 @@ export function createResendEmailAdapter(apiKey:string, fetcher:typeof fetch=fet
   const send = async (message:any)=>{
     let response:Response;
     const from=typeof message.from==='object'?`${JSON.stringify(message.from.name)} <${message.from.email}>`:message.from;
-    try { response=await fetcher('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${apiKey}`,'Content-Type':'application/json','Idempotency-Key':message.idempotencyKey},body:JSON.stringify({from,to:[message.to],subject:message.subject,html:message.html,text:message.text,...(message.replyTo?{reply_to:message.replyTo}:{}),...(message.headers?{headers:message.headers}:{}),...(message.scheduledAt?{scheduled_at:message.scheduledAt}:{})}),signal:AbortSignal.timeout(10000)}); }
+    try { response=await fetcher('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${apiKey}`,'Content-Type':'application/json','Idempotency-Key':message.idempotencyKey},body:JSON.stringify({from,to:[message.to],subject:message.subject,html:message.html,text:message.text,...(message.replyTo?{reply_to:message.replyTo}:{}),...(message.headers?{headers:message.headers}:{}),...(message.scheduledAt?{scheduled_at:message.scheduledAt}:{}),...(message.attachments?{attachments:message.attachments}:{})}),signal:AbortSignal.timeout(10000)}); }
     catch { throw new BookingError('EMAIL_OUTCOME_UNKNOWN',503); }
     const parsed=await response.json().catch(()=>null);
     if(!response.ok) {

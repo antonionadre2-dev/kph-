@@ -34,7 +34,7 @@ function input(){const selection={...defaultSelection('regular'),frequency:'once
 async function fixture(){const db=transactionalStore(),sent:any[]=[];let gatewayCalls=0;
  const service=createBookingService({store:db.store,tokenSecret:secret,origin,mode:'test',payment:{async create(){gatewayCalls++;throw Error('Gateway must not be called by the operator');}},sendEmail:async(message:any)=>{sent.push(clone(message));return{id:'synthetic-mail-accepted'};},sender:'sender@example.test',clock:()=>now});
  const booking=await service.create(input());
- const claims:any={uid:'verified-operator',email:'kai@krakenpfm.ch',email_verified:true};let revoked=false,capture=true,authCalls=0;
+ const claims:any={uid:'verified-operator',email:'kai@krakenpfm.ch',email_verified:true,admin:true};let revoked=false,capture=true,authCalls=0;
  const runtime={store:db.store,service,paymentReady:true,emailReady:true,origin};
  const handler=createBookingOperatorHandler({getRuntime:async()=>runtime,getAuth:async()=>({verifyIdToken:async(_token:string,checkRevoked:boolean)=>{authCalls++;assert.equal(checkRevoked,true);if(revoked)throw Error('private identity rejection');return claims;}}),validCapture:()=>capture,clock:()=>now});
  return{db,service,booking,sent,claims,runtime,handler,setRevoked:(v:boolean)=>{revoked=v;},setCapture:(v:boolean)=>{capture=v;},get authCalls(){return authCalls;},get gatewayCalls(){return gatewayCalls;}};
@@ -45,19 +45,19 @@ async function invoke(handler:any,path:string,{method='GET',body={},headers={}}:
  await handler({path,method,body,get:(name:string)=>normalized[name.toLowerCase()],is:()=>normalized['content-type']==='application/json'},res,()=>{throw Error('Unexpected fall-through');});return res;
 }
 const base='/api/booking/operator/requests';
-test('staff requires a verified exact owner or verified admin; a similar email/domain is never sufficient',()=>{
+test('staff requires a verified server admin claim; no matching owner email grants access',()=>{
  assert.equal(isStaffIdentity({email:'kai@krakenpfm.ch',emailVerified:false,admin:true}),false);
  assert.equal(isStaffIdentity({email:'client@krakenpfm.ch',emailVerified:true}),false);
  assert.equal(isStaffIdentity({email:'kai@krakenpfm.ch.attacker.example',emailVerified:true}),false);
- assert.equal(isStaffIdentity({email:'kai@krakenpfm.ch',emailVerified:true}),true);
+ assert.equal(isStaffIdentity({email:'kai@krakenpfm.ch',emailVerified:true}),false);
  assert.equal(isStaffIdentity({email:'admin@example.test',emailVerified:true,admin:true}),true);
 });
 test('operator read checks revoked server identity before any booking query and never reconciles payments',async()=>{
  const f=await fixture(),start=f.db.reads;
  assert.equal((await invoke(f.handler,base,{headers:{Authorization:''}})).statusCode,401);assert.equal(f.db.reads,start);
  f.claims.email_verified=false;assert.equal((await invoke(f.handler,base)).statusCode,403);assert.equal(f.db.reads,start);
- f.claims.email_verified=true;f.claims.email='client@krakenpfm.ch';assert.equal((await invoke(f.handler,base)).statusCode,403);assert.equal(f.db.reads,start);
- f.claims.email='kai@krakenpfm.ch';f.setRevoked(true);assert.equal((await invoke(f.handler,base)).statusCode,401);assert.equal(f.db.reads,start);f.setRevoked(false);
+ f.claims.email_verified=true;f.claims.admin=false;f.claims.email='client@krakenpfm.ch';assert.equal((await invoke(f.handler,base)).statusCode,403);assert.equal(f.db.reads,start);
+ f.claims.email='kai@krakenpfm.ch';f.claims.admin=true;f.setRevoked(true);assert.equal((await invoke(f.handler,base)).statusCode,401);assert.equal(f.db.reads,start);f.setRevoked(false);
  f.service.read=async()=>{throw Error('Read must never reconcile in staff list');};
  const result=await invoke(f.handler,base);assert.equal(result.statusCode,200);assert.equal(result.body.bookings[0].bookingId,f.booking.bookingId);
  assert.equal(result.body.bookings[0].revision,1);assert.equal(result.headers['Cache-Control'],'private, no-store');

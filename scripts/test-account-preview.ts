@@ -1,0 +1,38 @@
+/** Local integration harness: demo Firebase emulators and captured mail only. Never deploy. */
+import express from 'express';
+import crypto from 'node:crypto';
+import {createServer as createViteServer} from 'vite';
+import {initializeApp,cert} from 'firebase-admin/app';
+import {getFirestore} from 'firebase-admin/firestore';
+import {getAuth} from 'firebase-admin/auth';
+import {createAccountAuthHandlers} from '../server/account-auth.ts';
+import {createAccountDataHandlers} from '../server/account-data.ts';
+import {createFirestoreBookingStore} from '../server/booking-store.ts';
+import {createBookingService,validateAppointment} from '../server/booking.ts';
+import {createDashboardStore} from '../server/dashboard-store.ts';
+import {createDashboardService} from '../server/dashboard-service.ts';
+import {createDashboardHandler} from '../server/dashboard.ts';
+import {renderAccountMail} from '../server/account-mail.ts';
+import {currentTermsDocuments} from '../src/legal/terms-registry.ts';
+import {BOOKING_TERMS_VERSION} from '../src/booking/terms.ts';
+
+const projectId='demo-kraken-account-workflows',port=3074,origin=`http://127.0.0.1:${port}`;
+if(process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9099'||process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8099'||process.env.GCLOUD_PROJECT!==projectId)throw Error('EXPLICIT_DEMO_EMULATORS_REQUIRED');
+Object.assign(process.env,{VITE_ACCOUNT_SECURITY_TEST_MODE:'true',VITE_FIREBASE_TEST_PROJECT_ID:projectId,VITE_FIREBASE_AUTH_EMULATOR_URL:'http://127.0.0.1:9099',VITE_FIREBASE_FIRESTORE_EMULATOR_HOST:'127.0.0.1:8099',ACCOUNT_SECURITY_ENABLED:'true',ACCOUNT_SECURITY_TEST_MODE:'true',ACCOUNT_AUTH_WEB_API_KEY:'demo-local-only',ACCOUNT_AUTH_SECRET:'local-emulator-only-not-a-production-secret-2026',ACCOUNT_EMAIL_LINK_ENABLED:'true',ACCOUNT_PASSWORD_RESET_ENABLED:'true',ACCOUNT_ERASURE_ENABLED:'true'});
+const keyPair=crypto.generateKeyPairSync('rsa',{modulusLength:2048});
+const firebase=initializeApp({projectId,credential:cert({projectId,clientEmail:'emulator-only@demo-kraken-account-workflows.iam.gserviceaccount.com',privateKey:keyPair.privateKey.export({type:'pkcs8',format:'pem'}).toString()})},'kraken-account-preview'),db=getFirestore(firebase),auth=getAuth(firebase),store=createFirestoreBookingStore(db);
+const captured:any[]=[],mail=async(message:any)=>{captured.push({...message,capturedAt:Date.now()});return{id:crypto.randomUUID()};};
+const service=createBookingService({store,tokenSecret:process.env.ACCOUNT_AUTH_SECRET!,origin,mode:'test',sendEmail:mail,sender:'Kraken TEST <kai@example.test>'});
+const dashboard=createDashboardService({store:createDashboardStore(db,{accountErasureSecret:process.env.ACCOUNT_AUTH_SECRET}),bookingStore:store,bookingService:service,origin,mode:'test',paymentReady:false,emailReady:true,emailReplies:true,allowedCheckoutOrigins:[],validateAppointment});
+const runtime={db,auth,store,service,dashboard,origin,secret:process.env.ACCOUNT_AUTH_SECRET,mode:'test',paymentReady:false,emailReady:true,customerAccess:false};
+const getRuntime=async()=>runtime,getAuthSdk=async()=>auth,validCapture=(req:any)=>String(req.headers.cookie||'').includes('kraken_test_capture=local-only');
+const security=createAccountAuthHandlers({getRuntime,getAuth:getAuthSdk,env:process.env,validCapture,sendMail:async(message)=>mail(renderAccountMail(message,origin,'Kraken TEST <kai@example.test>'))});
+const data=createAccountDataHandlers({getRuntime,getAuth:getAuthSdk,guard:security.guard,invalidate:security.invalidate,validCapture,env:process.env});
+const api=createDashboardHandler({getRuntime,getAuth:getAuthSdk,validCapture,accountGuard:security.guard});
+const app=express();app.use((_req,res,next)=>{res.set({'X-Robots-Tag':'noindex, nofollow','Cache-Control':'private, no-store'});next();});app.use(express.json({limit:'32kb'}));
+app.get('/api/booking/config',(_req,res)=>{res.cookie('kraken_test_capture','local-only',{httpOnly:true,sameSite:'strict'});res.json({available:true,mode:'test',paymentReady:false,emailReady:true,termsVersion:BOOKING_TERMS_VERSION,termsDocuments:currentTermsDocuments()});});
+app.use(security.middleware,data.middleware);app.use((req,res,next)=>req.path.startsWith('/api/kraken-dashboard/')?api(req,res,next):next());
+app.get('/__test/mail',async(_req,res)=>{const oob=await fetch(`http://127.0.0.1:9099/emulator/v1/projects/${projectId}/oobCodes`).then(r=>r.json());const escape=(v:string)=>String(v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]!));res.type('html').send(`<h1>TEST · Correos capturados, no enviados</h1><p>Firebase y base de datos locales. Sin Payrexx ni dinero real.</p>${captured.map(m=>`<article><h2>${escape(m.subject||'TEST')}</h2><p>${escape(m.to||'')}</p>${m.html||''}</article>`).join('')}${(oob.oobCodes||[]).map((m:any)=>`<p>${escape(m.email)} · ${escape(m.requestType)} <a href="${escape(m.oobLink)}">Abrir verificación TEST</a></p>`).join('')}`);});
+const vite=await createViteServer({server:{middlewareMode:true,host:'127.0.0.1',allowedHosts:['127.0.0.1']},appType:'spa'});app.use(vite.middlewares);
+const listener=app.listen(port,'127.0.0.1',()=>console.log(`TEST account preview: ${origin}/login?lang=de — payment provider DISCONNECTED`));
+for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>{listener.close();void vite.close().finally(()=>process.exit(0));});

@@ -1,4 +1,4 @@
-import type { AdminAction, Booking, BookingRequest, Checkout, Customer, DashboardData, Gateway, Property, PropertyInput, Quote, QuoteInput } from './types';
+import type { AdminAction, Booking, BookingRequest, Checkout, Customer, DashboardData, Gateway, CancellationPreview, CashSummary, Property, PropertyInput, Quote, QuoteInput } from './types';
 import { GatewayError, isCents } from './domain';
 
 export interface HttpGatewayOptions {
@@ -17,6 +17,9 @@ export interface HttpGatewayOptions {
   timeoutMs?: number;
   /** Bind this instance to the Firebase account which created it. */
   expectedUid?: string;
+  /** Explicit isolated TEST environment only; server must independently report testMode. */
+  allowTestMode?: boolean;
+  getLanguage?: () => string;
 }
 
 function assertRevision(revision: number): void {
@@ -53,6 +56,7 @@ export function createHttpGateway(options: HttpGatewayOptions): Gateway {
   if (typeof options.getIdToken !== 'function' || typeof options.signOut !== 'function' || typeof fetcher !== 'function' || !Number.isFinite(timeout) || timeout < 1 || timeout > 60_000) {
     throw new GatewayError('INVALID_GATEWAY_CONFIG', 'Faltan adaptadores de sesión o una configuración HTTP válida.');
   }
+  let serverTestMode=false;
   const allowedCheckoutOrigins = new Set([origin.origin]);
   function allowCheckoutOrigin(configured:string) {
     let value: URL;
@@ -81,12 +85,13 @@ export function createHttpGateway(options: HttpGatewayOptions): Gateway {
     if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(value)) throw new GatewayError('INVALID_ID', 'Identificador de registro no válido.');
     return encodeURIComponent(value);
   };
-  async function request<T>(path: string, method = 'GET', body?: unknown, idempotencyKey?: string, revision?: number): Promise<T> {
+  async function request<T>(path: string, method = 'GET', body?: unknown, idempotencyKey?: string, revision?: number, binaryType?: string): Promise<T> {
     if (idempotencyKey) assertIdempotency(idempotencyKey);
     if (revision !== undefined) assertRevision(revision);
     const token = await options.getIdToken();
     if (typeof token !== 'string' || !token.trim()) throw new GatewayError('SESSION_REQUIRED', 'Inicia sesión para continuar.', 401);
-    const headers = new Headers({ Accept: 'application/json', Authorization: `Bearer ${token}` });
+    const selected=(options.getLanguage?.()||(typeof document!=='undefined'?document.documentElement.lang:'de')).toLowerCase().split('-')[0];
+    const headers = new Headers({ Accept: binaryType || 'application/json', Authorization: `Bearer ${token}`, 'X-Kraken-Language':['de','en','es','pt','it','fr'].includes(selected)?selected:'de' });
     if (body !== undefined) headers.set('Content-Type', 'application/json');
     if (idempotencyKey) headers.set('Idempotency-Key', idempotencyKey);
     if (revision !== undefined) headers.set('If-Match', `"${revision}"`);
@@ -104,6 +109,7 @@ export function createHttpGateway(options: HttpGatewayOptions): Gateway {
         referrerPolicy: 'same-origin', signal: controller.signal,
       });
       if (response.status === 204 && response.ok) return undefined as T;
+      if(response.ok&&binaryType){if(response.headers.get('content-type')?.split(';')[0]!==binaryType)throw new GatewayError('INVALID_DOCUMENT_RESPONSE','Unexpected document format.',502);const blob=await response.blob();if(blob.size>10_000_000)throw new GatewayError('DOCUMENT_TOO_LARGE','Document exceeds the download limit.',502);return blob as T;}
       let envelope: unknown;
       try { envelope = await response.json(); } catch {
         throw new GatewayError('INVALID_SERVER_RESPONSE', 'El servidor no devolvió una respuesta JSON válida. Comprueba el estado antes de repetir la operación.', response.status || 502);
@@ -134,12 +140,14 @@ export function createHttpGateway(options: HttpGatewayOptions): Gateway {
       data.bookings.forEach(assertBooking);
       if(options.expectedUid&&data.session.uid!==options.expectedUid)throw new GatewayError('SESSION_CHANGED','The session has changed.',401);
       if(data.capabilities){
+        serverTestMode=data.capabilities.testMode===true;
         const configured=data.capabilities.allowedCheckoutOrigins;
         if(!Array.isArray(configured)||configured.length>10||configured.some(value=>typeof value!=='string'))throw new GatewayError('INVALID_SERVER_DATA','Invalid checkout configuration.',502);
         allowedCheckoutOrigins.clear();allowedCheckoutOrigins.add(origin.origin);
         for(const value of options.allowedCheckoutOrigins??[])allowCheckoutOrigin(value);
         for(const value of configured)allowCheckoutOrigin(value);
       }
+      if(options.allowTestMode===true&&!serverTestMode)throw new GatewayError('TEST_ENVIRONMENT_REQUIRED','This session requires an isolated TEST backend.',409);
       return data;
     },
     async saveProperty(input: PropertyInput, id?: string, revision?: number) {
@@ -156,8 +164,9 @@ export function createHttpGateway(options: HttpGatewayOptions): Gateway {
       await implicitMutation(path, payload, key => request(path, 'POST', payload, key, revision));
     },
     async quote(input: QuoteInput) {
+      if(serverTestMode&&options.allowTestMode!==true)throw new GatewayError('TEST_ENVIRONMENT_REQUIRED','Explicit isolated TEST access is required.',409);
       const quote = await request<Quote>('/quotes', 'POST', input, newKey());
-      if (!quote || quote.isTest !== false || !record(quote.price) || quote.price.currency !== 'CHF' || !(quote.price.totalCents === null || isCents(quote.price.totalCents))) throw new GatewayError('INVALID_QUOTE_RESPONSE', 'El servidor no devolvió una cotización real válida.', 502);
+      if (!quote || quote.isTest !== (options.allowTestMode===true&&serverTestMode) || !record(quote.price) || quote.price.currency !== 'CHF' || !(quote.price.totalCents === null || isCents(quote.price.totalCents))) throw new GatewayError('INVALID_QUOTE_RESPONSE', 'El servidor no devolvió una cotización real válida.', 502);
       return quote;
     },
     async requestBooking(input: BookingRequest, key) {
@@ -166,8 +175,10 @@ export function createHttpGateway(options: HttpGatewayOptions): Gateway {
       return booking;
     },
     async checkout(bookingId, revision, key) {
+      if(serverTestMode&&options.allowTestMode!==true)throw new GatewayError('TEST_ENVIRONMENT_REQUIRED','Explicit isolated TEST access is required.',409);
+      if(options.allowTestMode===true&&!serverTestMode)throw new GatewayError('TEST_ENVIRONMENT_REQUIRED','This session requires an isolated TEST backend.',409);
       const checkout = await request<Checkout>(`/bookings/${pathId(bookingId)}/checkout`, 'POST', { expectedRevision: revision }, key, revision);
-      if (!checkout || checkout.isTest !== false || typeof checkout.message !== 'string' || !(checkout.url === null || typeof checkout.url === 'string')) throw new GatewayError('INVALID_CHECKOUT_RESPONSE', 'El servidor no confirmó un checkout real.', 502);
+      if (!checkout || checkout.isTest !== (options.allowTestMode===true&&serverTestMode) || typeof checkout.message !== 'string' || !(checkout.url === null || typeof checkout.url === 'string')) throw new GatewayError('INVALID_CHECKOUT_RESPONSE', 'El servidor no confirmó un checkout real.', 502);
       if (checkout.url !== null) {
         let target: URL;
         try { target = new URL(checkout.url); } catch { throw new GatewayError('INVALID_CHECKOUT_URL', 'El enlace de pago no es válido.', 502); }
@@ -179,6 +190,13 @@ export function createHttpGateway(options: HttpGatewayOptions): Gateway {
     async sendMessage(bookingId, text, key) { await request(`/bookings/${pathId(bookingId)}/messages`, 'POST', { text }, key); },
     async updateProfile(input: Pick<Customer, 'name' | 'phone' | 'locale'>) { await implicitMutation('/profile', { input }, key => request('/profile', 'PATCH', { input }, key)); },
     async adminAction(bookingId: string, revision: number, action: AdminAction, key: string) { await request(`/admin/bookings/${pathId(bookingId)}/actions`, 'POST', { action, expectedRevision: revision }, key, revision); },
+    async previewCancellation(id) { return request<CancellationPreview>(`/bookings/${pathId(id)}/cancellation-preview`); },
+    async cancelBooking(id,revision,input,key) { await request(`/bookings/${pathId(id)}/cancel`,'POST',{input,expectedRevision:revision},key,revision); },
+    async requestDateChange(id,revision,input,key) { await request(`/bookings/${pathId(id)}/date-change`,'POST',{input,expectedRevision:revision},key,revision); },
+    async receipt(id) { return request<Blob>(`/bookings/${pathId(id)}/receipt`,'GET',undefined,undefined,undefined,'application/pdf'); },
+    async cashSummary(month) { if(!/^\d{4}-(?:0[1-9]|1[0-2])$/.test(month))throw new GatewayError('INVALID_MONTH','Invalid month.');return request<CashSummary>(`/admin/cash?month=${encodeURIComponent(month)}`); },
+    async exportCash(month) { if(!/^\d{4}-(?:0[1-9]|1[0-2])$/.test(month))throw new GatewayError('INVALID_MONTH','Invalid month.');return request<Blob>(`/admin/cash.csv?month=${encodeURIComponent(month)}`,'GET',undefined,undefined,undefined,'text/csv'); },
+    async saveCustomerNote(customerId,text,revision,key) { if(!/^[A-Za-z0-9_:-]{1,128}$/.test(customerId))throw new GatewayError('INVALID_ID','Invalid customer.');await request(`/admin/customers/${encodeURIComponent(customerId)}/note`,'POST',{text,expectedRevision:revision},key,revision); },
     async signOut() { await options.signOut(); unresolvedKeys.clear(); },
   };
 }

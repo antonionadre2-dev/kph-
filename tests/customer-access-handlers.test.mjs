@@ -61,16 +61,16 @@ test('Firebase account access is immediately dispatched, locale-persisted, idemp
   const invalid=await invoke(handlers,'/api/customer/access',{method:'POST',body:{...body,idempotencyKey:'bad key'}});assert.equal(invalid.statusCode,400);assert.equal(f.generated(),1);
 });
 
-test('the account list uses only the token’s verified email, checks revocation and never accepts a client email filter',async t=>{
+test('legacy account listing fails closed without an application session and never queries another customer email',async t=>{
   t.mock.method(console,'info',()=>{});const {createBookingHandlers,setFixture}=await mockedHandlers(),f=fixture();setFixture(f);
   const handlers=createBookingHandlers({env:env({}),fetcher:f.fetcher}),headers={Authorization:'Bearer synthetic_firebase_token_over_twenty_chars'};
   const res=await invoke(handlers,'/api/customer/bookings',{headers,body:{email:'victim@example.test'}});
-  assert.equal(res.statusCode,200,JSON.stringify(res.body));assert.deepEqual(f.lookups,['client@example.test']);assert.equal(res.body.bookings[0].customer.email,'client@example.test');assert.equal(res.body.bookings[0].publicToken,undefined);
+  assert.equal(res.statusCode,503,JSON.stringify(res.body));assert.equal(res.body.code,'ACCOUNT_SECURITY_NOT_CONFIGURED');assert.deepEqual(f.lookups,[]);assert.equal(res.body.bookings,undefined);
   assert.deepEqual(f.verified,[['synthetic_firebase_token_over_twenty_chars',true]]);
   for(const claims of [{email_verified:false,email:'victim@example.test'},{email_verified:'true',email:'victim@example.test'},{email_verified:true,email:42},{email_verified:true,email:'bad\r\n@value.test'},null]){
     f.state.claims=claims;assert.equal((await invoke(handlers,'/api/customer/bookings',{headers})).statusCode,401);
   }
-  f.state.reject=true;assert.equal((await invoke(handlers,'/api/customer/bookings',{headers})).statusCode,401);assert.equal(f.lookups.length,1);
+  f.state.reject=true;assert.equal((await invoke(handlers,'/api/customer/bookings',{headers})).statusCode,401);assert.equal(f.lookups.length,0);
 });
 
 test('account access stays disabled by default, and reminder opt-in alone cannot bypass an unscoped webhook',async t=>{

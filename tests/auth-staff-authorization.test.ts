@@ -4,10 +4,11 @@ import { isStaffIdentity } from '../src/auth/access.ts';
 
 const authorizedEmails = ['kai@krakenpfm.ch', 'antonio.nadre@anotherstar.com', 'antonionadre2@gmail.com'];
 
-test('only the three exact authorized addresses receive staff access after verification', () => {
+test('email addresses never grant staff without a server-issued admin claim', () => {
   for (const email of authorizedEmails) {
-    assert.equal(isStaffIdentity({ email, emailVerified: true }), true, email);
-    assert.equal(isStaffIdentity({ email: ` ${email.toUpperCase()} `, emailVerified: true }), true, email);
+    assert.equal(isStaffIdentity({ email, emailVerified: true }), false, email);
+    assert.equal(isStaffIdentity({ email, emailVerified: true, admin:true }), true, email);
+    assert.equal(isStaffIdentity({ email: ` ${email.toUpperCase()} `, emailVerified: true }), false, email);
   }
 });
 

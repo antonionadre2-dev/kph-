@@ -13,11 +13,12 @@ service cloud.firestore {
         && request.auth.token.email != null
         && 'email_verified' in request.auth.token
         && request.auth.token.email_verified == true
-        && (
-          ('admin' in request.auth.token && request.auth.token.admin == true) ||
-          request.auth.token.email.lower() == 'antonio.nadre@anotherstar.com' ||
-          request.auth.token.email.lower() == 'kai@krakenpfm.ch'
-        );
+        && 'admin' in request.auth.token && request.auth.token.admin == true
+        && 'firebase' in request.auth.token
+        && 'sign_in_second_factor' in request.auth.token.firebase
+        && request.auth.token.firebase.sign_in_second_factor == 'totp'
+        && 'auth_time' in request.auth.token
+        && request.time.toMillis() < request.auth.token.auth_time * 1000 + 12 * 60 * 60 * 1000;
     }
 
     match /maintenance_requests/{requestId} {

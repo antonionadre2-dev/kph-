@@ -8,6 +8,7 @@ import BrandIdentity from '../BrandIdentity';
 import { getBrandTranslation } from '../../src/i18n/public-translations';
 import './design-system.css';
 import './conversion-home.css';
+import AccountEntryLink from '../account/AccountEntryLink';
 
 /** The approved navigation is shared by the home and the services page. */
 export default function ApprovedHeader({ servicesPage = false, page, accountControls }: { onNavigate: (path: string) => void; servicesPage?: boolean; page?: 'home' | 'services' | 'moving' | 'about' | 'contact' | 'calculator' | 'local' | 'legal'; accountControls?: React.ReactNode }) {
@@ -36,7 +37,7 @@ export default function ApprovedHeader({ servicesPage = false, page, accountCont
     <a href={href('/kleine-umzuege')} aria-current={currentPage === 'moving' ? 'page' : undefined}>{t('Kleine Umzüge')}</a>
     <a href={href('/about')} aria-current={currentPage === 'about' ? 'page' : undefined}>{t('Über Kraken')}</a>
     <a href={href('/kontakt')} aria-current={currentPage === 'contact' ? 'page' : undefined}>{t('Kontakt')}</a>
-    {accountControls}
+    {accountControls || <AccountEntryLink language={language} className="kr-account-entry--mobile" />}
   </>;
   return <>
     <a className="skip-link" href="#main">{t('Zum Inhalt')}</a>
@@ -54,7 +55,7 @@ export default function ApprovedHeader({ servicesPage = false, page, accountCont
           {currentPage === 'legal' ? <span className="kr-terms-header-company"><span>Properties &amp; Facilities</span><span>Management</span></span> : <BrandIdentity language={language} />}
         </a>
         <nav className="desktop-nav" aria-label={t('Hauptnavigation')}>{links}</nav>
-        <div className="header-actions"><HomeLanguageSelector /><button className="icon-button menu-toggle" id="menuToggle" ref={toggle} type="button"
+        <div className="header-actions"><AccountEntryLink language={language} iconOnly /><HomeLanguageSelector /><button className="icon-button menu-toggle" id="menuToggle" ref={toggle} type="button"
           aria-label={t(open ? 'Menü schliessen' : 'Menü öffnen')} aria-expanded={open} aria-controls="mobileNav" onClick={() => setOpen(value => !value)}>
           <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={open ? 'm6 6 12 12M6 18 18 6' : 'M3 6h18M3 12h18M3 18h18'} /></svg>
         </button></div>

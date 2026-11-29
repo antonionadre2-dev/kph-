@@ -4,9 +4,10 @@ import { registerHooks } from 'node:module';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 registerHooks({ load(url, context, nextLoad) { return url.endsWith('.css') ? { format: 'module', source: 'export {};', shortCircuit: true } : nextLoad(url, context); } });
-const { AccountAuthView, accountReturnPath, cleanAccountAccessUrl } = await import('../components/account/AccountAuthPage.tsx');
+const { AccountAuthView, accountReturnPath, accountAfterLoginPath, cleanAccountAccessUrl } = await import('../components/account/AccountAuthPage.tsx');
 const { I18nProvider } = await import('../i18n.ts');
 const { accountText } = await import('../components/account/copy.ts');
+const { securityText } = await import('../components/account/account-security.copy.ts');
 
 function render(mode, locale = 'de', extra = {}) {
   return renderToStaticMarkup(React.createElement(I18nProvider, { initialLanguage: locale }, React.createElement(AccountAuthView, { mode, onNavigate() { throw Error('No navigation during render'); }, ...extra })));
@@ -52,7 +53,23 @@ test('auth redirects are limited to known private routes', () => {
   assert.equal(accountReturnPath('/admin'), '/admin'); assert.equal(accountReturnPath('/dashboard'), '/dashboard');
   for (const path of ['https://example.invalid', '//example.invalid', '/admin?redirect=elsewhere', '/es/admin', null, '__proto__']) assert.equal(accountReturnPath(path), '/dashboard');
 });
+test('only the explicit property request intent survives login',()=>{assert.equal(accountAfterLoginPath('/dashboard','?next=property-request'),'/dashboard?tab=properties&request=1');assert.equal(accountAfterLoginPath('/admin','?next=property-request'),'/admin');for(const next of ['https://attacker.test','//attacker.test','/admin','property-request-other'])assert.equal(accountAfterLoginPath(undefined,'?next='+encodeURIComponent(next)),'/dashboard');});
 test('consumed Firebase link parameters are removed while the selected language remains', () => {
   const cleaned = cleanAccountAccessUrl('https://krakenpfm.ch/es/customer-access?lang=es&mode=signIn&oobCode=secret-capability&apiKey=public-config&continueUrl=https%3A%2F%2Fexample.invalid&languageCode=es&tenantId=tenant&link=secret-link&deep_link_id=secret#home');
   assert.equal(cleaned, '/es/customer-access?lang=es#home');
+});
+test('registration renders phone, password guidance and privacy in all six languages',()=>{
+ for(const locale of ['de','en','es','pt','it','fr']){
+  const html=render('register',locale,{phone:'+41000000000'});
+  assert.match(html,/type="tel"/);assert.match(html,/autocomplete="tel"/i);assert.match(html,/minlength="8"/i);
+  assert.ok(html.includes(securityText(locale,'minimum')));assert.ok(html.includes(securityText(locale,'show')));
+  assert.match(html,new RegExp(`href="${locale==='de'?'':'/'+locale}/gdpr" target="_blank" rel="noopener noreferrer"`));
+ }
+});
+test('admin entry has its own translated heading and no registration or customer copy',()=>{
+ for(const locale of ['de','en','es','pt','it','fr']){const html=render('login',locale,{admin:true});assert.ok(html.includes(`<h1>${securityText(locale,'adminTitle')}</h1>`));assert.doesNotMatch(html,/href="[^\"]*\/register"|href="[^\"]*\/customer-access"|auth-guest|auth-story/);assert.ok(!html.includes(accountText(locale,'guest')));}
+});
+test('email-link navigation is absent until the backend explicitly enables it',()=>{
+ assert.doesNotMatch(render('login','de',{accessEnabled:false}),/href="\/customer-access"/);
+ assert.match(render('login','de',{accessEnabled:true}),/href="\/customer-access"/);
 });

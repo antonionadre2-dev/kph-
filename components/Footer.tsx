@@ -9,6 +9,7 @@ import { siteConfig } from './home/site-config';
 import { responsiveImage } from '../src/media/images';
 import BrandIdentity from './BrandIdentity';
 import { getBrandTranslation } from '../src/i18n/public-translations';
+import AccountEntryLink from './account/AccountEntryLink';
 import './home/approved-home.css';
 import './home/responsive-fixes.css';
 import './home/home-language.css';
@@ -56,7 +57,7 @@ export function FooterContent({ language, contactPage = false }: { language: str
           </nav></div>
           <div className="footer-regions"><h3>{t('In Ihrer Nähe')}</h3><nav className="footer-region-links" aria-label={ft('regions')}><a href={href('/reinigung/region-zuerich')}>{t('Zürich')}</a><a href={href('/reinigung/kanton-schaffhausen')}>{t('Schaffhausen')}</a><a href={href('/reinigung/region-winterthur')}>{t('Winterthur')}</a></nav><h3 className="footer-social-heading">{t('Bleiben wir in Kontakt')}</h3><div className="social-links">{instagramUrl && <a className="social-instagram" data-instagram="" href={instagramUrl} target="_blank" rel="noopener noreferrer"><FooterIcon name="instagram" />Instagram</a>}<a href="https://www.linkedin.com/company/krakenpfm/" target="_blank" rel="noopener noreferrer"><FooterIcon name="linkedin" />LinkedIn</a><a href="https://wa.me/41774505705" target="_blank" rel="noopener noreferrer"><FooterIcon name="message" />WhatsApp</a></div></div>
         </div>
-        <nav className="footer-page-links" aria-label={ft('discover')}><a href={href('/umzugsreinigung/zuerich')}>{t('Umzugsreinigung Zürich')}</a><a href={href('/leistungen')}>{ft('allServices')}</a><a href={href('/about')}>{t('Über Kraken')}</a><a href={href('/kontakt')}>{t('Kontakt')}</a><a href={href('/einsatzgebiete')}>{ft('allAreas')}</a></nav>
+        <nav className="footer-page-links" aria-label={ft('discover')}><a href={href('/umzugsreinigung/zuerich')}>{t('Umzugsreinigung Zürich')}</a><a href={href('/leistungen')}>{ft('allServices')}</a><a href={href('/about')}>{t('Über Kraken')}</a><a href={href('/kontakt')}>{t('Kontakt')}</a><a href={href('/einsatzgebiete')}>{ft('allAreas')}</a><AccountEntryLink language={language} /></nav>
         <div className="footer-bottom"><p>© <span>{year}</span> Kraken Properties and Facilities Management Gomes Mendes</p><nav aria-label={t('Rechtliches')}><a href={href('/impressum')} target="_blank" rel="noopener noreferrer">{t('Impressum')}</a><a href={href('/gdpr')} target="_blank" rel="noopener noreferrer">{t('Datenschutz')}</a><a href={href('/terms')} target="_blank" rel="noopener noreferrer">{t('AGB')}</a></nav></div>
         <p className="preview-note">{t('Die Bildwelten sind Illustrationen. Ihren Auftrag planen Sie im Service-Rechner.')}</p>
         <p className="footer-credit">{t('Website made by')}{' '}<a href="https://seociety.ch" target="_blank" rel="noopener noreferrer">seociety.ch</a></p>

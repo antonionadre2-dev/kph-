@@ -1,14 +1,19 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
+import { getAuth, connectAuthEmulator } from 'firebase/auth';
+import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 import firebaseConfig from '../firebase-applet-config.json';
 
-const app = initializeApp(firebaseConfig);
+import { resolveAccountFirebaseConfiguration } from '../src/auth/firebase-test-config';
+const resolved = resolveAccountFirebaseConfiguration(firebaseConfig, (import.meta as any).env || {}, typeof window === 'undefined' ? '' : window.location.hostname, typeof window === 'undefined' ? '' : window.location.protocol);
+export const accountFirebaseTestMode = resolved.testMode;
+const app = initializeApp(resolved.config);
 
 // Initialize Firestore with the provisioned database ID
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const db = getFirestore(app, resolved.config.firestoreDatabaseId);
 export const auth = getAuth(app);
+if (resolved.authEmulator) connectAuthEmulator(auth, resolved.authEmulator, { disableWarnings: true });
+if (resolved.firestoreEmulator) connectFirestoreEmulator(db, resolved.firestoreEmulator.host, resolved.firestoreEmulator.port);
 export const storage = getStorage(app);
 
 function isPlainObjectOrArray(obj: any): boolean {
