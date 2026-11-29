@@ -71,18 +71,17 @@
 }
 .kraken-home-pricing .kh-name {
   display: flex;
-  align-items: flex-start;
-  gap: 9px;
+  align-items: center;
+  gap: 12px;
   min-block-size: 4.05em;
   margin-block-end: 15px;
   font-size: 1.125rem;
 }
-.kraken-home-pricing .kh-name svg {
-  inline-size: 20px;
-  block-size: 20px;
-  flex-shrink: 0;
-  margin-block-start: 3px;
-  color: var(--kh-mint-text);
+.kraken-home-pricing .kh-name .kh-service-icon {
+  inline-size: 44px;
+  block-size: 44px;
+  flex: 0 0 44px;
+  margin: 0;
 }
 .kraken-home-pricing .kh-name h3 {
   color: var(--kh-text);

@@ -46,7 +46,7 @@ test('construction keeps its real service identity and an unpriced request stays
     const html = render('orders', { bookings: [booking({ service: 'construction', price: { totalCents: null, currency: 'CHF', pricingVersion: 'local' }, confirmedPrice: null, status: 'requested', paymentStatus: 'not_requested', paidCents: 0 })] }, locale);
     assert.ok(html.includes(adminCopy(locale)('Limpieza de fin de obra')));
     assert.ok(!html.includes(adminCopy(locale)('Limpieza de mudanza')));
-    assert.match(html, /lucide-hard-hat/);
+    assert.match(html, /<img[^>]+src="\/calculator-approved\/assets\/kraken-emoji-construction\.svg"/);
   }
 });
 

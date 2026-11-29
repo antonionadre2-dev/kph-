@@ -1,29 +1,16 @@
-import type { ReactNode } from 'react';
+import { ArrowRight, Info } from 'lucide-react';
+import KrakenServiceIcon, { serviceIconNames } from '../KrakenServiceIcon';
 import { normalizeHomeLanguage } from './homeTranslations';
 import { publicHref } from '../../src/routing/site-paths';
 import './kraken-home-pricing.css';
 import {
   HOME_PRICING_COPY,
-  type ServiceKey,
 } from './home-pricing.copy';
 import { getHomePricingCards, type HomePricingCard } from './home-pricing.data';
 
 const NUMBER_LOCALES: Record<ReturnType<typeof normalizeHomeLanguage>, string> = {
   de: 'de-CH', es: 'es-CH', en: 'en-CH', fr: 'fr-CH', it: 'it-CH', pt: 'pt-CH',
 };
-
-function Icon({ name }: { name: ServiceKey | 'arrow' | 'info' }) {
-  const shapes: Record<ServiceKey | 'arrow' | 'info', ReactNode> = {
-    end: <><circle cx="8" cy="8" r="4" /><path d="m11 11 10 10m-5-5 3-3m-6 3 3-3" /></>,
-    regular: <><path d="m3 10 9-7 9 7v11h-6v-7H9v7H3Z" /></>,
-    windows: <><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M3 9h18M9 9v12" /></>,
-    deep: <><path d="m12 2 2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4Z" /></>,
-    moving: <><path d="M2 6h12v11H2Zm12 4h4l4 4v3h-8" /><circle cx="6" cy="18" r="2" /><circle cx="18" cy="18" r="2" /></>,
-    arrow: <><path d="M5 12h14m-6-6 6 6-6 6" /></>,
-    info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7h.01" /></>,
-  };
-  return <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">{shapes[name]}</svg>;
-}
 
 function interpolate(template: string, values: Record<string, string>): string {
   return template.replace(/\{([a-zA-Z]+)\}/g, (match, name: string) => values[name] ?? match);
@@ -74,21 +61,21 @@ export function KrakenHomePricing({ language, id = 'home-prices' }: { language: 
             const values = valuesFor(card);
             return (
               <article className="kh-price-card" key={card.service} data-public-price-service={card.service}>
-                <div className="kh-name"><Icon name={card.service} /><h3>{text.title}</h3></div>
+                <div className="kh-name"><KrakenServiceIcon name={serviceIconNames[card.service]} className="kh-service-icon" size={44} framed /><h3>{text.title}</h3></div>
                 <span className="kh-from">{copy.from}</span>
                 <p className="kh-amount"><span>{amount(card.priceCents)}</span><small>CHF{card.unit === 'hour' ? '/h' : ''}</small></p>
                 <p className="kh-basis">{interpolate(text.basis, values)}</p>
                 <p className="kh-minimum"><strong>{interpolate(text.highlightTitle, values)}</strong><span>{interpolate(text.highlightDetail, values)}</span></p>
                 <p className="kh-copy">{text.important ? <><strong>{interpolate(text.important, values)}</strong>{' '}</> : null}{interpolate(text.description, values)}</p>
                 <a className="kh-action" href={publicHref(`/quote?service=${card.service}`, locale)} aria-label={interpolate(copy.calculateAria, { service: text.title })}>
-                  <span>{copy.calculate}</span><Icon name="arrow" />
+                  <span>{copy.calculate}</span><ArrowRight size={18} strokeWidth={1.8} aria-hidden="true" />
                 </a>
               </article>
             );
           })}
         </div>
 
-        <div className="kh-footnote"><Icon name="info" /><p><strong>{copy.vatNote}</strong>{' '}{copy.travelNote}{' '}{copy.extrasNote}</p></div>
+        <div className="kh-footnote"><Info size={19} strokeWidth={1.8} aria-hidden="true" /><p><strong>{copy.vatNote}</strong>{' '}{copy.travelNote}{' '}{copy.extrasNote}</p></div>
       </div>
     </section>
   );
