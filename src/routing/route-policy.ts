@@ -1,5 +1,6 @@
 import { ROUTE_MUNICIPALITIES } from './municipalities.ts';
 import { parseSitePath, publicHref, pathLanguage } from './site-paths.ts';
+import { GUIDE_PATHS } from './guide-paths.ts';
 
 const CITIES = ['schaffhausen', 'zuerich', 'winterthur'];
 const SERVICES = ['umzugsreinigung', 'wohnungsreinigung', 'grundreinigung', 'kleinumzug', 'fensterreinigung'];
@@ -7,6 +8,7 @@ export const PUBLIC_BASE_PATHS = [
   '/', '/leistungen', '/kleine-umzuege', '/ueber-uns', '/kontakt', '/offerte', '/einsatzgebiete',
   '/reinigung/kanton-schaffhausen', '/reinigung/region-winterthur', '/reinigung/region-zuerich',
   ...CITIES.flatMap(city => SERVICES.map(service => `/${service}/${city}`)),
+  ...GUIDE_PATHS,
 ];
 const PRIVATE_BASE_PATHS = ['/login', '/register', '/dashboard', '/admin', '/customer-access', '/quote-demo', '/reviews', '/reviewsvip', '/review-invite', '/dejar-opinion'];
 const LEGAL_PATHS = ['/impressum', '/gdpr', '/terms'];

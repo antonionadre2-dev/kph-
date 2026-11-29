@@ -1,5 +1,6 @@
 import { toLegacyPath } from './site-paths.ts';
 import { getRouteDisposition } from './route-policy.ts';
+import { GUIDE_PATH_PATTERN } from './guide-paths.ts';
 
 export const PATH_TO_PAGE_MAP: Record<string,string> = {
   '/':'home','/quote':'consultation','/quote-demo':'calculator-demo','/customer-access':'customer-access',
@@ -17,6 +18,8 @@ export function parsePath(path: string): {page:string;cityId:string;serviceId:st
   if(PATH_TO_PAGE_MAP[legacy])return {page:PATH_TO_PAGE_MAP[legacy],cityId:'',serviceId:''};
   const region=/^\/reinigung\/(kanton-schaffhausen|region-winterthur|region-zuerich)$/.exec(legacy);
   if(region)return {page:'region-hub',cityId:region[1]==='kanton-schaffhausen'?'schaffhausen':region[1]==='region-winterthur'?'winterthur':'zuerich',serviceId:''};
+  const guide=GUIDE_PATH_PATTERN.exec(legacy);
+  if(guide)return {page:'guide-page',cityId:guide[1],serviceId:''};
   const service=/^\/services\/(schaffhausen|zurich|winterthur)\/([^/]+)$/.exec(legacy);
   return service ? {page:'seo-landing',cityId:service[1],serviceId:service[2]} : missing;
 }

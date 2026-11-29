@@ -9,6 +9,7 @@ import { getServicePageFaqs } from '../src/seo/page-faqs';
 import { localText } from '../src/seo/local-translations';
 import { LocalRegionalContent } from './LocalRegionalContent';
 import { EndOfTenancyLanding } from './EndOfTenancyLanding';
+import { GuideContent } from './GuideContent';
 import { SelectedServicePrice } from './SelectedServicePrice';
 import CityServicePlanning from './CityServicePlanning';
 import { calculatorCta } from '../src/home/cta';
@@ -22,6 +23,7 @@ interface LocalSeoContentProps {
 
 function routePath(route: LocalSeoRoute): string {
   if (route.kind === 'coverage') return '/einsatzgebiete';
+  if (route.kind === 'guide') return `/ratgeber/${route.guideId}`;
   if (route.kind === 'service') return `/services/${route.cityId}/${route.serviceId}`;
   if (route.kind === 'municipality') return `/reinigung/${route.municipalitySlug}`;
   return LOCAL_CITIES.find(city => city.regionId === route.regionId)?.regionPath || '/einsatzgebiete';
@@ -30,6 +32,7 @@ function routePath(route: LocalSeoRoute): string {
 /** Pure content: the server renderer and interactive routes use this same component. */
 export function LocalSeoContent({ route, language }: LocalSeoContentProps) {
   if (route.kind === 'region' || route.kind === 'coverage') return <LocalRegionalContent route={route} language={language} />;
+  if (route.kind === 'guide') return <GuideContent guideId={route.guideId} language={language} />;
   if (route.kind === 'service' && route.serviceId === 'end-of-tenancy' && ['zurich', 'zuerich', 'schaffhausen', 'winterthur'].includes(route.cityId)) return <EndOfTenancyLanding cityId={route.cityId} language={language} />;
   return <LegacyLocalSeoContent route={route} language={language} />;
 }

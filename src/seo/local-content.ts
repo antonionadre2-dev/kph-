@@ -7,6 +7,8 @@ import { normalizeHomeLanguage } from '../../components/home/homeTranslations.ts
 import { localText } from './local-translations.ts';
 import { getApprovedPageMetadata } from './local-metadata.ts';
 import { getEndOfTenancyMetadata } from './end-of-tenancy-metadata.ts';
+import { getGuideByPath } from './guide-content.ts';
+import { GUIDE_PATH_PATTERN } from '../routing/guide-paths.ts';
 
 export const LOCAL_CITIES = [
   { id: 'schaffhausen', municipalitySlug: 'schaffhausen', regionId: 'schaffhausen', name: 'Schaffhausen', regionPath: '/reinigung/kanton-schaffhausen' },
@@ -51,7 +53,8 @@ export type LocalSeoRoute =
   | { kind: 'coverage' }
   | { kind: 'region'; regionId: string }
   | { kind: 'municipality'; municipalitySlug: string }
-  | { kind: 'service'; cityId: string; serviceId: string };
+  | { kind: 'service'; cityId: string; serviceId: string }
+  | { kind: 'guide'; guideId: string };
 
 export const getLocalCity = (value: string) => LOCAL_CITIES.find(city =>
   city.id === value || city.municipalitySlug === value || city.regionId === value);
@@ -61,6 +64,8 @@ export const getLocalService = (value: string) => LOCAL_SERVICES.find(service =>
 export function resolveLocalSeoRoute(pathname: string): LocalSeoRoute | null {
   const path = toLegacyPath(pathname);
   if (path === '/einsatzgebiete') return { kind: 'coverage' };
+  const guide = GUIDE_PATH_PATTERN.exec(path);
+  if (guide) return getGuideByPath(path, 'de') ? { kind: 'guide', guideId: guide[1] } : null;
   const cityForRegion = LOCAL_CITIES.find(city => city.regionPath === path);
   if (cityForRegion) return { kind: 'region', regionId: cityForRegion.regionId };
   const service = path.match(/^\/(?:services|seo|dienstleistungen)\/([^/]+)\/([^/]+)$/i);
@@ -73,7 +78,7 @@ export function resolveLocalSeoRoute(pathname: string): LocalSeoRoute | null {
 }
 
 export function getLocalRoutePlace(route: LocalSeoRoute): { city?: typeof LOCAL_CITIES[number]; name: string } {
-  if (route.kind === 'coverage') return { name: '' };
+  if (route.kind === 'coverage' || route.kind === 'guide') return { name: '' };
   const placeId = route.kind === 'municipality' ? route.municipalitySlug : route.kind === 'region' ? route.regionId : route.cityId;
   const city = getLocalCity(placeId);
   if (city) return { city, name: city.name };
@@ -90,6 +95,10 @@ export const LOCAL_ADDRESS_CONFIRMATION = 'Diese Ortsseite bestätigt keinen ver
 export function getLocalSeoDescriptor(pathname: string, language: string = 'de') {
   const route = resolveLocalSeoRoute(pathname);
   if (!route) return null;
+  if (route.kind === 'guide') {
+    const guide = getGuideByPath(toLegacyPath(pathname), language)!;
+    return { title: guide.seo.title, h1: guide.h1, description: guide.seo.description, indexable: true, route };
+  }
   const t = (source: string) => localText(language, source);
   const { city, name } = getLocalRoutePlace(route);
   const service = route.kind === 'service' ? getLocalService(route.serviceId) : undefined;

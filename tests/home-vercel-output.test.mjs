@@ -58,10 +58,10 @@ test('prebuilt preparation repairs absent generated bundles, validates hashes an
     assert.equal(result.sha256Verified, 24);
     assert.equal(result.legalTermsFilesVerified, 2);
     assert.equal(readFileSync(path.join(root,'.vercel/output/static/legal/terms/fixture-v2/de.pdf'),'utf8'),'TERMS_pdf');
-    assert.equal(result.seoPageFragments, 150);
+    assert.equal(result.seoPageFragments, 156);
     assert.equal(result.legalDocumentFragments, 18);
     assert.equal(result.seoShellFragments, 6);
-    assert.equal(result.runtimeHtmlFilesVerified, 199);
+    assert.equal(result.runtimeHtmlFilesVerified, 205);
     assert.equal(result.missing, 0);
     assert.equal(readFileSync(path.join(root, '.vercel/output/static/assets/index-a1b2.js'), 'utf8'), 'BUILT_JS');
     for (const filename of ['untracked-private.json', '.env.production', 'archive.zip', 'error.log', 'stats.html', 'server.cjs', 'assets/index-a1b2.js.map', 'seo-page-home-de.html', 'seo-shell-de.html', 'about-content-de.html']) {
