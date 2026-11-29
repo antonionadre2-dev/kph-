@@ -53,6 +53,7 @@ const ImpressumPage = lazyWithRetry(() => import('./ImpressumPage'));
 const KontaktPage = lazyWithRetry(() => import('./KontaktPage'));
 const ReviewInvitePage = lazyWithRetry(() => import('./ReviewInvitePage'));
 const RegionHubPage = lazyWithRetry(() => import('./RegionHubPage').then(m => ({ default: m.RegionHubPage })));
+const GuidePage = lazyWithRetry(() => import('./GuidePage').then(m => ({ default: m.GuidePage })));
 const CoverageHubPage = lazyWithRetry(() => import('./CoverageHubPage'));
 
 interface ChunkErrorBoundaryProps {
@@ -363,6 +364,8 @@ const App: React.FC = () => {
               return <KontaktPage onNavigate={handleNavigate} />;
             case 'region-hub':
               return <RegionHubPage regionId={seoCityId as any} onNavigate={handleNavigate} />;
+            case 'guide-page':
+              return <GuidePage guideId={seoCityId} />;
             case 'seo-landing':
               return <SeoServiceCityPage cityId={seoCityId} serviceId={seoServiceId} onNavigate={handleNavigate} />;
             case 'coverage-hub':
@@ -381,7 +384,7 @@ const App: React.FC = () => {
 
   const isReviewPage = page === 'review-invite';
   const isAccountPage = ['login','register','dashboard','admin','customer-access'].includes(page);
-  const isLocalSeo = ['region-hub', 'municipality-page', 'coverage-hub', 'seo-landing'].includes(page);
+  const isLocalSeo = ['region-hub', 'municipality-page', 'coverage-hub', 'seo-landing', 'guide-page'].includes(page);
   const isApprovedHome = isLocalSeo || ['home', 'approved-services', 'moving-services', 'about', 'kontakt', 'consultation', 'calculator-demo', 'customer-access'].includes(page);
 
   return (

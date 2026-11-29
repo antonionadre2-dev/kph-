@@ -51,9 +51,9 @@ test('historical sitemap and router inventory has no unhandled URL or redirect c
   }
 });
 
-test('150 current URLs are 200 canonical, language-prefixed, reciprocal and free of legacy parameters', () => {
-  assert.equal(PUBLIC_BASE_PATHS.length, 25);
-  const urls = getSitemapUrls(); assert.equal(urls.length, 150);
+test('156 current URLs are 200 canonical, language-prefixed, reciprocal and free of legacy parameters', () => {
+  assert.equal(PUBLIC_BASE_PATHS.length, 26);
+  const urls = getSitemapUrls(); assert.equal(urls.length, 156);
   for (const url of urls) {
     assert.equal(new URL(url).search, '');
     assert.equal(getRouteDisposition(url).status, 200, url);
