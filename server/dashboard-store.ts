@@ -2,10 +2,10 @@ import crypto from 'node:crypto';
 import type {Firestore} from 'firebase-admin/firestore';
 import {DashboardError,canonicalHash} from './dashboard-domain.ts';
 
-export const DASHBOARD_COLLECTIONS={profiles:'kraken_dashboard_profiles',properties:'kraken_dashboard_properties',quotes:'kraken_dashboard_quotes',messages:'kraken_dashboard_messages',audit:'kraken_dashboard_audit',operations:'kraken_dashboard_operations',effects:'kraken_dashboard_effects',bookings:'kraken_bookings',mail:'kraken_booking_outbox'} as const;
+export const DASHBOARD_COLLECTIONS={profiles:'kraken_dashboard_profiles',properties:'kraken_dashboard_properties',quotes:'kraken_dashboard_quotes',messages:'kraken_dashboard_messages',audit:'kraken_dashboard_audit',operations:'kraken_dashboard_operations',effects:'kraken_dashboard_effects',bookings:'kraken_bookings',mail:'kraken_booking_outbox',customerNotes:'kraken_dashboard_customer_notes'} as const;
 const clean=(v:any)=>JSON.parse(JSON.stringify(v));
 export interface DashboardEffect {id:string;kind:'checkout'|'refund';bookingId:string;actorUid:string;ownerUid:string|null;status:string;attempt?:string;amountCents?:number;[key:string]:any}
-export function createDashboardStore(db:Firestore){
+export function createDashboardStore(db:Firestore,{accountErasureSecret}:{accountErasureSecret?:string}={}){
  const collection=(name:string)=>db.collection(name);
  return {
   async get(name:string,id:string){return(await collection(name).doc(id).get()).data()||null;},
@@ -16,6 +16,7 @@ export function createDashboardStore(db:Firestore){
   async transact(actor:string,operation:string,key:string,payload:any,work:(tx:any)=>Promise<any>){
    const operationId=crypto.createHash('sha256').update(`${actor}\n${operation}\n${key}`).digest('hex'),fingerprint=canonicalHash(payload),ref=collection(DASHBOARD_COLLECTIONS.operations).doc(operationId);
    return db.runTransaction(async native=>{
+    if(accountErasureSecret&&accountErasureSecret.length>=32){const deletionId=crypto.createHmac('sha256',accountErasureSecret).update(actor).digest('hex'),deletion=(await native.get(collection('kraken_account_deletions').doc(deletionId))).data();if(deletion&&['data_erased','deleted'].includes(deletion.status))throw new DashboardError('ACCOUNT_DELETION_PENDING',403);}
     const previous=(await native.get(ref)).data();
     if(previous){if(previous.fingerprint!==fingerprint)throw new DashboardError('IDEMPOTENCY_MISMATCH',409);return{replay:true,data:previous.result,effect:previous.effect||null,operationId};}
     const writes:any[]=[];

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { AdminAction, Booking, Customer, Locale, PageProps, ThreadMessage } from '../../src/dashboard/types';
 import { effectiveTotal, refundableCents, ledgerSummary, GatewayError, TERMS_VERSION } from '../../src/dashboard/domain';
 import { Badge, Empty, ErrorText, FormField, Icon, Modal, Money } from './ui';
@@ -6,8 +6,10 @@ import './admin.css';
 import { useTranslation } from '../../i18n';
 import { adminCopy, adminLanguage, adminServices, ADMIN_LOCALE_NAMES as LOCALE_NAMES, type AdminTranslator } from './adminCopy';
 import ContactEnquiries from './ContactEnquiries';
+import {AdminAttention,AdminBookingWorkflows,InternalNoteEditor,MonthlyCash} from './AdminWorkflows';
+import {workflowError,workflowText} from './workflowCopy';
 
-type Filter = 'all' | 'requested' | 'payment' | 'refund' | 'mail';
+type Filter = 'all' | 'requested' | 'payment' | 'refund' | 'mail' | 'archived';
 type DialogAction = 'confirm' | 'propose_date' | 'cancel' | 'start' | 'complete' | 'request_refund' | 'retry_message';
 type ActionDialog = { kind: DialogAction; booking: Booking; messageId?: string };
 
@@ -38,8 +40,9 @@ function errorMessage(error: unknown, t: AdminTranslator) { if(error instanceof 
 function customerName(props: PageProps, booking: Booking, t: AdminTranslator) { return props.data.customers.find(c => c.id === booking.customerId)?.name || t("Cliente"); }
 function activeAppointment(booking: Booking) { return booking.status === 'date_proposed' ? booking.proposedStart || booking.confirmedStart || booking.requestedStart : booking.confirmedStart || booking.proposedStart || booking.requestedStart; }
 
-export default function AdminDashboard(props: PageProps) {
+export default function AdminDashboard(props: PageProps & {securityPanel?:ReactNode}) {
   const {language} = useTranslation();
+  const w=(key:Parameters<typeof workflowText>[1],params:Record<string,string|number>={})=>workflowText(language,key,params);
   const locale = adminLanguage(language), t = adminCopy(locale), SERVICE_LABELS = adminServices(t);
   const dateLabel = (value: string | null) => value && Number.isFinite(Date.parse(value)) ? new Intl.DateTimeFormat(locale, {timeZone:"Europe/Zurich",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}).format(new Date(value)) : t("Por confirmar");
   const DELIVERY_NAMES: Record<string, string> = { draft: t("Borrador"), queued: t("En cola"), sent: t("Aceptado por el proveedor"), delivered: t("Entregado"), bounced: t("Rechazado por el proveedor"), unknown: t("Estado de envío por verificar"), failed: t("Incidencia de envío"), demo: t("Ejemplo TEST") };
@@ -61,9 +64,9 @@ export default function AdminDashboard(props: PageProps) {
     proposalPreview || (selected.status === 'confirmed' && selected.paymentStatus === 'awaiting_payment' && !selected.requiresCustomerAcceptance)
   ));
   const failedMessages = data.messages.filter(m => m.delivery === 'failed');
-  const waiting = data.bookings.filter(b => b.status === 'requested');
-  const pending = data.bookings.filter(b => b.status === 'confirmed' && !b.requiresCustomerAcceptance && ['awaiting_payment', 'failed', 'processing'].includes(b.paymentStatus));
-  const refunds = data.bookings.filter(b => ['review', 'processing', 'failed'].includes(b.refundStatus));
+  const waiting = data.bookings.filter(b => !b.archived&&b.status === 'requested');
+  const pending = data.bookings.filter(b => !b.archived&&b.status === 'confirmed' && !b.requiresCustomerAcceptance && ['awaiting_payment', 'failed', 'processing'].includes(b.paymentStatus));
+  const refunds = data.bookings.filter(b => !b.archived&&['review', 'processing', 'failed'].includes(b.refundStatus));
   let money: ReturnType<typeof ledgerSummary> | null = null;
   try { money = ledgerSummary(data.bookings); } catch { /* Never replace inconsistent financial data with invented zero amounts. */ }
   const canWriteMessages = data.capabilities?.messages === true;
@@ -76,8 +79,8 @@ export default function AdminDashboard(props: PageProps) {
     return search.includes(query.trim().toLowerCase());
   };
   const needsAttention = (booking: Booking) => ['requested', 'date_proposed'].includes(booking.status) || pending.some(b => b.id === booking.id) || refunds.some(b => b.id === booking.id) || failedMessages.some(message => message.bookingId === booking.id && message.delivery === 'failed');
-  const filtered = data.bookings.filter(booking => (tab !== 'today' || needsAttention(booking)) && matches(booking) && (
-    filter === 'all' ||
+  const filtered = data.bookings.filter(booking => (filter==='archived'?booking.archived===true:!booking.archived) && (tab !== 'today' || needsAttention(booking)) && matches(booking) && (
+    filter === 'all' || filter==='archived' ||
     (filter === 'requested' && booking.status === 'requested') ||
     (filter === 'payment' && pending.some(b => b.id === booking.id)) ||
     (filter === 'refund' && refunds.some(b => b.id === booking.id)) ||
@@ -85,7 +88,7 @@ export default function AdminDashboard(props: PageProps) {
   ));
   const agenda = useMemo(() => {
     const grouped = new Map<string, Booking[]>();
-    [...data.bookings].filter(b => b.status !== 'cancelled').sort((a, b) => activeAppointment(a).localeCompare(activeAppointment(b))).forEach(booking => {
+    [...data.bookings].filter(b => !b.archived&&b.status !== 'cancelled').sort((a, b) => activeAppointment(a).localeCompare(activeAppointment(b))).forEach(booking => {
       const appointment = activeAppointment(booking);
       if (!appointment || !Number.isFinite(Date.parse(appointment))) return;
       const key = dateKey(appointment);
@@ -101,7 +104,7 @@ export default function AdminDashboard(props: PageProps) {
   }
   function selectBooking(booking: Booking) { setSelectedId(booking.id); setError(''); setMessageText(''); }
   function openAction(kind: DialogAction, booking: Booking, messageId?: string) {
-    if (busy || booking.legacy || (kind === 'request_refund' && (!canRefund || refundableCents(booking) === 0)) || (kind === 'retry_message' && !canRetryMessages)) return;
+    if (busy || booking.legacy || booking.archived || (kind === 'request_refund' && (!canRefund || refundableCents(booking) === 0)) || (kind === 'retry_message' && !canRetryMessages)) return;
     setError(''); setAction({ kind, booking: structuredClone(booking), messageId });
   }
   async function submitAction(command: AdminAction) {
@@ -119,7 +122,7 @@ export default function AdminDashboard(props: PageProps) {
   }
   async function sendMessage(event: FormEvent) {
     event.preventDefault();
-    if (!selected || selected.legacy || !canWriteMessages || busy || !messageText.trim()) return;
+    if (!selected || selected.legacy || selected.archived || !canWriteMessages || busy || !messageText.trim()) return;
     const text = messageText.trim();
     const signature = JSON.stringify({ action: 'message', bookingId: selected.id, text });
     setBusy(true); setError('');
@@ -132,6 +135,12 @@ export default function AdminDashboard(props: PageProps) {
     finally { setBusy(false); }
   }
 
+  async function workflowAction(booking:Booking,command:AdminAction) {
+    if(busy)throw new Error('OPERATION_IN_PROGRESS');setBusy(true);setError('');
+    try{await gateway.adminAction(booking.id,booking.revision,command,keyFor(JSON.stringify({bookingId:booking.id,revision:booking.revision,command})));notify(w(command.type==='send_payment_reminder'?'reminderRequested':'operationRecorded'));try{await refresh();}catch{setError(w('refreshFailed'));}}
+    finally{setBusy(false);}
+  }
+  async function customerNote(person:Customer,text:string,revision:number){if(!gateway.saveCustomerNote)throw new Error('NOT_CONFIGURED');await gateway.saveCustomerNote(person.id,text,revision,keyFor(JSON.stringify({action:'customerNote',id:person.id,revision,text})));try{await refresh();}catch{setError(w('refreshFailed'));}}
   const showStats = tab === 'today';
   const showOrders = tab === 'today' || tab === 'orders';
   const showRail = ['today', 'orders', 'agenda', 'messages'].includes(tab);
@@ -148,9 +157,10 @@ export default function AdminDashboard(props: PageProps) {
       <div><p className="eyebrow">{t("KRAKEN · TU ESPACIO DE TRABAJO")}</p><h1>{TITLES[tab] || TITLES.today}</h1></div>
       <span className="admin-mode"><Icon name="shield" size={17}/>{t("Panel del propietario")}</span>
     </header>
-    <ErrorText error={action ? '' : error}/>
+    <ErrorText error={action ? '' : error}/>{error&&!action&&<button type="button" className="button secondary" disabled={busy} onClick={()=>{void refresh().then(()=>setError('')).catch(issue=>setError(workflowError(issue,language)));}}>{w('reload')}</button>}
     <div className={showRail ? 'admin-workspace' : 'admin-workspace single'}>
       <div className="admin-main">
+        {showStats&&<AdminAttention bookings={data.bookings} onSelect={booking=>{selectBooking(booking);onTabChange('orders');}}/>}
         {showStats && <section aria-labelledby="today-heading">
           <div className="section-heading"><h2 id="today-heading">{t("Por hacer hoy")}</h2><p className="muted">{t("Encargos que necesitan una acción")}</p></div>
           <div className="admin-stats">
@@ -166,14 +176,15 @@ export default function AdminDashboard(props: PageProps) {
             <label className="search-field"><Icon name="search"/><input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={t("Buscar referencia o cliente")} aria-label={t("Buscar referencia, cliente o ciudad")}/></label>
             <div className="filter-chips" role="group" aria-label={t("Filtrar encargos")}>
               {([['all', t("Todos")], ['requested', t("Por confirmar")], ['payment', t("Pago pendiente")], ['refund', t("Devoluciones")]] as const).map(([value, label]) => <button className={filter === value ? 'active' : ''} key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>)}
+              <button className={filter==='archived'?'active':''} aria-pressed={filter==='archived'} onClick={()=>setFilter(filter==='archived'?'all':'archived')}>{w('showArchived')}</button>
               {filter === 'mail' && <button className="active" aria-pressed="true" onClick={() => setFilter('all')}>{t("Incidencias de correo")}{' '}<Icon name="close" size={14}/></button>}
             </div>
           </div>
           {filtered.length ? <div className="card admin-table-wrap"><table className="admin-orders-table"><thead><tr><th>{t("Encargo")}</th><th>{t("Servicio")}</th><th>{t("Pago")}</th></tr></thead><tbody>
             {filtered.map(booking => <tr key={booking.id} className={selected?.id === booking.id ? 'selected' : ''}>
-              <td><button className="admin-order-select" aria-pressed={selected?.id === booking.id} onClick={() => selectBooking(booking)}><span className="icon-tile"><Icon name={booking.service} size={25}/></span><span><strong>{booking.reference} · {SERVICE_LABELS[booking.service]}{booking.isTest && <span className="badge neutral">TEST</span>}</strong><small><Icon name="pin" size={15}/>{booking.propertySnapshot.city}</small></span></button></td>
+              <td><button className="admin-order-select" aria-pressed={selected?.id === booking.id} onClick={() => selectBooking(booking)}><span className="icon-tile"><Icon name={booking.service} size={25}/></span><span><strong>{booking.reference} · {SERVICE_LABELS[booking.service]}{(booking.isTest||booking.canArchiveTest) && <span className="badge neutral">TEST</span>}</strong><small><Icon name="pin" size={15}/>{booking.propertySnapshot.city}</small></span></button></td>
               <td><Badge kind="order" value={booking.status}/><small className="admin-date"><Icon name="calendar" size={14}/>{dateLabel(activeAppointment(booking))}</small></td>
-              <td><Badge kind="payment" value={booking.paymentStatus}/>{booking.refundStatus !== 'none' && <Badge kind="refund" value={booking.refundStatus}/>}</td>
+              <td>{booking.overdue===true&&<span className="badge danger">{w('overdue')}</span>}{booking.archived&&<span className="badge neutral">{w('archived')}</span>}<Badge kind="payment" value={booking.paymentStatus}/>{booking.refundStatus !== 'none' && <Badge kind="refund" value={booking.refundStatus}/>}</td>
             </tr>)}
           </tbody></table></div> : <Empty title={t("No hay encargos con este filtro")} text={t("Prueba otra referencia, cliente o estado.")} action={<button className="button secondary" onClick={() => { setFilter('all'); setQuery(''); }}>{t("Ver todos")}</button>}/>}
         </section>}
@@ -191,7 +202,8 @@ export default function AdminDashboard(props: PageProps) {
           {!data.customers.length && <Empty title={t("Todavía no hay clientes")} text={t("Aparecerán cuando el backend vincule sus cuentas y solicitudes.")}/>}
         </section>}
 
-        {tab === 'cash' && (money ? <section aria-labelledby="cash-heading">
+        {tab==='cash'&&<MonthlyCash gateway={gateway} initial={data.cashSummary} enabled={data.capabilities?.cashExport===true}/>}
+        {tab === 'cash' && !data.cashSummary && (money ? <section aria-labelledby="cash-heading">
           <div className="section-heading"><h2 id="cash-heading">{t("Importes verificados")}</h2><span className="muted">CHF</span></div>
           <p className="admin-callout"><Icon name="shield"/>{money.excludedTestCount}{' '}{t("encargos TEST excluidos. Un servicio confirmado no cuenta como cobrado.")}</p>
           <div className="admin-cash-stats">
@@ -217,6 +229,7 @@ export default function AdminDashboard(props: PageProps) {
           <section className="card admin-settings-card"><span className="icon-tile"><Icon name="card"/></span><div><h3>{t("Pago íntegro después de confirmar")}</h3><p>{t("Kraken confirma la fecha y el precio. El cliente paga el 100 % antes del servicio. El pago se reconoce únicamente cuando el servidor verifica la transacción.")}</p></div></section>
           <section className="card admin-settings-card"><span className="icon-tile"><Icon name="shield"/></span><div><h3>{t("Condiciones")}{' '}{TERMS_VERSION}</h3><p>{t("Cada encargo conserva la vivienda, alcance, precio, idioma y condiciones aceptadas. Editar una vivienda no cambia los encargos anteriores.")}</p><p className="muted">{t("Los importes reembolsables se determinan según las condiciones vigentes y la transacción; este panel no añade penalizaciones.")}</p></div></section>
           <section className="card admin-settings-card"><span className="icon-tile"><Icon name="user"/></span><div><h3>{t("Cuenta del propietario")}</h3><dl className="admin-definition"><div><dt>{t("Nombre")}</dt><dd>{data.session.name}</dd></div><div><dt>{t("Correo")}</dt><dd>{data.session.email}</dd></div><div><dt>{t("Idioma")}</dt><dd>{LOCALE_NAMES[data.session.locale]}</dd></div><div><dt>{t("Entorno")}</dt><dd>{t("Servicios conectados por el proyecto")}</dd></div></dl></div></section>
+          {props.securityPanel}
           <p className="muted">{t("La configuración de Firebase, Payrexx y correo se mantiene en el proyecto existente. Las claves privadas no se administran desde este panel.")}</p>
         </section>}
       </div>
@@ -224,7 +237,7 @@ export default function AdminDashboard(props: PageProps) {
       {showRail && <aside className="admin-rail" aria-label={t("Detalle del encargo seleccionado")}>
         {selected ? <>
           <section className="card admin-detail-card">
-            <header><span className="eyebrow">{t("ENCARGO SELECCIONADO")}</span><h2>{selected.reference}</h2>{selected.isTest && <span className="badge neutral">TEST</span>}<p>{SERVICE_LABELS[selected.service]}</p></header>
+            <header><span className="eyebrow">{t("ENCARGO SELECCIONADO")}</span><h2>{selected.reference}</h2>{(selected.isTest||selected.canArchiveTest) && <span className="badge neutral">TEST</span>}<p>{SERVICE_LABELS[selected.service]}</p></header>
             <div className="admin-detail-row"><Icon name="user" size={24}/><span><strong>{customerName(props, selected, t)}</strong><small>{t("Idioma del cliente:")}{' '}{LOCALE_NAMES[selected.locale]}</small></span></div>
             <div className="admin-detail-row"><Icon name="calendar" size={23}/><span><strong>{dateLabel(activeAppointment(selected))}</strong><small>{selected.status === 'date_proposed' ? t("Fecha propuesta") : selected.confirmedStart ? t("Fecha confirmada") : t("Fecha solicitada")}</small></span></div>
             <div className="admin-detail-row"><Icon name="cash" size={23}/><span><strong><Money cents={effectiveTotal(selected)}/></strong><small>{t("Pago íntegro tras confirmar")}</small></span></div>
@@ -232,7 +245,7 @@ export default function AdminDashboard(props: PageProps) {
             {selected.requiresCustomerAcceptance && <p className="admin-callout compact">{t("La nueva fecha o precio requiere aceptación del cliente antes del pago.")}</p>}
             {selected.legacy && <p className="admin-callout compact admin-legacy-note"><strong>{t("Encargo histórico · solo lectura")}</strong><br/>{t("Este encargo conserva sus condiciones y datos originales. Sus acciones no están disponibles en este panel.")}</p>}
             <dl className="admin-definition"><div><dt>{t("Fecha solicitada")}</dt><dd>{dateLabel(selected.requestedStart)}</dd></div>{selected.proposedStart && <div><dt>{t("Fecha propuesta")}</dt><dd>{dateLabel(selected.proposedStart)}</dd></div>}{selected.confirmedStart && <div><dt>{t("Fecha confirmada")}</dt><dd>{dateLabel(selected.confirmedStart)}</dd></div>}<div><dt>{t("Precio inicial")}</dt><dd><Money cents={selected.price.totalCents}/></dd></div>{selected.confirmedPrice && <div><dt>{t("Precio confirmado")}</dt><dd><Money cents={selected.confirmedPrice.totalCents}/></dd></div>}</dl>
-            {!selected.legacy && <div className="admin-detail-actions">
+            {!selected.legacy && !selected.archived && <div className="admin-detail-actions">
               {['requested', 'date_proposed'].includes(selected.status) && selected.paidCents === 0 && selected.paymentStatus !== 'processing' && <button className="button" onClick={() => openAction('confirm', selected)}>{t("Revisar y confirmar")}</button>}
               {['requested', 'date_proposed', 'confirmed'].includes(selected.status) && selected.paidCents === 0 && selected.paymentStatus !== 'processing' && <button className="button secondary" onClick={() => openAction('propose_date', selected)}>{t("Proponer otra fecha")}</button>}
               {selected.status === 'confirmed' && selected.paymentStatus === 'paid' && !selected.requiresCustomerAcceptance && selected.paidCents === effectiveTotal(selected) && selected.refundedCents === 0 && selected.refundStatus === 'none' && <button className="button" onClick={() => openAction('start', selected)}>{t("Iniciar servicio")}</button>}
@@ -242,15 +255,17 @@ export default function AdminDashboard(props: PageProps) {
             {showEmailPreview && <div className="admin-email-preview"><strong>{t("Vista previa ·")}{' '}{LOCALE_NAMES[selected.locale]}</strong><div><h3>{confirmationCopy(selected.locale, Boolean(proposalPreview))[0]}</h3><p>{confirmationCopy(selected.locale, Boolean(proposalPreview))[1]}</p></div><small>{t("Ejemplo del mensaje de")}{' '}{proposalPreview ? t("propuesta") : t("confirmación")}{t(". No acredita un envío.")}</small></div>}
             <details className="admin-snapshot"><summary>{t("Vivienda y alcance guardados")}</summary><p><strong>{selected.propertySnapshot.name}</strong><br/>{selected.propertySnapshot.street} {selected.propertySnapshot.number}<br/>{selected.propertySnapshot.postalCode} {selected.propertySnapshot.city}</p><p>{selected.propertySnapshot.snapshotIncomplete ? "—" : selected.propertySnapshot.rooms}{' '}{t("habitaciones ·")}{' '}{selected.propertySnapshot.snapshotIncomplete ? "—" : selected.propertySnapshot.areaM2} m² · {selected.propertySnapshot.snapshotIncomplete ? "—" : selected.propertySnapshot.bathrooms}{' '}{t("baños")}</p>{selected.scopeSnapshot.extras.length > 0 && <p>{t("Extras:")}{' '}{selected.scopeSnapshot.extras.join(', ')}</p>}{selected.scopeSnapshot.notes && <p>{selected.scopeSnapshot.notes}</p>}<p className="muted">{t("Condiciones")}{' '}{selected.terms.version} · {dateLabel(selected.terms.acceptedAt)}</p></details>
           </section>
-          {!selected.legacy && selected.paidCents > selected.refundedCents && <section className="card admin-refund-card"><span className="icon-tile"><Icon name="repeat" size={26}/></span><h3>{selected.refundStatus === 'processing' ? t("Devolución en proceso") : t("Revisar devolución")}</h3><p>{t("Importe autorizado según las condiciones:")}{' '}<strong><Money cents={selected.refundableAllowanceCents === null ? null : refundableCents(selected)}/></strong>.</p><p className="muted">{t("Revisa las condiciones y el importe antes de solicitarla.")}</p><button className="button secondary" disabled={!canRefund || refundableCents(selected) === 0 || selected.refundStatus === 'processing'} onClick={() => openAction('request_refund', selected)}>{selected.refundStatus === 'processing' ? t("Esperando confirmación") : t("Revisar devolución")}</button>{refundableCents(selected) === 0 && <p className="muted">{t("No hay un importe autorizado disponible para una nueva solicitud de devolución.")}</p>}{!canRefund && <p className="muted">{t("Devoluciones pendientes de configuración.")}</p>}</section>}
-          <section className="card admin-messages-card"><h3><Icon name="mail"/>{t("Mensajes del encargo")}</h3><div className="admin-messages-list">{selectedMessages.length ? selectedMessages.map(message => <article className={`admin-message ${message.author}`} key={message.id}><header><strong>{message.author === 'admin' ? 'Kraken' : message.author === 'system' ? t("Sistema") : t("Cliente")}</strong><time dateTime={message.createdAt}>{dateLabel(message.createdAt)}</time></header><p>{message.text}</p><small className={message.delivery === 'failed' ? 'danger-text' : 'muted'}>{DELIVERY_NAMES[message.delivery] || t("Estado de envío por verificar")}</small>{message.delivery === 'failed' && !selected.legacy && <button className="text-button" disabled={busy || !canRetryMessages} onClick={() => openAction('retry_message', selected, message.id)}><Icon name="repeat" size={15}/>{t("Revisar reenvío")}</button>}</article>) : <p className="muted">{t("No hay mensajes todavía.")}</p>}</div>{!selected.legacy && <form onSubmit={sendMessage}><FormField label={t("Nuevo mensaje")}><textarea rows={3} maxLength={4000} disabled={busy || !canWriteMessages} value={messageText} onChange={event => setMessageText(event.target.value)} placeholder={t("Escribe sobre este encargo…")} required/></FormField><button className="button secondary" disabled={busy || !canWriteMessages || !messageText.trim()}><Icon name="send" size={17}/>{busy ? t("Guardando…") : t("Registrar mensaje")}</button>{!canWriteMessages && <p className="muted">{t("Mensajería pendiente de configuración. Los mensajes existentes siguen disponibles.")}</p>}{canWriteMessages && data.capabilities?.emailReplies !== true && <p className="muted">{t("Los mensajes se guardan en el panel; el envío por correo todavía no está disponible.")}</p>}</form>}</section>
+          <AdminBookingWorkflows booking={selected} customer={data.customers.find(person=>person.id===selected.customerId)} gateway={gateway} capabilities={data.capabilities} disabled={busy} onAction={command=>workflowAction(selected,command)}/>
+          {!selected.archived&&<InternalNoteEditor key={selected.id} recordKey={selected.id} initial={selected.internalNote??''} revision={selected.revision} title="internalNote" enabled={!busy&&data.capabilities?.internalNotes===true&&!selected.legacy} onSave={(text,revision)=>workflowAction({...selected,revision},{type:'note',text})}/>}
+          {!selected.legacy && !selected.archived && !selected.manualPayment && selected.paidCents > selected.refundedCents && <section className="card admin-refund-card"><span className="icon-tile"><Icon name="repeat" size={26}/></span><h3>{selected.refundStatus === 'processing' ? t("Devolución en proceso") : t("Revisar devolución")}</h3><p>{t("Importe autorizado según las condiciones:")}{' '}<strong><Money cents={selected.refundableAllowanceCents === null ? null : refundableCents(selected)}/></strong>.</p><p className="muted">{t("Revisa las condiciones y el importe antes de solicitarla.")}</p><button className="button secondary" disabled={!canRefund || refundableCents(selected) === 0 || selected.refundStatus === 'processing'} onClick={() => openAction('request_refund', selected)}>{selected.refundStatus === 'processing' ? t("Esperando confirmación") : t("Revisar devolución")}</button>{refundableCents(selected) === 0 && <p className="muted">{t("No hay un importe autorizado disponible para una nueva solicitud de devolución.")}</p>}{!canRefund && <p className="muted">{t("Devoluciones pendientes de configuración.")}</p>}</section>}
+          <section className="card admin-messages-card"><h3><Icon name="mail"/>{t("Mensajes del encargo")}</h3><div className="admin-messages-list">{selectedMessages.length ? selectedMessages.map(message => <article className={`admin-message ${message.author}`} key={message.id}><header><strong>{message.author === 'admin' ? 'Kraken' : message.author === 'system' ? t("Sistema") : t("Cliente")}</strong><time dateTime={message.createdAt}>{dateLabel(message.createdAt)}</time></header><p>{message.text}</p><small className={message.delivery === 'failed' ? 'danger-text' : 'muted'}>{DELIVERY_NAMES[message.delivery] || t("Estado de envío por verificar")}</small>{message.delivery === 'failed' && !selected.legacy && <button className="text-button" disabled={busy || !canRetryMessages} onClick={() => openAction('retry_message', selected, message.id)}><Icon name="repeat" size={15}/>{t("Revisar reenvío")}</button>}</article>) : <p className="muted">{t("No hay mensajes todavía.")}</p>}</div>{!selected.legacy && !selected.archived && <form onSubmit={sendMessage}><FormField label={t("Nuevo mensaje")}><textarea rows={3} maxLength={4000} disabled={busy || !canWriteMessages} value={messageText} onChange={event => setMessageText(event.target.value)} placeholder={t("Escribe sobre este encargo…")} required/></FormField><button className="button secondary" disabled={busy || !canWriteMessages || !messageText.trim()}><Icon name="send" size={17}/>{busy ? t("Guardando…") : t("Registrar mensaje")}</button>{!canWriteMessages && <p className="muted">{t("Mensajería pendiente de configuración. Los mensajes existentes siguen disponibles.")}</p>}{canWriteMessages && data.capabilities?.emailReplies !== true && <p className="muted">{t("Los mensajes se guardan en el panel; el envío por correo todavía no está disponible.")}</p>}</form>}</section>
           <details className="card admin-audit"><summary>{t("Actividad del encargo")}</summary><ol>{data.audit.filter(event => event.bookingId === selected.id).map(event => <li key={event.id}><strong>{auditLabels[event.action] || t("Actividad registrada")}</strong><small>{dateLabel(event.createdAt)} · {event.actor}{event.isTest ? ' · TEST' : ''}</small></li>)}</ol>{!data.audit.some(event => event.bookingId === selected.id) && <p className="muted">{t("Sin actividad registrada.")}</p>}</details>
         </> : <Empty title={t("Selecciona un encargo")} text={t("Aquí encontrarás la fecha, pago y conversación correspondientes.")}/>}
       </aside>}
     </div>
 
     {action && <ActionModal action={action} busy={busy} error={error} onClose={() => { if (!busy) { setAction(null); setError(''); } }} onSubmit={submitAction}/>}
-    {client && <Modal title={client.name} onClose={() => setClient(null)} wide><div className="stack"><p>{client.email}<br/>{client.phone || t("Sin teléfono")} · {LOCALE_NAMES[client.locale]}</p><h3>{t("Viviendas guardadas")}</h3>{data.properties.filter(p => p.ownerId === client.id && !p.archived).map(property => <div className="admin-client-property" key={property.id}><Icon name="home"/><span><strong>{property.name}</strong><small>{property.postalCode} {property.city} · {property.snapshotIncomplete ? "—" : property.rooms}{' '}{t("hab. ·")}{' '}{property.snapshotIncomplete ? "—" : property.areaM2} m²</small></span></div>)}<h3>{t("Encargos")}</h3>{data.bookings.filter(b => b.customerId === client.id).map(booking => <button className="admin-client-order" key={booking.id} onClick={() => { selectBooking(booking); setClient(null); onTabChange('orders'); }}><span>{booking.reference} · {SERVICE_LABELS[booking.service]}</span><Badge kind="order" value={booking.status}/><Icon name="right"/></button>)}</div></Modal>}
+    {client && <Modal title={client.name} onClose={() => setClient(null)} wide><div className="stack"><p>{client.email}<br/>{client.phone || t("Sin teléfono")} · {LOCALE_NAMES[client.locale]}</p><InternalNoteEditor key={client.id} recordKey={client.id} initial={(data.customers.find(person=>person.id===client.id)??client).internalNote??''} revision={(data.customers.find(person=>person.id===client.id)??client).noteRevision??1} title="customerNote" enabled={!busy&&data.capabilities?.internalNotes===true&&!!gateway.saveCustomerNote} onSave={(text,revision)=>customerNote(client,text,revision)}/><h3>{t("Viviendas guardadas")}</h3>{data.properties.filter(p => p.ownerId === client.id && !p.archived).map(property => <div className="admin-client-property" key={property.id}><Icon name="home"/><span><strong>{property.name}</strong><small>{property.postalCode} {property.city} · {property.snapshotIncomplete ? "—" : property.rooms}{' '}{t("hab. ·")}{' '}{property.snapshotIncomplete ? "—" : property.areaM2} m²</small></span></div>)}<h3>{t("Encargos")}</h3>{data.bookings.filter(b => b.customerId === client.id).map(booking => <button className="admin-client-order" key={booking.id} onClick={() => { selectBooking(booking); setClient(null); onTabChange('orders'); }}><span>{booking.reference} · {SERVICE_LABELS[booking.service]}</span><Badge kind="order" value={booking.status}/><Icon name="right"/></button>)}</div></Modal>}
   </div>;
 }
 

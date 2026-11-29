@@ -1,0 +1,8 @@
+.kr-account-entry{display:inline-flex;align-items:center;justify-content:center;gap:.55rem;min-width:44px;min-height:44px;color:inherit;text-decoration:none;border-radius:10px;flex-shrink:0}
+.kr-account-entry svg{flex:0 0 22px}
+.kr-account-entry:focus-visible{outline:3px solid #51bfa4;outline-offset:3px}
+.kr-account-entry:hover{background-color:#91e6c62b}
+.kraken-home .desktop-nav .kr-account-entry--mobile{display:none}
+.kraken-home .header-actions>.kr-account-entry{width:44px}
+.kraken-home .mobile-nav .kr-account-entry{justify-content:flex-start}
+.kraken-home .footer-page-links .kr-account-entry{justify-content:flex-start}

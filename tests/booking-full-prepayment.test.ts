@@ -152,3 +152,8 @@ test('Payrexx full and extra purposes use the normalized checkout language in al
   assert.deepEqual(booking,original,'checkout presentation cannot mutate the stored financial or language snapshot');
  }
 });
+
+
+test('verified settlement time is immutable and historical undated payments are not allocated to today',async()=>{
+ const f=fixture(),b=await f.create();await f.confirm(b);await f.paid(b);const paidAt=f.get(b).payment.paidAt;assert.equal(paidAt,initial);f.setTime(initial+day);await f.service.reconcile(b.bookingId);assert.equal(f.get(b).payment.paidAt,paidAt);delete f.get(b).payment.paidAt;await f.service.reconcile(b.bookingId);assert.equal(f.get(b).payment.paidAt,undefined);
+});

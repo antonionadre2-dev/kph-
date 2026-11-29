@@ -5,15 +5,19 @@ import { pinnedAccessRequest } from './booking-access-dispatch.ts';
 import type { PaymentEmailScheduler } from './booking-lifecycle.ts';
 
 /** Existing Firebase email links, gated by the existing operational configuration. */
-export function createDashboardAccessHandler({getRuntime,getAuth,validCapture,schedule,clock=Date.now}:{
+export function createDashboardAccessHandler({getRuntime,getAuth,validCapture,schedule,clock=Date.now,securityEnabled=()=>process.env.ACCOUNT_SECURITY_ENABLED==='true'}:{
   getRuntime:()=>Promise<any>;getAuth:()=>Promise<any>;validCapture:(request:Request,runtime:any)=>boolean;
-  schedule?:PaymentEmailScheduler;clock?:()=>number;
+  schedule?:PaymentEmailScheduler;clock?:()=>number;securityEnabled?:()=>boolean;
 }):RequestHandler {
   return async(req,res,next)=>{
     const base='/api/kraken-dashboard';
     if(![base+'/access/config',base+'/access-requests'].includes(req.path))return next();
     res.set({'Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'});
     try {
+      if(securityEnabled()){
+        if(req.path===base+'/access/config'&&req.method==='GET')return res.json({data:{enabled:false}});
+        throw new BookingError('CUSTOMER_ACCESS_NOT_CONFIGURED',503);
+      }
       const runtime=await getRuntime();
       if(req.path===base+'/access/config'&&req.method==='GET')return res.json({data:{enabled:Boolean(runtime.customerAccess&&runtime.store&&runtime.service&&schedule)}});
       if(req.path!==base+'/access-requests'||req.method!=='POST')throw new BookingError('METHOD_NOT_ALLOWED',405);

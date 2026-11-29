@@ -6,6 +6,7 @@ import { Brand, Icon } from './ui';
 import { accountLocale, accountText, type AccountKey } from './copy';
 import CustomerDashboard from './CustomerDashboard';
 import AdminDashboard from './AdminDashboard';
+import ConnectedAccountSecurity from './ConnectedAccountSecurity';
 import './dashboard.css';
 
 export const customerTabs=[['home','home','home'],['properties','properties','home'],['bookings','bookings','orders'],['account','account','user']] as const;
@@ -14,8 +15,8 @@ export function dashboardTab(search:string,admin:boolean){const requested=new UR
 /** The owner can also use a personal area without mixing in other customers. */
 export function personalDashboardData(data:DashboardData):DashboardData{
   const uid=data.session.uid,bookings=data.bookings.filter(booking=>booking.customerId===uid),ids=new Set(bookings.map(booking=>booking.id));
-  const {contactEnquiries:_staffContactInbox,...personal}=data;
-  return {...personal,properties:data.properties.filter(property=>property.ownerId===uid),bookings,customers:data.customers.filter(customer=>customer.id===uid),messages:data.messages.filter(message=>ids.has(message.bookingId)),audit:data.audit.filter(event=>ids.has(event.bookingId))};
+  const {contactEnquiries:_staffContactInbox,cashSummary:_staffCash,...personal}=data;
+  return {...personal,properties:data.properties.filter(property=>property.ownerId===uid),bookings:bookings.map(({internalNote:_note,...booking})=>booking),customers:data.customers.filter(customer=>customer.id===uid).map(({internalNote:_note,noteRevision:_revision,...customer})=>customer),messages:data.messages.filter(message=>ids.has(message.bookingId)),audit:data.audit.filter(event=>ids.has(event.bookingId))};
 }
 export function AccountLanguageSelector(){const {language,setLanguage}=useTranslation();return <label className="account-language-label"><span className="sr-only">{accountText(language,'language')}</span><select className="account-language" aria-label={accountText(language,'language')} value={accountLocale(language)} onChange={event=>setLanguage(event.target.value as any)}>{['de','en','es','fr','it','pt'].map(locale=><option key={locale} value={locale}>{locale.toUpperCase()}</option>)}</select></label>;}
 function CalendarMini(){
@@ -41,7 +42,7 @@ export default function DashboardShell({data,gateway,tab,admin,onNavigate,onSign
     {admin&&<header className="admin-mobile-header"><Brand href={publicHref('/admin',language)}/><AccountLanguageSelector/><button ref={menuRef} type="button" className="icon-button" aria-controls="account-mobile-menu" aria-expanded={mobileOpen} aria-label={t(mobileOpen?'close':'menu')} onClick={()=>setMobileOpen(!mobileOpen)}><Icon name={mobileOpen?'close':'menu'}/></button></header>}
     {mobileOpen&&<button className="menu-backdrop" type="button" aria-label={t('close')} onClick={()=>{setMobileOpen(false);menuRef.current?.focus();}}/>}
     {!admin&&mobileOpen&&<nav id="account-mobile-menu" className="customer-mobile-menu" aria-label={t('menu')}>{nav(true)}<AccountLanguageSelector/>{data.session.role==='admin'&&<button type="button" onClick={()=>onNavigate('/admin')}><Icon name="shield"/>{t('owner')}</button>}<button type="button" onClick={()=>void onSignOut()}><Icon name="logout"/>{t('logout')}</button></nav>}
-    <main id="account-main" className={admin?'admin-content':'customer-content'}>{admin?<AdminDashboard data={data} gateway={gateway} tab={tab} onTabChange={changeTab} refresh={refresh} notify={notify}/>:<CustomerDashboard data={personalDashboardData(data)} gateway={gateway} tab={tab} onTabChange={changeTab} refresh={refresh} notify={notify}/>}</main>
+    <main id="account-main" className={admin?'admin-content':'customer-content'}>{admin?<AdminDashboard securityPanel={<ConnectedAccountSecurity onSignedOut={()=>onNavigate('/login')}/>} data={data} gateway={gateway} tab={tab} onTabChange={changeTab} refresh={refresh} notify={notify}/>:<CustomerDashboard securityPanel={<ConnectedAccountSecurity onSignedOut={()=>onNavigate('/login')}/>} data={personalDashboardData(data)} gateway={gateway} tab={tab} onTabChange={changeTab} refresh={refresh} notify={notify}/>}</main>
     {!admin&&<nav className="customer-bottom-nav" aria-label={t('space')}>{nav()}</nav>}
   </div></>;
 }

@@ -2,6 +2,9 @@ import "../src/styles/route-utilities.css";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, Check, CheckCircle2, ChevronDown, ClipboardList, CreditCard, Info, LoaderCircle, Mail, MapPin, Minus, Pencil, Phone, Plus, ShieldCheck } from 'lucide-react';
 import { useTranslation } from '../i18n';
+import { useAuth } from './Auth';
+import { saveGuestHandoff } from '../src/auth/guest-handoff';
+import { accountEntryCopy } from '../src/auth/account-entry-copy';
 import { calculatePrice, defaultSelection, getRegularMinimumHours, PricingValidationError, REGULAR_RATES, type BookingSelection, type BookingService, type EndOfTenancySelection, type MovingSelection, type PriceQuote } from '../src/booking/pricing';
 import { pricingConfig } from '../src/booking/pricingConfig';
 import { pricingUiText } from '../src/booking/pricingUiCopy';
@@ -297,6 +300,8 @@ function PriceSummary({ quote, text, language, money, hasSelection = false, bill
 
 export default function ServiceCalculatorPage({ onNavigate, cart, setCart, preview = false }: ServiceCalculatorPageProps) {
   const { language } = useTranslation();
+  const {user} = useAuth();
+  const accountCopy = accountEntryCopy(language);
   const locale = bookingLanguage(language);
   const journey = journeyCopy(locale);
   const text: Text = useCallback((key, params) => bookingText(locale, key, params), [locale]);
@@ -1078,6 +1083,7 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
         <p className="kr-calc-eyebrow">{text('eyebrow')}</p>
         <h1>{text('titleStart')} <span>{text('titleAccent')}</span></h1>
         <p className="kr-calc-lead">{text('intro')}</p>
+        {!preview && user?.emailVerified && !booking && <a className="kr-calc-secondary" href={publicHref('/dashboard?tab=properties&request=1',language)}>{accountCopy.use}</a>}
         <div className="kr-calc-trust"><span><MapPin aria-hidden="true" />{text('region')}</span><span><ShieldCheck aria-hidden="true" />{text('noVat')}</span><span><Check aria-hidden="true" />{text('personal')}</span></div>
       </header>
       {preview && <section className="kr-journey-demo-bar" aria-label={journey.demoActive}><div><strong>{demoEnabled?journey.demoActive:journey.demoStart}</strong><p>{journey.demoNote}</p></div><button type="button" className="kr-calc-secondary" onClick={demoEnabled?()=>{reset();setDemoEnabled(false);}:startDemo}>{demoEnabled?journey.demoStop:journey.demoStart}</button></section>}
@@ -1109,6 +1115,10 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
       </>}
 
       {booking ? <section className="kr-calc-result" aria-labelledby="kr-calc-result-title">
+        {!preview && !user && booking.customer && <section className="kr-calc-card" aria-labelledby="kr-guest-save-title">
+          <h3 id="kr-guest-save-title">{accountCopy.save}</h3><p>{accountCopy.note}</p>
+          <button className="kr-calc-secondary" type="button" onClick={()=>{saveGuestHandoff({bookingId:booking.bookingId,name:booking.customer!.name,email:booking.customer!.email,phone:booking.customer!.phone});onNavigate(publicHref(`/register?claim=${encodeURIComponent(booking.bookingId)}`,language));}}>{accountCopy.register}</button>
+        </section>}
         <div className="kr-calc-result-heading">
           <span className="kr-calc-result-icon">{paid || booking.scheduling.status==='requested' && !pending && !changedPayment && !needsReschedule ? <CalculatorCompletionCheck /> : held ? <CalendarDays aria-hidden="true" /> : <ClipboardList aria-hidden="true" />}</span>
           <div><p className="kr-calc-eyebrow">{text('reference')} · {booking.reference || booking.bookingId}</p><h2 id="kr-calc-result-title" ref={submittedResult} tabIndex={-1}>{text(cancelled ? 'cancelledTitle' : testPaid ? 'testTitle' : changedPayment ? 'paymentChangedTitle' : needsReschedule ? 'rescheduleTitle' : paid ? (depositPercent < 100 ? 'depositPaidTitle' : 'paidTitle') : pending ? 'pendingTitle' : holdHasExpired ? 'holdExpiredTitle' : held ? 'heldTitle' : 'receivedTitle')}</h2>

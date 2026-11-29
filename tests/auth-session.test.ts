@@ -26,11 +26,11 @@ test('staff access requires a verified exact owner or a verified boolean admin c
   assert.equal(isStaffIdentity(null), false);
   for (const email of ['staff@krakenpfm.ch', 'someone@krakenpfm.ch', 'kai+test@krakenpfm.ch', 'kai@krakenpfm.ch.other.example']) assert.equal(isStaffIdentity({ email, emailVerified: true }), false);
   assert.equal(isStaffIdentity({ email: 'kai@krakenpfm.ch', emailVerified: false, admin: true }), false);
-  assert.equal(isStaffIdentity({ email: 'KAI@KRAKENPFM.CH', emailVerified: true }), true);
+  assert.equal(isStaffIdentity({ email: 'KAI@KRAKENPFM.CH', emailVerified: true }), false);
   assert.equal(isStaffIdentity({ email: 'customer@example.test', emailVerified: true, admin: true }), true);
   assert.equal(isStaffIdentity({ email: 'customer@example.test', emailVerified: true, admin: 'true' }), false);
-  for (const path of ['/', '/es/', '/umzugsreinigung/zuerich', '/en/offerte', '/fr/ueber-uns']) assert.equal(needsAuthSession(path), false);
-  for (const path of ['/login', '/es/register', '/fr/dashboard', '/pt/admin']) assert.equal(needsAuthSession(path), true);
+  for (const path of ['/', '/es/', '/umzugsreinigung/zuerich', '/fr/ueber-uns']) assert.equal(needsAuthSession(path), false);
+  for (const path of ['/login', '/es/register', '/fr/dashboard', '/pt/admin', '/en/offerte', '/es/quote']) assert.equal(needsAuthSession(path), true);
 });
 
 test('a public mount loads no SDK and StrictMode cleanup cannot create duplicate subscriptions', async () => {

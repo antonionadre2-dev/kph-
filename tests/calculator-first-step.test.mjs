@@ -14,7 +14,7 @@ import { accessRecoveryText } from '../src/booking/accessRecoveryCopy.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const bundle = await build({
-  stdin: { contents: `import React from 'react';import {renderToStaticMarkup} from 'react-dom/server';import {I18nProvider} from './i18n.ts';import ServiceCalculatorPage from './components/ServiceCalculatorPage.tsx';export const render=(language)=>renderToStaticMarkup(<I18nProvider initialLanguage={language}><ServiceCalculatorPage onNavigate={()=>{}}/></I18nProvider>);`, resolveDir: root, loader: 'tsx' },
+  stdin: { contents: `import React from 'react';import {renderToStaticMarkup} from 'react-dom/server';import {I18nProvider} from './i18n.ts';import {AuthProvider} from './components/Auth.tsx';import ServiceCalculatorPage from './components/ServiceCalculatorPage.tsx';export const render=(language)=>renderToStaticMarkup(<I18nProvider initialLanguage={language}><AuthProvider><ServiceCalculatorPage onNavigate={()=>{}}/></AuthProvider></I18nProvider>);`, resolveDir: root, loader: 'tsx' },
   bundle: true, platform: 'node', format: 'cjs', packages: 'external', write: false, loader: { '.css': 'empty' }, logLevel: 'warning',
 });
 const mod = { exports: {} };
@@ -25,7 +25,7 @@ function render(language, service, draft, fragment='') {
   const local=store(),session=store();
   if(draft)writeCalculatorDraft(draft,local,session);
   const search=service?`?service=${service}`:'';
-  globalThis.window = { location: { search, href: 'https://krakenpfm.ch'+publicHref('/quote',language)+search+fragment }, localStorage:local,sessionStorage:session };
+  globalThis.window = { location: { pathname:publicHref('/quote',language), search, href: 'https://krakenpfm.ch'+publicHref('/quote',language)+search+fragment }, localStorage:local,sessionStorage:session };
   try { return mod.exports.render(language); } finally { if (previous) globalThis.window = previous; else delete globalThis.window; }
 }
 const escaped = text => text.replaceAll('&', '&amp;').replaceAll("'", '&#x27;');

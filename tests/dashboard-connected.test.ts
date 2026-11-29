@@ -43,3 +43,29 @@ test('optional contact inbox is compatible with older payloads and accepted only
   const gateway=createHttpGateway({origin,expectedUid:'uid-one',getIdToken:async()=>'synthetic-token',signOut:async()=>{},fetchImpl:async()=>Response.json({data:response})});await assert.rejects(gateway.load(),{code:'INVALID_SERVER_DATA'});
  }
 });
+
+test('TEST checkout requires both explicit isolated configuration and server TEST capability, while live cannot accept a TEST response',async()=>{
+ const quote={id:'quote',price:{totalCents:100,currency:'CHF'},isTest:true},checkout={url:'https://verified-merchant.payrexx.com/test',isTest:true,message:'TEST checkout'},testData={...data,capabilities:{...data.capabilities,testMode:true}};
+ for(const allowTestMode of [false,true]){
+  let mutations=0;const gateway=createHttpGateway({origin,allowTestMode,getIdToken:async()=>'synthetic-token',signOut:async()=>{},fetchImpl:async(input)=>{const path=new URL(String(input)).pathname;if(path.endsWith('/dashboard'))return Response.json({data:testData});mutations++;return Response.json({data:path.endsWith('/quotes')?quote:checkout});}});await gateway.load();
+  if(allowTestMode){assert.equal((await gateway.quote({} as any)).isTest,true);assert.equal((await gateway.checkout('booking',1,'synthetic-test-key')).isTest,true);assert.equal(mutations,2);}else{await assert.rejects(gateway.checkout('booking',1,'synthetic-test-key'),{code:'TEST_ENVIRONMENT_REQUIRED'});assert.equal(mutations,0);}
+ }
+ const isolated=createHttpGateway({origin,allowTestMode:true,getIdToken:async()=>'synthetic-token',signOut:async()=>{},fetchImpl:async()=>Response.json({data})});await assert.rejects(isolated.load(),{code:'TEST_ENVIRONMENT_REQUIRED'});
+ const live=createHttpGateway({origin,getIdToken:async()=>'synthetic-token',signOut:async()=>{},fetchImpl:async()=>Response.json({data:checkout})});await assert.rejects(live.checkout('booking',1,'synthetic-live-key'),{code:'INVALID_CHECKOUT_RESPONSE'});
+});
+
+test('document downloads stay authenticated and same-origin, enforce MIME and propagate structured access failures',async()=>{
+ const calls:any[]=[];let kind='pdf';const gateway=createHttpGateway({origin,getIdToken:async()=>'private-test-token',signOut:async()=>{},fetchImpl:async(input,init)=>{calls.push({url:String(input),headers:new Headers(init?.headers),init});if(kind==='error')return Response.json({error:{code:'FORBIDDEN',message:'Restricted'}},{status:403});if(kind==='bad')return new Response('<html>not pdf</html>',{headers:{'Content-Type':'text/html'}});return new Response(kind==='pdf'?'%PDF-synthetic':'reference,amount\r\nTEST,1.00',{headers:{'Content-Type':kind==='pdf'?'application/pdf':'text/csv; charset=utf-8'}});}});
+ assert.equal((await gateway.receipt!('booking-one')).type,'application/pdf');kind='csv';assert.ok((await gateway.exportCash!('2026-11')).type.startsWith('text/csv'));for(const call of calls){assert.equal(new URL(call.url).origin,origin);assert.equal(call.headers.get('Authorization'),'Bearer private-test-token');assert.equal(call.init.cache,'no-store');assert.equal(call.init.redirect,'error');}
+ kind='bad';await assert.rejects(gateway.receipt!('booking-one'),{code:'INVALID_DOCUMENT_RESPONSE'});kind='error';await assert.rejects(gateway.receipt!('booking-one'),{code:'FORBIDDEN'});const before=calls.length;await assert.rejects(gateway.exportCash!('2026-13'),{code:'INVALID_MONTH'});assert.equal(calls.length,before);
+});
+
+test('new customer and note mutations transmit exact reviewed cents, revision and stable caller idempotency',async()=>{
+ const calls:any[]=[];const gateway=createHttpGateway({origin,getIdToken:async()=>'private-test-token',signOut:async()=>{},fetchImpl:async(input,init)=>{calls.push({url:new URL(String(input)),body:JSON.parse(String(init?.body)),headers:new Headers(init?.headers)});return Response.json({data:null});}});
+ await gateway.cancelBooking!('booking-one',4,{reason:'Synthetic cancel',refundCents:10000,retainedCents:5000},'same-review-key');await gateway.requestDateChange!('booking-one',4,{requestedStart:'2026-12-10T10:00:00Z',message:'Synthetic date'},'date-review-key');await gateway.saveCustomerNote!('guest:abcdef','Private note',1,'private-note-key');
+ assert.deepEqual(calls[0].body,{input:{reason:'Synthetic cancel',refundCents:10000,retainedCents:5000},expectedRevision:4});assert.equal(calls[0].headers.get('If-Match'),'"4"');assert.equal(calls[0].headers.get('Idempotency-Key'),'same-review-key');assert.ok(calls[2].url.pathname.includes('guest%3Aabcdef'));assert.equal(calls[2].body.expectedRevision,1);
+});
+
+test('the dashboard sends the current page language on every request without recreating the gateway',async()=>{
+ let language='es';const headers:string[]=[];const gateway=createHttpGateway({origin,getLanguage:()=>language,getIdToken:async()=>'private-test-token',signOut:async()=>{},fetchImpl:async(_input,init)=>{headers.push(new Headers(init?.headers).get('X-Kraken-Language')!);return Response.json({data});}});await gateway.load();language='fr';await gateway.load();language='unknown';await gateway.load();assert.deepEqual(headers,['es','fr','de']);
+});
