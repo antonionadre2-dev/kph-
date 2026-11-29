@@ -17,3 +17,11 @@
 /* Service artwork fills the same optical area in every dashboard badge. */
 .kr-account .icon-tile > .kr-service-emoji{width:34px;height:34px}
 .kr-account .icon-tile.large > .kr-service-emoji{width:56px;height:56px}
+.kr-account .auth-reset-link{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 0;border:0;background:transparent;color:var(--kr-navy,#082e50);font:inherit;font-size:14px;font-weight:650;text-align:start;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.kr-account .auth-reset-link:disabled{opacity:.6;cursor:wait}
+.kr-account .auth-reset-link:focus-visible{outline:3px solid #167a60;outline-offset:3px;border-radius:4px}
+.kr-account .auth-password-field{display:grid;gap:0;min-width:0}
+.kr-account .auth-password-field>.auth-reset-link{justify-self:end}
+
+/* Keep email access usable in the first mobile screen. */
+@media(max-width:680px){.kr-account .auth-layout .auth-story{min-height:0;max-height:115px;padding:16px 20px;overflow:hidden}.kr-account .auth-story .auth-story-copy,.kr-account .auth-story .auth-benefits,.kr-account .auth-story .auth-kai{display:none}.kr-account .auth-layout .auth-panel{padding:14px 18px 28px}.kr-account .auth-form-card{padding-top:4px}.kr-account .auth-form-card>h2{margin-top:8px}.kr-account .auth-error-actions{margin-bottom:12px}}
