@@ -109,6 +109,11 @@ export function createBookingService({store,tokenSecret,origin,mode='unconfigure
     if(job.kind==='receipt')return ['paid','test_paid'].includes(record.payment.status);
     if(job.kind!=='notification')return true;
     const template=job.notification?.templateId;
+    if(template==='reschedule_proposed'){
+      const proposal=record.dashboard?.proposal,data=job.notification?.renderData;
+      if(record.status!=='date_proposed'||record.dashboard?.requiresCustomerAcceptance!==true||!proposal||proposal.start!==data?.appointment?.start||!Number.isSafeInteger(proposal.revision)||proposal.revision!==data?.dashboardRevision)return false;
+    }
+    if(template==='service_completed'&&(record.status!=='completed'||record.scheduling?.status!=='completed'))return false;
     if(['booking_confirmed','appointment_reminder'].includes(template)){
       if(record.scheduling.status!=='confirmed'||['cancelled','expired','completed'].includes(record.status)||['refunded','partially_refunded','chargeback','disputed','reconciliation_required'].includes(record.payment.status))return false;
       try{if(bookingAppointmentStart(record)!==job.notification.renderData.appointment?.start)return false;}catch{return false;}

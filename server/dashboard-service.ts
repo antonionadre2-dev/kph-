@@ -21,7 +21,7 @@ export function createDashboardService({store,bookingService,bookingStore,origin
  const audit=(tx:any,actor:DashboardActor,record:any,action:string,extra:any={})=>{const id=uidId();tx.create(C.audit,id,{id,bookingId:record.bookingId,ownerUid:record.ownerUid||null,action,actor:actor.uid,createdAt:new Date(clock()).toISOString(),isTest:record.isTest===true||record.mode==='test'||record.dashboard?.isTest===true,revision:record.revision,quoteRevision:record.quoteRevision,termsVersion:record.termsVersion,appointmentStart:bookingAppointmentStart(record),confirmedTotalCents:record.dashboard?.confirmedPrice?.totalCents??record.payment?.totalDueCents??null,...(record.dashboard?.proposal?{proposal:clone(record.dashboard.proposal)}:{}),...extra});};
  const mail=(tx:any,record:any,kind:string,template:string,event:string,id?:string,extra:any={})=>{
   const jobId=id||`${record.bookingId}:${template}:${digest(event).slice(0,24)}`;
-  tx.set(C.mail,digest(jobId),{id:jobId,bookingId:record.bookingId,kind,status:'queued',dueAt:clock(),notification:notificationForBooking(record,template,event,extra)});return jobId;
+  tx.set(C.mail,digest(jobId),{id:jobId,bookingId:record.bookingId,kind,status:'queued',createdAt:clock(),dueAt:clock(),notification:notificationForBooking(record,template,event,extra)});return jobId;
  };
  const unpaid=(r:any)=>{if(r.checkout||r.payment.amountPaidCents>0||r.payment.refundedCents>0||r.dashboard?.refundRequest&&['queued','processing','unknown'].includes(r.dashboard.refundRequest.status)||['cancelled','completed','in_progress'].includes(r.status))throw new DashboardError('BOOKING_LOCKED',409);};
  function confirm(tx:any,actor:DashboardActor,r:any,proposal:any){
@@ -132,12 +132,16 @@ export function createDashboardService({store,bookingService,bookingStore,origin
      if(r.confirmedAt&&!changed)throw new DashboardError('BOOKING_ALREADY_CONFIRMED',409);
      if(changed&&!r.ownerUid)throw new DashboardError('GUEST_ACCEPTANCE_REQUIRED',409);
      const d=r.dashboard||{version:1,locale:r.language,service:original.service,propertySnapshot:original.propertySnapshot,scopeSnapshot:original.scopeSnapshot,price:original.price,requestedStart:original.requestedStart,isTest:original.isTest};
-     const proposal={start:start.start,totalCents:total,billingPeriod:proposedPeriod,...(action.type==='propose_date'?{message:text(action.message,2000,1)}:{}),proposedBy:actor.uid,proposedAt:clock()};
-     if(changed){next={...r,revision:r.revision+1,status:'date_proposed',dashboard:{...d,confirmedPrice:total?{totalCents:total,currency:'CHF',pricingVersion:r.quote.pricingVersion}:null,requiresCustomerAcceptance:true,proposal}};effect={kind:'cancel_reminders',bookingId:id};}
+     const proposal={start:start.start,totalCents:total,billingPeriod:proposedPeriod,...(action.type==='propose_date'?{message:text(action.message,2000,1)}:{}),revision:r.revision+1,proposedBy:actor.uid,proposedAt:clock()};
+     if(changed){
+      next={...r,revision:r.revision+1,status:'date_proposed',dashboard:{...d,confirmedPrice:total?{totalCents:total,currency:'CHF',pricingVersion:r.quote.pricingVersion}:null,requiresCustomerAcceptance:true,proposal}};
+      const jobId=mail(tx,next,'notification','reschedule_proposed',`${id}:proposal:${next.revision}`,undefined,{dashboardRevision:next.revision,appointment:{start:start.start,status:'proposed'},pricing:total?{currency:'CHF',priceType:'fixed',totalRappen:total,paidRappen:r.payment.amountPaidCents||0,vatRappen:0}:undefined});
+      effect={kind:'cancel_reminders',bookingId:id,jobId};
+     }
      else{next=confirm(tx,actor,{...r,dashboard:d},proposal);effect={kind:'confirmed',bookingId:id,revision:next.revision};}
     }else if(action.type==='cancel'){
      only(action,['type','reason']);const reason=text(action.reason,2000,3);if(['completed','cancelled'].includes(r.status))throw new DashboardError('CANCEL_NOT_ALLOWED',409);
-     next={...r,status:'cancelled',cancelledAt:clock(),cancelledBy:actor.uid,cancelReason:reason,revision:r.revision+1,scheduling:{...r.scheduling,status:'cancelled'}};mail(tx,next,'notification','cancellation_confirmed',`${id}:cancelled:${next.cancelledAt}`);effect={kind:'cancelled',bookingId:id};
+     next={...r,status:'cancelled',cancelledAt:clock(),cancelledBy:actor.uid,cancelReason:reason,revision:r.revision+1,scheduling:{...r.scheduling,status:'cancelled'}};const jobId=mail(tx,next,'notification','cancellation_confirmed',`${id}:cancelled:${next.cancelledAt}`);effect={kind:'cancelled',bookingId:id,jobId};
     }else if(action.type==='start'){
      only(action,['type']);const b=bookingDTO(r);if(b.status!=='confirmed'||b.requiresCustomerAcceptance||b.paymentStatus!=='paid'||b.paidCents!==(b.confirmedPrice?.totalCents)||b.refundedCents!==0||b.refundStatus!=='none')throw new DashboardError('START_NOT_ALLOWED',409);
      next={...r,status:'in_progress',revision:r.revision+1,dashboardExecution:{startedAt:clock(),startedBy:actor.uid}};
@@ -145,6 +149,7 @@ export function createDashboardService({store,bookingService,bookingStore,origin
      only(action,['type','actualHours','note']);const b=bookingDTO(r);if(b.status!=='in_progress'||b.paymentStatus!=='paid'||b.paidCents!==b.confirmedPrice?.totalCents||b.refundedCents!==0||b.refundStatus!=='none'||!r.dashboardExecution?.startedAt)throw new DashboardError('COMPLETE_NOT_ALLOWED',409);
      if(!Number.isFinite(action.actualHours)||action.actualHours<=0||action.actualHours>744||!Number.isSafeInteger(action.actualHours*4))throw new DashboardError('INVALID_ACTUAL_HOURS');
      next={...r,status:'completed',revision:r.revision+1,scheduling:{...r.scheduling,status:'completed'},dashboardExecution:{...r.dashboardExecution,completedAt:clock(),completedBy:actor.uid,actualHours:action.actualHours,note:text(action.note,2000)}};
+     const jobId=mail(tx,next,'notification','service_completed',`${id}:completed:${next.revision}`);effect={kind:'mail',bookingId:id,jobId};
     }else if(action.type==='request_refund'){
      only(action,['type','amountCents','reason']);if(!paymentReady)throw new DashboardError('REFUND_UNAVAILABLE',503);const amount=action.amountCents,reason=text(action.reason,2000,3),net=(r.payment.amountPaidCents||0)-(r.payment.refundedCents||0);
      const pending=r.dashboard?.refundRequest;if(pending&&['queued','processing','unknown'].includes(pending.status)||(r.payment.refunds||[]).some((p:any)=>['creating','pending','unknown'].includes(p.status)))throw new DashboardError('REFUND_IN_PROGRESS',409);
@@ -166,6 +171,7 @@ export function createDashboardService({store,bookingService,bookingStore,origin
   async message(actor:DashboardActor,id:string,key:string,value:any){
    const message=text(value,4000,1),messageId=uidId();return store.transact(actor.uid,`booking:${id}:message`,key,{text:value},async tx=>{const r=own(await tx.get(C.bookings,id),actor);if(!usesFullPrepayment(r))throw new DashboardError('LEGACY_BOOKING_READ_ONLY',409);let mailJobId;
     if(actor.admin&&emailReplies)mailJobId=mail(tx,r,'notification','support_reply',`${id}:message:${messageId}`,undefined,{staffReply:message,staffContentLanguage:r.language});
+    else if(!actor.admin&&emailReady)mailJobId=mail(tx,r,'notification','support_received',`${id}:message:${messageId}`);
     const row={id:messageId,bookingId:id,ownerUid:r.ownerUid||null,author:actor.admin?'admin':'customer',text:message,createdAt:new Date(clock()).toISOString(),delivery:mailJobId?'queued':'draft',locale:r.language,...(mailJobId?{mailJobId}:{})};tx.create(C.messages,messageId,row);audit(tx,actor,r,'message');return{data:null,effect:mailJobId?{kind:'mail',bookingId:id,jobId:mailJobId}:null};});
   },
   async checkout(actor:DashboardActor,id:string,expected:number,key:string){
@@ -205,9 +211,15 @@ export function createDashboardService({store,bookingService,bookingStore,origin
   },
   async after(effect:any){
    if(!effect)return;
-   if(effect.kind==='mail')await bookingService.runDue({jobId:effect.jobId,limit:1});
-   if(['cancel_reminders','cancelled'].includes(effect.kind))await bookingService.cancelPaymentReminders(effect.bookingId,{staleOnly:true});
-   if(effect.kind==='confirmed'){await bookingService.cancelPaymentReminders(effect.bookingId,{staleOnly:true});await bookingService.schedulePaymentReminders(effect.bookingId);await bookingService.runDue({jobId:`${effect.bookingId}:payment-ready:${effect.revision}`,limit:1});}
+   const jobId=effect.kind==='confirmed'?`${effect.bookingId}:payment-ready:${effect.revision}`:effect.jobId;
+   try{
+    if(['cancel_reminders','cancelled','confirmed'].includes(effect.kind))await bookingService.cancelPaymentReminders(effect.bookingId,{staleOnly:true});
+    if(effect.kind==='confirmed')await bookingService.schedulePaymentReminders(effect.bookingId);
+   }finally{
+    // A reminder-provider failure must not postpone the already committed customer message.
+    // The exact durable job and its original provider key also make replay safe.
+    if(jobId)await bookingService.runDue({jobId,limit:1});
+   }
   },
   async runEffects(limit=5){const pending=(await Promise.all(['queued','processing','unknown'].map(status=>store.list(C.effects,'status',status)).concat(['processing','unknown'].map(status=>store.list(C.effects,'result.status',status))))).flat();const jobs=[...new Map(pending.map((job:any)=>[job.id,job])).values()].filter((job:any)=>job.kind==='refund'&&(job.status!=='done'||job.result?.status!=='verified')).slice(0,Math.max(0,Math.min(10,limit)));for(const job of jobs)if(job.kind==='refund')await service.dispatchEffect(job.id);return{processed:jobs.filter((j:any)=>j.kind==='refund').length};},
  };

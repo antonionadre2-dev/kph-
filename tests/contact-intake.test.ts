@@ -11,6 +11,7 @@ import { renderContactAcknowledgement } from '../server/contact-intake-email.ts'
 
 const fields = { name: 'Ana Test', email: 'ana@example.test', phone: '', channel: 'email', service: 'end', postalCode: '8203', message: 'This is an isolated test enquiry.' };
 const env = { CONTACT_INTAKE_ENABLED: 'true', CONTACT_INTAKE_SECRET: 'x'.repeat(48), CONTACT_TURNSTILE_SITE_KEY: 'public-site-key-test', CONTACT_TURNSTILE_SECRET_KEY: 'private-challenge-test', CRON_SECRET: 'c'.repeat(40), NODE_ENV: 'production' };
+const mailEnv = { ...env, CONTACT_ACKNOWLEDGEMENT_ENABLED: 'true', RESEND_API_KEY: 'server-only-test', BOOKING_EMAIL_FROM: 'Kraken <kai@example.test>' };
 const payload = (extra: Record<string, unknown> = {}) => ({ ...fields, language: 'es', website: '', turnstileToken: 'challenge-token', idempotencyKey: randomUUID(), ...extra });
 function memoryStore() {
   const keys = new Map<string, { fingerprint: string; record: ContactRecord }>(), records = new Map<string, ContactRecord>();
@@ -26,7 +27,7 @@ function memoryStore() {
       if (failAfter) { failAfter = false; throw new Error('Response lost after commit'); } return record;
     },
     async due(now) { return [...jobs.values()].filter(job => job.status === 'queued' && job.dueAt <= now); },
-    async claim(id, now) { const job = jobs.get(id); if (!job || job.status !== 'queued') return null; const claimed = { ...job, status: 'sending', attempts: job.attempts + 1, leaseUntil: now + 60000 }; jobs.set(id, claimed); return claimed; },
+    async claim(id, now) { const job = jobs.get(id); if (!job || job.status !== 'queued' || job.dueAt > now) return null; const claimed = { ...job, status: 'sending', attempts: job.attempts + 1, leaseUntil: now + 60000 }; jobs.set(id, claimed); return claimed; },
     async finish(id, status, extra = {}) { const job = jobs.get(id); if (job?.status === 'sending') jobs.set(id, { ...job, ...extra, status }); },
   };
   return { store, records, jobs, rates, failBefore() { failBefore = true; }, failAfter() { failAfter = true; } };
@@ -128,13 +129,20 @@ test('Cloudflare verification checks its actual success, hostname, action and to
 
 test('acknowledgement jobs are durable before provider use and do not alter registration/payment state', async () => {
   const memory = memoryStore(); let sent = 0;
-  const mailEnv = { ...env, CONTACT_ACKNOWLEDGEMENT_ENABLED: 'true', RESEND_API_KEY: 'server-only-test', BOOKING_EMAIL_FROM: 'Kraken <kai@example.test>' };
   const body = payload();
-  await withApi({ env: mailEnv, store: memory.store, verifyChallenge: async () => true, sendEmail: async message => { sent++; assert.equal(message.to, body.email); assert.match(message.idempotencyKey, /^kraken-contact:/); return { id: 'provider-test-id' }; } }, async call => {
-    const accepted = await call(body); assert.equal(accepted.response.status, 201); assert.equal(sent, 0); assert.equal(memory.jobs.size, 1);
-    await call(body); assert.equal(memory.jobs.size, 1);
+  await withApi({ env: mailEnv, store: memory.store, verifyChallenge: async () => true, sendEmail: async message => {
+    sent++;
+    assert.equal(memory.records.size, 1, 'The enquiry must be committed before transport');
+    const [record] = [...memory.records.values()], job = memory.jobs.get('contact-received:' + record.id);
+    assert.equal(job?.status, 'sending', 'Transport must own the durable atomic claim');
+    assert.equal(message.to, body.email); assert.equal(message.idempotencyKey, 'kraken-contact:' + record.id);
+    return { id: 'provider-test-id' };
+  } }, async call => {
+    const accepted = await call(body); assert.equal(accepted.response.status, 201); assert.equal(sent, 1); assert.equal(memory.jobs.size, 1);
+    assert.equal([...memory.jobs.values()][0].status, 'sent', 'Delivery work finishes before the response');
+    await call(body); assert.equal(memory.jobs.size, 1); assert.equal(sent, 1);
     assert.equal((await call({}, {}, '/maintenance')).response.status, 403);
-    const drained = await call({}, { Authorization: 'Bearer ' + env.CRON_SECRET }, '/maintenance'); assert.equal(drained.response.status, 200); assert.equal(sent, 1);
+    const drained = await call({}, { Authorization: 'Bearer ' + env.CRON_SECRET }, '/maintenance'); assert.equal(drained.response.status, 200); assert.equal(drained.body.processed, 0); assert.equal(sent, 1);
     await call({}, { Authorization: 'Bearer ' + env.CRON_SECRET }, '/maintenance'); assert.equal(sent, 1);
     assert.equal([...memory.jobs.values()][0].status, 'sent');
     const record = [...memory.records.values()][0]; assert.equal(record.status, 'new'); assert.equal((record as any).booking, undefined);
@@ -150,10 +158,86 @@ test('acknowledgement jobs are durable before provider use and do not alter regi
 
 test('ambiguous email results stay unknown and are never automatically resent', async () => {
   const memory = memoryStore(); let attempted = 0;
-  await withApi({ env: { ...env, CONTACT_ACKNOWLEDGEMENT_ENABLED: 'true', RESEND_API_KEY: 'test', BOOKING_EMAIL_FROM: 'kai@example.test' }, store: memory.store, verifyChallenge: async () => true, sendEmail: async () => { attempted++; throw new Error('Provider timeout'); } }, async call => {
-    await call(payload());
+  const body = payload();
+  await withApi({ env: mailEnv, store: memory.store, verifyChallenge: async () => true, sendEmail: async () => { attempted++; throw new Error('Provider timeout'); } }, async call => {
+    const result = await call(body); assert.equal(result.response.status, 201); assert.equal(result.body.accepted, true);
+    assert.equal(attempted, 1); assert.equal([...memory.jobs.values()][0].status, 'delivery_unknown');
+    assert.equal((await call(body)).response.status, 200);
     await call({}, { Authorization: 'Bearer ' + env.CRON_SECRET }, '/maintenance');
     await call({}, { Authorization: 'Bearer ' + env.CRON_SECRET }, '/maintenance');
     assert.equal(attempted, 1); assert.equal([...memory.jobs.values()][0].status, 'delivery_unknown');
+  });
+});
+
+test('a committed enquiry whose response was lost dispatches on the deduplicated retry', async () => {
+  const memory = memoryStore(), body = payload(); let attempted = 0;
+  memory.failAfter();
+  const options = { env: mailEnv, store: memory.store, verifyChallenge: async () => true, sendEmail: async () => {
+    attempted++; assert.equal(memory.records.size, 1); return { id: 'recovered-provider-id' };
+  } };
+  await withApi(options, async call => {
+    const lost = await call(body); assert.equal(lost.response.status, 503); assert.equal(attempted, 0);
+    assert.equal(memory.records.size, 1); assert.equal([...memory.jobs.values()][0].status, 'queued');
+  });
+  await withApi(options, async call => {
+    const recovered = await call({ ...body, turnstileToken: '' });
+    assert.equal(recovered.response.status, 200); assert.equal(recovered.body.reference, [...memory.records.values()][0].reference);
+    assert.equal(attempted, 1); assert.equal(memory.records.size, 1); assert.equal(memory.jobs.size, 1);
+    assert.equal([...memory.jobs.values()][0].status, 'sent');
+    await call(body); assert.equal(attempted, 1);
+  });
+});
+
+test('racing retries cannot send a second acknowledgement while the first transport is pending', async () => {
+  const memory = memoryStore(), body = payload(); let attempted = 0;
+  let release!: () => void, started!: () => void;
+  const transportStarted = new Promise<void>(resolve => { started = resolve; });
+  const transportReleased = new Promise<void>(resolve => { release = resolve; });
+  await withApi({ env: mailEnv, store: memory.store, verifyChallenge: async () => true, sendEmail: async () => {
+    attempted++; started(); await transportReleased; return { id: 'concurrent-provider-id' };
+  } }, async call => {
+    const first = call(body);
+    await transportStarted;
+    try {
+      const retries = await Promise.all([call(body), call(body), call({}, { Authorization: 'Bearer ' + env.CRON_SECRET }, '/maintenance')]);
+      assert.deepEqual(retries.map(result => result.response.status), [200, 200, 200]);
+      assert.equal(attempted, 1); assert.equal(memory.records.size, 1); assert.equal(memory.jobs.size, 1);
+      assert.equal([...memory.jobs.values()][0].status, 'sending');
+    } finally { release(); }
+    assert.equal((await first).response.status, 201);
+    assert.equal([...memory.jobs.values()][0].status, 'sent'); assert.equal(attempted, 1);
+  });
+});
+
+test('a retryable provider rejection stays queued until its backoff expires', async () => {
+  const memory = memoryStore(), body = payload(); let now = Date.parse('2026-11-29T09:00:00Z'), attempted = 0;
+  await withApi({ env: mailEnv, store: memory.store, clock: () => now, verifyChallenge: async () => true, sendEmail: async () => {
+    attempted++;
+    if (attempted === 1) throw Object.assign(new Error('Rate limited'), { definitelyNotSent: true, retryable: true, retryAfterMs: 120_000 });
+    return { id: 'retried-provider-id' };
+  } }, async call => {
+    const accepted = await call(body); assert.equal(accepted.response.status, 201); assert.equal(accepted.body.accepted, true);
+    const [job] = [...memory.jobs.values()]; assert.equal(job.status, 'queued'); assert.equal(job.dueAt, now + 120_000);
+    await call(body); await call({}, { Authorization: 'Bearer ' + env.CRON_SECRET }, '/maintenance'); assert.equal(attempted, 1);
+    now += 119_999;
+    await call(body); assert.equal(attempted, 1);
+    now++;
+    const drained = await call({}, { Authorization: 'Bearer ' + env.CRON_SECRET }, '/maintenance');
+    assert.equal(drained.body.processed, 1); assert.equal(attempted, 2); assert.equal([...memory.jobs.values()][0].status, 'sent');
+    await call(body); assert.equal(attempted, 2);
+  });
+});
+
+test('a definitive provider rejection does not lose the accepted enquiry or retry it blindly', async () => {
+  const memory = memoryStore(), body = payload(); let attempted = 0;
+  await withApi({ env: mailEnv, store: memory.store, verifyChallenge: async () => true, sendEmail: async () => {
+    attempted++; throw Object.assign(new Error('Rejected recipient'), { definitelyNotSent: true });
+  } }, async call => {
+    const accepted = await call(body); assert.equal(accepted.response.status, 201); assert.equal(accepted.body.accepted, true);
+    assert.match(accepted.body.reference, /^KCT-[A-F0-9]{20}$/);
+    assert.equal(memory.records.size, 1); assert.equal([...memory.jobs.values()][0].status, 'failed');
+    assert.equal((await call(body)).response.status, 200);
+    await call({}, { Authorization: 'Bearer ' + env.CRON_SECRET }, '/maintenance');
+    assert.equal(attempted, 1); assert.equal([...memory.records.values()][0].status, 'new');
   });
 });

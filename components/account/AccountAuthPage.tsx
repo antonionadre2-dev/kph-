@@ -4,7 +4,7 @@ import { useTranslation } from '../../i18n';
 import { publicHref } from '../../src/routing/site-paths';
 import { createConnectedDashboardGateway } from '../../src/dashboard/connected';
 import { configureAccountPersistence } from '../../src/auth/account-persistence';
-import { requestAccountPasswordReset, signInErrorKey, signInHelpText } from '../../src/auth/sign-in-help';
+import { requestAccountEmailVerification, requestAccountPasswordReset, signInErrorKey, signInHelpText } from '../../src/auth/sign-in-help';
 import type { Locale } from '../../src/dashboard/types';
 import { Brand, ErrorText, FormField, Icon } from './ui';
 import { accountLocale, accountText, type AccountKey } from './copy';
@@ -134,11 +134,15 @@ export default function AccountAuthPage({ mode, onNavigate, returnTo }: Props) {
       const [{auth},sdk]=await Promise.all([import('../firebase'),import('firebase/auth')]);
       await configureAccountPersistence(auth,sdk);
       if (mode === 'register') {
-        const created = await register(name.trim(), address, password);
+        const created = await register(name.trim(), address, password, locale);
         let profilePending = false;
         // Creating the identity is already successful if its separate profile write fails.
         try { if (!created.uid) throw new Error('UID_REQUIRED'); await persistInitialProfile(created.uid, name.trim()); } catch { profilePending = true; }
-        if (alive.current && ticket === generation.current) { setPassword(''); onNavigate(href('/dashboard' + (profilePending ? '?profile=pending' : ''))); }
+        if (alive.current && ticket === generation.current) {
+          const query = new URLSearchParams({ verification: created.verificationEmail });
+          if (profilePending) query.set('profile', 'pending');
+          setPassword(''); onNavigate(href('/dashboard?' + query));
+        }
       } else {
         await login(address, password);
         if (alive.current && ticket === generation.current) { setPassword(''); onNavigate(href(destination)); }
@@ -207,7 +211,7 @@ export function AccountAuthView(props: AccountAuthViewProps) {
           <FormField label={t('email')}><input type="email" value={email} onChange={e => setEmail(e.target.value)} required maxLength={254} autoComplete="email" disabled={busy || (mode === 'customer-access' && !hasAccessLink && !accessEnabled)}/></FormField>
           {mode !== 'customer-access' && !passwordReset && <div className="auth-password-field"><FormField label={t('password')}><input type={showPassword ? 'text' : 'password'} value={password} onChange={e => setPassword(e.target.value)} required minLength={mode === 'register' ? 8 : undefined} maxLength={4096} autoComplete={mode === 'register' ? 'new-password' : 'current-password'} disabled={busy}/></FormField><button type="button" className="auth-reset-link" aria-pressed={showPassword} disabled={busy} onClick={() => setShowPassword(value => !value)}>{help(showPassword ? 'hide' : 'show')}</button></div>}
           {mode === 'register' && <FormField label={t('language')}><select value={locale} onChange={e => setLocale(e.target.value as Locale)} disabled={busy}>{locales.map(value => <option value={value} key={value}>{localeNames[value]}</option>)}</select></FormField>}
-          <ErrorText error={error}/>{notice && <p role="status" className="info-note">{notice}</p>}
+          <ErrorText error={error}/>{notice && <p role="status" className="info-note">{notice}{passwordReset && <> {help('emailInboxHelp')}</>}</p>}
           <button type="submit" className="button full-width" disabled={blocked}>{busy ? <Icon name="loading" className="spinner"/> : null}{busy || loading ? t('authWorking') : passwordReset ? help('resetSubmit') : mode === 'register' ? t('register') : mode === 'customer-access' ? hasAccessLink ? t('confirmAccess') : t('receiveAccess') : t('access')}</button>
           {mode !== 'customer-access' && !passwordReset && <button type="button" className="button secondary full-width" disabled={busy || loading} onClick={() => void googleLogin()}>{t('googleSignIn')}</button>}
         </form>
@@ -222,17 +226,17 @@ export function VerificationPanel({ onNavigate }: { onNavigate(path: string): vo
   const { language } = useTranslation(); const t = (key: AccountKey) => accountText(language, key);
   const { user, logout } = useAuth(); const alive = useRef(true), operationPending = useRef(false);
   const [busy, setBusy] = useState(false), [errorKey, setErrorKey] = useState<AccountKey | null>(null), [noticeKey, setNoticeKey] = useState<AccountKey | null>(null);
+  const [registrationMail, setRegistrationMail] = useState(() => typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('verification') : null);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   async function verify(send: boolean) {
-    if (operationPending.current || busy || !user?.uid) return; operationPending.current = true; setBusy(true); setErrorKey(null); setNoticeKey(null);
+    if (operationPending.current || busy || !user?.uid) return; operationPending.current = true; setBusy(true); setErrorKey(null); setNoticeKey(null); setRegistrationMail(null);
     try {
       const [{ auth }, sdk] = await Promise.all([import('../firebase'), import('firebase/auth')]);
       const person = auth.currentUser;
       if (!person || person.isAnonymous || person.uid !== user.uid) throw new Error('SESSION_CHANGED');
       if (send) {
-        auth.languageCode = accountLocale(language);
-        await sdk.sendEmailVerification(person, { url: new URL(publicHref('/dashboard', language), window.location.origin).href });
-        if (alive.current && auth.currentUser?.uid === person.uid) setNoticeKey('verifySent');
+        await requestAccountEmailVerification({ auth, sdk, person, language: accountLocale(language), continueUrl: new URL(publicHref('/dashboard', language), window.location.origin).href });
+        if (alive.current && auth.currentUser?.uid === person.uid) { setRegistrationMail(null); setNoticeKey('verifySent'); }
       } else {
         await person.reload(); await person.getIdToken(true);
         if (alive.current && auth.currentUser?.uid === person.uid) { if (person.emailVerified) onNavigate(publicHref('/dashboard', language)); else setNoticeKey('verifyNotYet'); }
@@ -246,5 +250,5 @@ export function VerificationPanel({ onNavigate }: { onNavigate(path: string): vo
     catch { if (alive.current) setErrorKey('logoutError'); }
     finally { operationPending.current = false; if (alive.current) setBusy(false); }
   }
-  return <main id="main" className="loading-screen"><span className="icon-tile"><Icon name="shield" size={30}/></span><h1>{t('verifyTitle')}</h1><p>{t('verifyBody')}</p><ErrorText error={errorKey ? t(errorKey) : ''}/>{noticeKey && <p role="status" className="info-note">{t(noticeKey)}</p>}<div className="auth-error-actions"><button type="button" className="button" disabled={busy || !user?.uid} onClick={() => void verify(true)}>{t('verifySend')}</button><button type="button" className="button secondary" disabled={busy || !user?.uid} onClick={() => void verify(false)}>{t('verifyRefresh')}</button><button type="button" className="button secondary" disabled={busy} onClick={() => void signOut()}>{t('logout')}</button></div></main>;
+  return <main id="main" className="loading-screen"><span className="icon-tile"><Icon name="shield" size={30}/></span><h1>{t('verifyTitle')}</h1><p>{t('verifyBody')}</p>{user?.email && <p>{user.email}</p>}<ErrorText error={errorKey ? t(errorKey) : ''}/>{(noticeKey || registrationMail === 'sent' || registrationMail === 'pending') && <p role="status" className="info-note">{noticeKey ? t(noticeKey) : registrationMail === 'pending' ? signInHelpText(language, 'verificationPending') : t('verifySent')}</p>}<p>{signInHelpText(language, 'emailInboxHelp')}</p><div className="auth-error-actions"><button type="button" className="button" disabled={busy || !user?.uid} onClick={() => void verify(true)}>{t('verifySend')}</button><button type="button" className="button secondary" disabled={busy || !user?.uid} onClick={() => void verify(false)}>{t('verifyRefresh')}</button><button type="button" className="button secondary" disabled={busy} onClick={() => void signOut()}>{t('logout')}</button></div></main>;
 }

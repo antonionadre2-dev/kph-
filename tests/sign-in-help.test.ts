@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { Auth } from 'firebase/auth';
-import { SIGN_IN_HELP_COPY, signInHelpText, signInErrorKey, requestAccountPasswordReset, type PasswordResetSdk } from '../src/auth/sign-in-help.ts';
+import type { Auth, User } from 'firebase/auth';
+import { SIGN_IN_HELP_COPY, signInHelpText, signInErrorKey, requestAccountPasswordReset, requestAccountEmailVerification, registerAccountWithVerification, type PasswordResetSdk, type RegistrationSdk } from '../src/auth/sign-in-help.ts';
 
 const languages = ['de', 'en', 'es', 'pt', 'it', 'fr'];
 const auth = () => ({ languageCode: null }) as Auth;
@@ -71,4 +71,71 @@ test('explicit local login destinations work in tests and an unsupported languag
     await requestAccountPasswordReset({ auth: client, sdk, email: 'client@example.test', language: 'unknown', continueUrl });
     assert.equal(client.languageCode, 'de'); assert.equal(new URL(settings.url).searchParams.get('lang'), 'de');
   }
+});
+
+function registrationFixture({ createError, profileError, verificationError, verified = false }: { createError?: Error; profileError?: Error; verificationError?: Error; verified?: boolean } = {}) {
+  const calls: Array<{ kind: string; args: any[] }> = [];
+  const person = { uid: 'new-customer', email: 'client@example.test', emailVerified: verified, isAnonymous: false } as User;
+  const client = { languageCode: null, currentUser: null } as unknown as Auth;
+  const sdk: RegistrationSdk = {
+    async createUserWithEmailAndPassword(...args) {
+      calls.push({ kind: 'create', args }); if (createError) throw createError;
+      Object.assign(client, { currentUser: person }); return { user: person } as any;
+    },
+    async updateProfile(...args) { calls.push({ kind: 'profile', args }); if (profileError) throw profileError; },
+    async sendEmailVerification(...args) { calls.push({ kind: 'verification', args }); if (verificationError) throw verificationError; },
+  };
+  return { calls, person, client, sdk };
+}
+
+test('registration automatically requests one verification email in the selected language before returning the account', async () => {
+  for (const language of languages) {
+    const { client, sdk, calls, person } = registrationFixture();
+    const result = await registerAccountWithVerification({ auth: client, sdk, name: 'Customer', email: ' client@example.test ', password: 'not-a-real-password', language, continueUrl: 'https://krakenpfm.ch/dashboard' });
+    assert.equal(result.person, person); assert.equal(result.verificationEmail, 'sent');
+    assert.deepEqual(calls.map(value => value.kind), ['create', 'profile', 'verification']);
+    assert.equal(calls[0].args[1], 'client@example.test'); assert.equal(client.languageCode, language);
+    assert.deepEqual(calls[2].args, [person, { url: 'https://krakenpfm.ch/dashboard?lang=' + language, handleCodeInApp: false }]);
+    assert.equal('password' in result, false);
+  }
+});
+
+test('failed email delivery or display-name update cannot report an already-created account as a registration failure', async () => {
+  for (const issue of ['profile', 'verification'] as const) {
+    const { client, sdk, calls, person } = registrationFixture({ [issue + 'Error']: failure('auth/network-request-failed') });
+    const result = await registerAccountWithVerification({ auth: client, sdk, name: 'Customer', email: 'client@example.test', password: 'not-a-real-password', language: 'es', continueUrl: 'https://krakenpfm.ch/es/dashboard' });
+    assert.equal(result.person, person); assert.equal(result.verificationEmail, issue === 'verification' ? 'pending' : 'sent');
+    assert.equal(calls.filter(value => value.kind === 'create').length, 1);
+    assert.equal(calls.filter(value => value.kind === 'verification').length, 1);
+    if (issue === 'verification') {
+      let retries = 0;
+      await requestAccountEmailVerification({ auth: client, sdk: { async sendEmailVerification() { retries++; } }, person, language: 'es', continueUrl: 'https://krakenpfm.ch/es/dashboard' });
+      assert.equal(retries, 1); assert.equal(calls.filter(value => value.kind === 'create').length, 1);
+    }
+  }
+});
+
+test('a failed account creation sends no email, and unsafe verification URLs fail before identity creation', async () => {
+  const issue = failure('auth/email-already-in-use'), fixture = registrationFixture({ createError: issue });
+  await assert.rejects(registerAccountWithVerification({ auth: fixture.client, sdk: fixture.sdk, name: 'Customer', email: 'client@example.test', password: 'not-a-real-password', language: 'en', continueUrl: 'https://krakenpfm.ch/dashboard' }), error => error === issue);
+  assert.deepEqual(fixture.calls.map(value => value.kind), ['create']);
+  const unsafe = registrationFixture();
+  for (const continueUrl of ['https://evil.example/dashboard', 'https://krakenpfm.ch/login', 'https://krakenpfm.ch/dashboard?next=https://evil.example', 'https://krakenpfm.ch/dashboard#private-token']) {
+    await assert.rejects(registerAccountWithVerification({ auth: unsafe.client, sdk: unsafe.sdk, name: 'Customer', email: 'client@example.test', password: 'not-a-real-password', language: 'en', continueUrl }), { code: 'auth/invalid-continue-uri' });
+  }
+  assert.equal(unsafe.calls.length, 0);
+});
+
+test('verification retries require the same non-anonymous signed-in identity and skip already-verified customers', async () => {
+  const { client, sdk, person, calls } = registrationFixture();
+  for (const currentUser of [null, { uid: 'different-customer' }, { uid: person.uid }]) {
+    Object.assign(client, { currentUser });
+    const candidate = currentUser?.uid === person.uid ? { ...person, isAnonymous: true } as User : person;
+    await assert.rejects(requestAccountEmailVerification({ auth: client, sdk, person: candidate, language: 'es', continueUrl: 'https://krakenpfm.ch/es/dashboard' }), { code: 'auth/user-token-expired' });
+  }
+  Object.assign(client, { currentUser: person });
+  await requestAccountEmailVerification({ auth: client, sdk, person: { ...person, emailVerified: true } as User, language: 'es', continueUrl: 'https://krakenpfm.ch/es/dashboard' });
+  assert.equal(calls.length, 0);
+  const issue = failure('auth/too-many-requests');
+  await assert.rejects(requestAccountEmailVerification({ auth: client, sdk: { async sendEmailVerification() { throw issue; } }, person, language: 'es', continueUrl: 'https://krakenpfm.ch/es/dashboard' }), error => error === issue);
 });

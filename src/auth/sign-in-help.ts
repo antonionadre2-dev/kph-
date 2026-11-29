@@ -1,4 +1,4 @@
-import type { Auth } from 'firebase/auth';
+import type { Auth, User } from 'firebase/auth';
 
 const languages = ['de', 'en', 'es', 'pt', 'it', 'fr'] as const;
 type SignInLanguage = typeof languages[number];
@@ -8,6 +8,8 @@ export const SIGN_IN_HELP_COPY = {
   resetIntro: ['Geben Sie Ihre E-Mail-Adresse ein, um einen Link zum Zurücksetzen anzufordern.', 'Enter your email address to request a password reset link.', 'Introduzca su correo para solicitar un enlace de restablecimiento.', 'Introduza o seu e-mail para pedir uma ligação de reposição.', 'Inserisca la sua e-mail per richiedere un link di reimpostazione.', 'Saisissez votre adresse e-mail pour demander un lien de réinitialisation.'],
   resetSubmit: ['Link anfordern', 'Request reset link', 'Solicitar enlace', 'Pedir ligação', 'Richiedere il link', 'Demander le lien'],
   resetNotice: ['Falls für diese Adresse ein Konto besteht, erhalten Sie eine E-Mail zum Zurücksetzen.', 'If an account exists for this address, you will receive an email to reset your password.', 'Si existe una cuenta con esta dirección, recibirá un correo para restablecer su contraseña.', 'Se existir uma conta com este endereço, receberá um e-mail para repor a palavra-passe.', 'Se esiste un account con questo indirizzo, riceverà un’e-mail per reimpostare la password.', 'Si un compte existe pour cette adresse, vous recevrez un e-mail pour réinitialiser votre mot de passe.'],
+  emailInboxHelp: ['Prüfen Sie auch den Spamordner und ob die eingegebene E-Mail-Adresse stimmt.', 'Also check your spam folder and that the email address is correct.', 'Revise también la carpeta de correo no deseado y que la dirección sea correcta.', 'Verifique também o correio indesejado e se o endereço de e-mail está correto.', 'Controlli anche la posta indesiderata e che l’indirizzo e-mail sia corretto.', 'Vérifiez aussi les courriers indésirables et que l’adresse e-mail est correcte.'],
+  verificationPending: ['Ihr Konto wurde erstellt. Die Bestätigungs-E-Mail konnte noch nicht gesendet werden. Fordern Sie sie hier erneut an.', 'Your account was created. The verification email could not be sent yet. Request it again here.', 'Su cuenta se ha creado. Todavía no se ha podido enviar el correo de verificación. Puede solicitarlo de nuevo aquí.', 'A sua conta foi criada. Ainda não foi possível enviar o e-mail de verificação. Pode pedi-lo novamente aqui.', 'Il suo account è stato creato. Non è stato ancora possibile inviare l’e-mail di verifica. Può richiederla di nuovo qui.', 'Votre compte a été créé. L’e-mail de vérification n’a pas encore pu être envoyé. Vous pouvez le redemander ici.'],
   backToLogin: ['Zur Anmeldung', 'Back to sign in', 'Volver al acceso', 'Voltar ao início de sessão', 'Tornare all’accesso', 'Retour à la connexion'],
   invalidCredentials: ['Die Anmeldung ist nicht möglich. Prüfen Sie Ihre Angaben oder setzen Sie Ihr Passwort zurück.', 'Unable to sign in. Check your details or reset your password.', 'No se puede iniciar sesión. Revise sus datos o restablezca su contraseña.', 'Não foi possível iniciar sessão. Verifique os dados ou reponha a palavra-passe.', 'Impossibile accedere. Verifichi i dati o reimposti la password.', 'Connexion impossible. Vérifiez vos informations ou réinitialisez votre mot de passe.'],
   emailInUse: ['Wenn Sie bereits ein Konto haben, melden Sie sich an oder setzen Sie Ihr Passwort zurück.', 'If you already have an account, sign in or reset your password.', 'Si ya tiene una cuenta, inicie sesión o restablezca su contraseña.', 'Se já tiver uma conta, inicie sessão ou reponha a palavra-passe.', 'Se ha già un account, acceda o reimposti la password.', 'Si vous avez déjà un compte, connectez-vous ou réinitialisez votre mot de passe.'],
@@ -39,17 +41,20 @@ export function signInErrorKey(error: unknown): SignInErrorKey {
 }
 
 export type PasswordResetSdk = Pick<typeof import('firebase/auth'), 'sendPasswordResetEmail'>;
+export type VerificationSdk = Pick<typeof import('firebase/auth'), 'sendEmailVerification'>;
+export type RegistrationSdk = VerificationSdk & Pick<typeof import('firebase/auth'), 'createUserWithEmailAndPassword' | 'updateProfile'>;
+export type VerificationEmailStatus = 'sent' | 'pending' | 'not-needed';
 type PasswordResetOptions = { auth: Auth; sdk: PasswordResetSdk; email: string; language: string; continueUrl: string };
 const accepted = Object.freeze({ accepted: true as const });
 const resetError = (code: string) => Object.assign(new Error('Password reset request could not be completed.'), { code });
 
 /** Restrict the return destination to Kraken login or an explicit local development login. */
-function resetContinueUrl(value: string, language: SignInLanguage): string {
+function accountContinueUrl(value: string, language: SignInLanguage, route: 'login' | 'dashboard'): string {
   let url: URL;
   try { url = new URL(value); } catch { throw resetError('auth/invalid-continue-uri'); }
   const production = ['krakenpfm.ch', 'www.krakenpfm.ch'].includes(url.hostname) && url.protocol === 'https:' && !url.port;
   const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) && ['http:', 'https:'].includes(url.protocol);
-  if ((!production && !loopback) || url.username || url.password || url.hash || !/^\/(?:(?:de|en|es|pt|it|fr)\/)?login\/?$/.test(url.pathname)
+  if ((!production && !loopback) || url.username || url.password || url.hash || !new RegExp('^/(?:(?:de|en|es|pt|it|fr)/)?' + route + '/?$').test(url.pathname)
     || [...url.searchParams.keys()].some(key => key !== 'lang') || url.searchParams.getAll('lang').length > 1) throw resetError('auth/invalid-continue-uri');
   url.searchParams.set('lang', language);
   return url.href;
@@ -58,7 +63,7 @@ function resetContinueUrl(value: string, language: SignInLanguage): string {
 /** Firebase delivers and validates the reset; this helper never changes a password or grants a role. */
 export async function requestAccountPasswordReset({ auth, sdk, email, language, continueUrl }: PasswordResetOptions): Promise<typeof accepted> {
   const selected = locale(language), address = email.trim();
-  const url = resetContinueUrl(continueUrl, selected);
+  const url = accountContinueUrl(continueUrl, selected, 'login');
   if (address.length > 254 || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(address)) throw resetError('auth/invalid-email');
   auth.languageCode = selected;
   try {
@@ -69,4 +74,31 @@ export async function requestAccountPasswordReset({ auth, sdk, email, language, 
     if (code === 'auth/user-not-found' || code === 'auth/user-disabled') return accepted;
     throw error;
   }
+}
+
+/** Standard Firebase verification, shared by registration and the explicit retry button. */
+export async function requestAccountEmailVerification({ auth, sdk, person, language, continueUrl }: {
+  auth: Auth; sdk: VerificationSdk; person: User; language: string; continueUrl: string;
+}): Promise<typeof accepted> {
+  const selected = locale(language), url = accountContinueUrl(continueUrl, selected, 'dashboard');
+  if (person.isAnonymous || !person.email || auth.currentUser?.uid !== person.uid) throw resetError('auth/user-token-expired');
+  if (person.emailVerified) return accepted;
+  auth.languageCode = selected;
+  await sdk.sendEmailVerification(person, { url, handleCodeInApp: false });
+  return accepted;
+}
+
+/** An email outage cannot turn an already-created account into a failed registration. */
+export async function registerAccountWithVerification({ auth, sdk, name, email, password, language, continueUrl }: {
+  auth: Auth; sdk: RegistrationSdk; name: string; email: string; password: string; language: string; continueUrl: string;
+}): Promise<{ person: User; verificationEmail: VerificationEmailStatus }> {
+  // Validate the fixed return route before creating any identity.
+  accountContinueUrl(continueUrl, locale(language), 'dashboard');
+  const person = (await sdk.createUserWithEmailAndPassword(auth, email.trim(), password)).user;
+  try { await sdk.updateProfile(person, { displayName: name }); } catch { /* Profile editing can be retried separately. */ }
+  if (person.emailVerified) return { person, verificationEmail: 'not-needed' };
+  try {
+    await requestAccountEmailVerification({ auth, sdk, person, language, continueUrl });
+    return { person, verificationEmail: 'sent' };
+  } catch { return { person, verificationEmail: 'pending' }; }
 }

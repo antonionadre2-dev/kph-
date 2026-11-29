@@ -2,6 +2,9 @@ import React, { createContext, useState, useContext, type ReactNode, type FC, us
 import { LOCALE_LOCATION_EVENT } from '../src/locale';
 import { createAuthSession } from '../src/auth/session';
 import { isStaffIdentity, needsAuthSession } from '../src/auth/access';
+import { useTranslation } from '../i18n';
+import { publicHref } from '../src/routing/site-paths';
+import { registerAccountWithVerification, type VerificationEmailStatus } from '../src/auth/sign-in-help';
 
 interface User { name: string; email: string; uid?: string; emailVerified: boolean; staff: boolean }
 interface AuthContextType {
@@ -10,7 +13,7 @@ interface AuthContextType {
   loginWithGoogle: () => Promise<User>;
   loginWithEmailLink: (email: string, link: string) => Promise<User>;
   logout: () => Promise<void>;
-  register: (name: string, email: string, pass: string) => Promise<User>;
+  register: (name: string, email: string, pass: string, language?: string) => Promise<User & { verificationEmail: VerificationEmailStatus }>;
 }
 const AuthContext = createContext<AuthContextType | null>(null);
 type Runtime = typeof import('firebase/auth') & { auth: import('firebase/auth').Auth };
@@ -43,6 +46,7 @@ async function authenticatedUser(person: import('firebase/auth').User): Promise<
 }
 
 export const AuthProvider: FC<{ children: ReactNode }> = ({ children }) => {
+  const { language } = useTranslation();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(() => typeof window !== 'undefined' && needsAuthSession(window.location.pathname));
   const session = useRef<AuthController | null>(null);
@@ -63,12 +67,16 @@ export const AuthProvider: FC<{ children: ReactNode }> = ({ children }) => {
     return () => { controller.unmount(); window.removeEventListener(LOCALE_LOCATION_EVENT, sync); window.removeEventListener('popstate', sync); };
   }, [controller]);
   const login = (email: string, pass: string) => controller.authenticate(async sdk => (await sdk.signInWithEmailAndPassword(sdk.auth, email, pass)).user);
-  const register = (name: string, email: string, pass: string) => controller.authenticate(async sdk => {
-    const person = (await sdk.createUserWithEmailAndPassword(sdk.auth, email, pass)).user;
-    // An optional display-name update failing does not undo an already created customer account.
-    try { await sdk.updateProfile(person, { displayName: name }); } catch { /* The verified account identity remains authoritative. */ }
-    return person;
-  });
+  const register = async (name: string, email: string, pass: string, selectedLanguage = language) => {
+    let verificationEmail: VerificationEmailStatus = 'pending';
+    const user = await controller.authenticate(async sdk => {
+      const result = await registerAccountWithVerification({ auth: sdk.auth, sdk, name, email, password: pass, language: selectedLanguage,
+        continueUrl: new URL(publicHref('/dashboard', selectedLanguage), 'https://krakenpfm.ch').href });
+      verificationEmail = result.verificationEmail;
+      return result.person;
+    });
+    return { ...user, verificationEmail };
+  };
   const loginWithGoogle = () => controller.authenticate(async sdk => (await sdk.signInWithPopup(sdk.auth, new sdk.GoogleAuthProvider())).user);
   const loginWithEmailLink = createEmailLinkLogin(controller);
   const logout = () => controller.logout();

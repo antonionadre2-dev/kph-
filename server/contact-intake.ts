@@ -87,6 +87,26 @@ export function createContactIntakeHandlers(options: ContactIntakeOptions = {}):
     if (!origins.has(value)) throw new ContactIntakeError('origin_rejected', 403);
     return new URL(value);
   };
+  async function dispatch(store: ContactIntakeStore, id: string) {
+    if (!emailReady || !sender) return false;
+    const job = await store.claim(id, clock());
+    if (!job) return false;
+    try {
+      const accepted = await sender(job.envelope);
+      await store.finish(job.id, 'sent', { providerId: accepted.id, sentAt: clock() });
+    } catch (cause) {
+      const error = cause as { definitelyNotSent?: boolean; retryable?: boolean; retryAfterMs?: number };
+      if (error.definitelyNotSent && error.retryable && job.attempts < 3) await store.finish(job.id, 'queued', { dueAt: clock() + Math.max(60_000, error.retryAfterMs || 0) });
+      else await store.finish(job.id, error.definitelyNotSent ? 'failed' : 'delivery_unknown');
+    }
+    return true;
+  }
+  async function dispatchRecord(store: ContactIntakeStore, record: ContactRecord) {
+    // Serverless hosts may stop work after the response. Await transport and
+    // use the atomic claim to keep a lost-response retry from sending twice.
+    try { await dispatch(store, 'contact-received:' + record.id); }
+    catch { /* The committed request stays accepted; maintenance recovers its queue. */ }
+  }
   return {
     config: async (_req, res) => {
       responseHeaders(res);
@@ -113,6 +133,7 @@ export function createContactIntakeHandlers(options: ContactIntakeOptions = {}):
         const prior = await store.previous(key, fingerprint);
         if (prior) {
           if (!validContactReference(prior.reference)) throw new ContactIntakeError('unavailable', 503);
+          await dispatchRecord(store, prior);
           res.status(200).json({ accepted: true, reference: prior.reference }); return;
         }
         const token = req.body.turnstileToken;
@@ -132,6 +153,7 @@ export function createContactIntakeHandlers(options: ContactIntakeOptions = {}):
         }
         const saved = await store.create(key, fingerprint, record, job);
         if (!validContactReference(saved.reference)) throw new ContactIntakeError('unavailable', 503);
+        await dispatchRecord(store, saved);
         res.status(201).json({ accepted: true, reference: saved.reference });
       } catch (error) { fail(res, error); }
     },
@@ -144,17 +166,7 @@ export function createContactIntakeHandlers(options: ContactIntakeOptions = {}):
         if (!store || !sender || !emailReady) throw new ContactIntakeError('unavailable', 503);
         let processed = 0;
         for (const pending of (await store.due(clock())).slice(0, 5)) {
-          const job = await store.claim(pending.id, clock());
-          if (!job) continue;
-          try {
-            const accepted = await sender(job.envelope);
-            await store.finish(job.id, 'sent', { providerId: accepted.id, sentAt: clock() });
-          } catch (cause) {
-            const error = cause as { definitelyNotSent?: boolean; retryable?: boolean; retryAfterMs?: number };
-            if (error.definitelyNotSent && error.retryable && job.attempts < 3) await store.finish(job.id, 'queued', { dueAt: clock() + Math.max(60_000, error.retryAfterMs || 0) });
-            else await store.finish(job.id, error.definitelyNotSent ? 'failed' : 'delivery_unknown');
-          }
-          processed++;
+          if (await dispatch(store, pending.id)) processed++;
         }
         res.json({ processed });
       } catch (error) { fail(res, error); }

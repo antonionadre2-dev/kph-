@@ -3,6 +3,7 @@ import { bookingLineLabel, bookingText } from '../src/booking/uiCopy.ts';
 import { catalogs, TEMPLATE_REVISION, LEGACY_TEMPLATE_REVISION, languageForBackgroundEmail, normalizeEmailLanguage, snapshotEmailLanguage, prepareCollectionEnvelope } from '../integrations/email-collection/index.mjs';
 import { bookingTermsPresentation, termsPresentationText } from '../src/booking/termsPresentation.ts';
 import { CURRENT_TERMS_VERSION } from '../src/legal/terms-version.ts';
+import { publicHref } from '../src/routing/site-paths.ts';
 
 const clone=<T>(value:T):T=>JSON.parse(JSON.stringify(value));
 const hash=(value:string)=>crypto.createHash('sha256').update(value).digest('hex');
@@ -92,6 +93,11 @@ export function notificationForRecovery(draft:any,kind:string) {
 
 export function bookingEmailLinks(record:any,notification:any,origin:string,token:string) {
   const locale=languageForBackgroundEmail(notification.languageSnapshot);
+  // Signed-in requests are managed in the real customer area. Guest requests
+  // still require their existing capability link and must not be sent to login.
+  if(record.dashboard&&typeof record.ownerUid==='string'&&record.ownerUid){
+    return {primary:new URL(publicHref('/dashboard?tab=bookings',locale),origin).href,secondary:new URL(publicHref('/kontakt',locale),origin).href};
+  }
   const url=new URL('/quote',origin);url.searchParams.set('booking',record.bookingId);url.searchParams.set('lang',locale);url.hash=`access=${token}`;
   return {primary:url.href,secondary:new URL(`/kontakt?lang=${locale}`,origin).href};
 }

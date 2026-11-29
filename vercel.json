@@ -8,6 +8,10 @@
     {
       "path": "/api/booking/maintenance",
       "schedule": "0 8 * * *"
+    },
+    {
+      "path": "/api/contact/maintenance",
+      "schedule": "10 8 * * *"
     }
   ],
   "functions": {
