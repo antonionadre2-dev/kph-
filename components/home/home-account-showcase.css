@@ -1,0 +1,123 @@
+/* Component styles adapted from the supplied ZIP. No preview/global/header/footer rules. */
+.home-account-showcase .kraken-showcase .kraken-screens{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:stretch}
+.home-account-showcase .kraken-showcase{--kraken-navy:#082d4b;--kraken-muted:#536f82;display:grid;grid-template-columns:minmax(0,.76fr) minmax(0,1.24fr);align-items:center;gap:20px 30px;padding:26px 30px;background:linear-gradient(115deg,#f7fafc 0%,#edf6fa 100%);border:1px solid #e2edf2;border-radius:26px;color:var(--kraken-navy);font-family:Manrope,Arial,sans-serif;isolation:isolate}
+.home-account-showcase .kraken-showcase *{box-sizing:border-box}
+.home-account-showcase .kraken-showcase__features{grid-column:1/-1;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:10px 26px;list-style:none;padding:0;margin:0!important}
+.home-account-showcase .kraken-showcase__features li{display:flex;align-items:center;gap:7px;font-size:14px;font-weight:600;line-height:1.35;color:#426575}
+.home-account-showcase .kraken-showcase__features svg{width:17px;height:17px;color:#438b7d}
+.home-account-showcase .kraken-showcase__copy{min-width:0;max-width:430px;padding-left:7px}
+.home-account-showcase .kraken-showcase__eyebrow{display:flex;align-items:center;gap:9px;font-size:12px;font-weight:800;letter-spacing:.13em;line-height:1.5;color:#457b77}
+.home-account-showcase .kraken-showcase__mark{display:flex;align-items:center;justify-content:center;width:30px;height:30px;background:#e0f1ea;border-radius:9px}
+.home-account-showcase .kraken-showcase__mark svg{width:16px;height:16px}
+.home-account-showcase .kraken-showcase h2{font-size:clamp(32px,3.15vw,41px);line-height:1.13;font-weight:800;letter-spacing:-.045em;margin-top:17px;max-width:430px;text-wrap:balance}
+.home-account-showcase .kraken-showcase__description{margin-top:20px!important;font-size:16px;line-height:1.8;color:var(--kraken-muted);max-width:400px}
+.home-account-showcase .kraken-showcase__actions{display:flex;flex-wrap:wrap;align-items:center;gap:7px 20px;margin-top:23px}
+.home-account-showcase .kraken-showcase__button{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:48px;max-width:100%;padding:12px 17px;border:1px solid var(--kraken-navy);border-radius:10px;background:var(--kraken-navy);color:white!important;text-decoration:none;font-size:14px;font-weight:800;line-height:1.5;text-align:center;transition:background-color 160ms ease-out}
+.home-account-showcase .kraken-showcase__button>svg{width:18px;height:18px}
+.home-account-showcase .kraken-showcase__button:hover{background:#154c68;box-shadow:0 5px 14px #082d4b14}
+.home-account-showcase .kraken-showcase__guest{display:inline-flex;align-items:center;min-height:44px;font-size:14px;font-weight:700;color:#315e6d!important;text-decoration:underline!important;text-decoration-color:#a7c5c9!important;text-underline-offset:4px;line-height:1.5}
+.home-account-showcase .kraken-showcase__optional{margin-top:7px!important;font-size:12px;line-height:1.6;color:#49677c}
+.home-account-showcase .kraken-showcase__visual{min-width:0;align-self:center;margin:0}
+.home-account-showcase .kraken-showcase__visual figcaption{text-align:center;font-size:12px;line-height:1.6;color:#49677c;margin-top:9px}
+.home-account-showcase .kraken-showcase a:focus-visible{outline:3px solid #3b9483;outline-offset:4px}
+.home-account-showcase .kraken-showcase .screen{position:relative;display:flex;flex-direction:column;gap:6px;min-width:0;min-height:424px;padding:12px 12px 13px;border:1px solid #dbe7ee;border-radius:18px;background:#fff;box-shadow:0 5px 14px #234c6610;isolation:isolate;overflow:hidden}
+.home-account-showcase .kraken-showcase .screen-kicker{font-size:12px;line-height:1.3;font-weight:700;color:#456b7b;min-height:16px}
+.home-account-showcase .kraken-showcase .screen .screen-logo{width:96px;height:32px;object-fit:contain;margin:0 auto 3px}
+.home-account-showcase .kraken-showcase .screen .screen-house{width:100%;height:auto;aspect-ratio:370/218;display:block;flex:none;overflow:hidden}
+.home-account-showcase .kraken-showcase .screen h3.screen-heading{margin:0;font-size:16px;line-height:1.15;letter-spacing:-.035em;font-weight:800;text-wrap:pretty;overflow-wrap:break-word}
+.home-account-showcase .kraken-showcase .screen-accent{display:block;width:34px;height:3px;border-radius:2px;background:#a1e7c7;flex-shrink:0}
+.home-account-showcase .kraken-showcase .screen-sub{font-size:12px;line-height:1.35;color:#536a7b}
+.home-account-showcase .kraken-showcase .screen-field{display:flex;flex-direction:column;gap:3px;min-width:0}
+.home-account-showcase .kraken-showcase .screen-field__label{font-size:12px;line-height:1.3;font-weight:700;color:#153c55}
+.home-account-showcase .kraken-showcase .screen-field__value{display:flex;gap:5px;align-items:center;min-width:0;min-height:27px;padding:4px 6px;border:1px solid #cbd8e0;border-radius:6px;font-size:12px;line-height:1.3;color:#405d70;background:#fff}
+.home-account-showcase .kraken-showcase .screen-field__value>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.home-account-showcase .kraken-showcase .screen-field__value svg{width:13px;height:13px;flex-shrink:0}
+.home-account-showcase .kraken-showcase .screen-button{display:flex;align-items:center;justify-content:center;min-height:33px;padding:7px 6px;background:#082d4b;border-radius:6px;font-size:12px;font-weight:800;line-height:1.3;text-align:center;color:#fff;overflow-wrap:break-word}
+.home-account-showcase .kraken-showcase .screen .screen-kai{display:block;object-fit:contain;width:94px;height:94px;max-width:100%;margin:auto auto -9px}
+.home-account-showcase .kraken-showcase .screen--register::before{content:'';position:absolute;z-index:-1;width:145%;height:85px;bottom:-49px;left:-6%;background:#e6faf3;border-radius:50%;transform:rotate(-16deg)}
+.home-account-showcase .kraken-showcase .screen-consent{display:flex;align-items:flex-start;gap:5px;font-size:12px;line-height:1.35;color:#506878}
+.home-account-showcase .kraken-showcase .screen-consent>span:first-child{display:block;flex-shrink:0;width:12px;height:12px;border:1px solid #a5b7c5;border-radius:3px;margin-top:2px}
+.home-account-showcase .kraken-showcase .screen--register>.screen-button,.home-account-showcase .kraken-showcase .screen--home>.screen-button{margin-top:auto}
+.home-account-showcase .kraken-showcase .screen-cleaning{display:grid;gap:4px;padding:5px;background:#eafaf3;border:1px solid #d7f2e7;border-radius:8px}
+.home-account-showcase .kraken-showcase .screen-cleaning>div{display:flex;align-items:center;justify-content:space-between;gap:5px;min-height:22px;padding:3px 5px;background:#d8f6e9;border-radius:5px;font-size:12px;line-height:1.25;color:#255649}
+.home-account-showcase .kraken-showcase .screen-cleaning svg{width:13px;height:13px}
+.home-account-showcase .kraken-showcase .screen-cleaning span{min-width:0;overflow-wrap:break-word}
+@media(max-width:1100px){
+.home-account-showcase .kraken-showcase{padding:24px;gap:18px 20px;grid-template-columns:minmax(0,.7fr) minmax(0,1.3fr)}
+.home-account-showcase .kraken-showcase__copy{padding-left:0}
+.home-account-showcase .kraken-showcase h2{font-size:33px}
+.home-account-showcase .kraken-showcase__features{gap:9px 18px}
+.home-account-showcase .kraken-showcase .screen{padding:10px 9px;gap:5px}
+.home-account-showcase .kraken-showcase .screen h3.screen-heading{font-size:15px}
+.home-account-showcase .kraken-showcase .screen .screen-logo{width:80px;height:28px}
+.home-account-showcase .kraken-showcase .screen .screen-kai{width:82px;height:82px}
+.home-account-showcase .kraken-showcase .screen-kicker{font-size:12px}
+.home-account-showcase .kraken-showcase__actions{gap:5px 16px}
+}
+@media(max-width:900px) and (min-width:761px){
+.home-account-showcase .kraken-showcase{grid-template-columns:1fr;gap:22px}
+.home-account-showcase .kraken-showcase__copy{max-width:none}
+.home-account-showcase .kraken-showcase__description{max-width:600px}
+.home-account-showcase .kraken-showcase h2{max-width:600px}
+.home-account-showcase .kraken-showcase .kraken-screens{max-width:670px;margin-inline:auto}
+.home-account-showcase .kraken-showcase .screen{min-height:400px}
+.home-account-showcase .kraken-showcase__features{justify-content:flex-start}
+}
+@media(max-width:760px){
+.home-account-showcase .kraken-showcase{display:flex;flex-direction:column;align-items:stretch;gap:18px;padding:21px 17px 17px;border-radius:21px}
+.home-account-showcase .kraken-showcase__features{display:grid;grid-template-columns:1fr 1fr;gap:10px 10px;order:1;margin-top:-4px!important}
+.home-account-showcase .kraken-showcase__features li{font-size:12px;line-height:1.45;align-items:flex-start;gap:6px;min-width:0}
+.home-account-showcase .kraken-showcase__features svg{width:15px;height:15px;margin-top:1px}
+.home-account-showcase .kraken-showcase__copy{max-width:none;order:0}
+.home-account-showcase .kraken-showcase__eyebrow{font-size:12px;letter-spacing:.12em}
+.home-account-showcase .kraken-showcase__mark{width:27px;height:27px}
+.home-account-showcase .kraken-showcase h2{font-size:30px;line-height:1.13;max-width:420px;margin-top:12px;text-wrap:pretty}
+.home-account-showcase .kraken-showcase__description{font-size:16px;line-height:1.65;margin-top:14px!important;max-width:490px}
+.home-account-showcase .kraken-showcase__actions{gap:3px 15px;margin-top:15px}
+.home-account-showcase .kraken-showcase__button{min-height:46px;padding:11px 13px;font-size:14px;gap:7px}
+.home-account-showcase .kraken-showcase__guest{font-size:14px;min-height:44px}
+.home-account-showcase .kraken-showcase__optional{margin-top:4px!important}
+.home-account-showcase .kraken-showcase__visual{width:calc(100% + 10px);margin:0 -5px;order:2}
+.home-account-showcase .kraken-showcase__visual figcaption{font-size:12px;margin-top:8px}
+.home-account-showcase .kraken-showcase .kraken-screens{gap:5px}
+.home-account-showcase .kraken-showcase .screen{padding:8px 6px;gap:7px;min-height:270px;border-radius:11px}
+.home-account-showcase .kraken-showcase .screen-kicker{display:none}
+.home-account-showcase .kraken-showcase .screen .screen-logo{width:65px;max-width:100%;height:24px;margin-bottom:2px}
+.home-account-showcase .kraken-showcase .screen h3.screen-heading{font-size:13px;line-height:1.18;letter-spacing:-.035em}
+.home-account-showcase .kraken-showcase .screen-sub{font-size:12px;line-height:1.3}
+.home-account-showcase .kraken-showcase .screen-accent{width:23px;height:3px}
+.home-account-showcase .kraken-showcase .screen-button{font-size:12px;line-height:1.3;padding:6px 3px;min-height:38px;border-radius:5px}
+.home-account-showcase .kraken-showcase .screen-access-house,.home-account-showcase .kraken-showcase .screen-access-sub,.home-account-showcase .kraken-showcase .screen-access-email,.home-account-showcase .kraken-showcase .screen-register-detail,.home-account-showcase .kraken-showcase .screen-consent,.home-account-showcase .kraken-showcase .screen-home-detail,.home-account-showcase .kraken-showcase .screen--home>.screen-sub{display:none!important}
+.home-account-showcase .kraken-showcase .screen--register>.screen-sub{font-size:12px;line-height:1.3}
+.home-account-showcase .kraken-showcase .screen .screen-kai{width:80px;height:100px;margin:auto auto -7px}
+.home-account-showcase .kraken-showcase .screen-field__label{font-size:12px}
+.home-account-showcase .kraken-showcase .screen-field__value{font-size:12px;padding:5px 3px;gap:3px;min-height:28px}
+.home-account-showcase .kraken-showcase .screen-field__value svg{display:none}
+.home-account-showcase .kraken-showcase .screen-field__value>span{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:break-word}
+.home-account-showcase .kraken-showcase .screen-language-field{margin-top:4px}
+.home-account-showcase .kraken-showcase .screen--register>.screen-button{margin-top:auto}
+.home-account-showcase .kraken-showcase .screen .screen-house{margin:3px -1px;width:calc(100% + 2px)}
+.home-account-showcase .kraken-showcase .screen-cleaning{gap:4px;padding:4px 3px;border-radius:6px;margin-top:6px}
+.home-account-showcase .kraken-showcase .screen-cleaning>div{font-size:12px;padding:3px 1px;gap:2px;min-height:25px}
+.home-account-showcase .kraken-showcase .screen-cleaning svg{display:none}
+}
+@media(prefers-reduced-motion:reduce){
+.home-account-showcase .kraken-showcase__button{transition:none}
+}
+/* The live route already provides Manrope and its responsive container. */
+.kraken-home .home-account-showcase.container{margin-bottom:44px}
+.home-account-showcase .kraken-showcase :is(p,h2,h3,figure){margin-bottom:0}
+.home-account-showcase .kraken-showcase svg{display:block;flex-shrink:0}
+.home-account-showcase .kraken-showcase__eyebrow,
+.home-account-showcase .kraken-showcase__optional,
+.home-account-showcase .kraken-showcase__visual figcaption{font-size:14px}
+.home-account-showcase .kraken-showcase h2{margin-bottom:0}
+.home-account-showcase .kraken-showcase .screen-house{object-fit:contain}
+.home-account-showcase .kraken-showcase__visual{margin:0}
+@media(max-width:760px){
+ .kraken-home .home-account-showcase.container{margin-bottom:28px}
+ .home-account-showcase .kraken-showcase__features li{font-size:14px}
+ .home-account-showcase .kraken-showcase__optional,
+ .home-account-showcase .kraken-showcase__visual figcaption{font-size:14px}
+ .home-account-showcase .kraken-showcase__visual{margin:0 -5px}
+}

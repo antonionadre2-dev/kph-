@@ -10,6 +10,7 @@ import { getRouteDisposition } from '../src/routing/route-policy.ts';
 import { publicHref } from '../src/routing/site-paths.ts';
 import { parsePath } from '../src/routing/router.ts';
 import { businessHoursLabel } from '../src/config/business-hours.mjs';
+import { getBusinessProfileFaqs } from '../src/content/business-profile.ts';
 
 const languages = ['de', 'en', 'es', 'pt', 'it', 'fr'];
 const services = ['window-cleaning', 'daily-cleaning', 'deep-cleaning', 'end-of-tenancy', 'moving-furniture'];
@@ -35,8 +36,10 @@ test('Home keeps the scene and three steps but moves the complete Transit experi
     assert.ok(/class="[^"]*\bscene-room\b/.test(home), language + ': home scene remains');
     assert.doesNotMatch(home, /id="umzug"|id="cargoFrame"|id="cargoMeasurements"|id="vanInside"/);
     assert.match(home, /class="why-process-steps"/);
-    const faqs = home.slice(home.indexOf('<section class="faq-section'));
-    assert.equal((faqs.match(/<details\b/g) || []).length, 5);
+    const faqs = home.match(/<section class="faq-section\b[\s\S]*?<\/section>/)?.[0];
+    assert.ok(faqs);
+    assert.equal((faqs.match(/<details\b/g) || []).length, 4);
+    for(const faq of getBusinessProfileFaqs(language)){assert.ok(text(faqs).includes(faq.question));assert.ok(text(faqs).includes(faq.answer));}
     assert.ok(home.indexOf('id="hero-title"') < home.indexOf('id="home-prices-title"'));
     assert.ok(home.indexOf('id="home-prices-title"') < home.indexOf('id="warum-kraken"'));
     assert.ok(home.indexOf('id="warum-kraken"') < home.indexOf('class="faq-section'));

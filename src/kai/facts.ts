@@ -1,4 +1,5 @@
-import { homeText, normalizeHomeLanguage, type HomeLanguage } from '../../components/home/homeTranslations.ts';
+import { normalizeHomeLanguage, type HomeLanguage } from '../../components/home/homeTranslations.ts';
+export { getBusinessProfileFaqs as getHomeFaqs } from '../content/business-profile.ts';
 import { publicPolicyContent, END_OF_TENANCY_INCLUDED } from './policyContent.ts';
 import type { KaiService } from './types.ts';
 import { kaiPolicySummary } from './policy-summaries.ts';
@@ -111,16 +112,4 @@ const questions: Record<KaiFactTopic, Row> = {
 export function getKaiFaqs(language: unknown, topics: readonly KaiFactTopic[] = KAI_FACT_TOPICS, service?: KaiService | null) {
   const locale = normalizeHomeLanguage(language);
   return topics.map(topic => ({ question: localized(questions[topic], locale), ...getKaiFact(topic, locale, service), termsSection: ({guarantee:9,payment:4,cancellation:7,preparation:6} as Partial<Record<KaiFactTopic,number>>)[topic] }));
-}
-
-const HOME_FAQS = [
-  ['Übernehmen Sie auch kleine Aufträge?', 'Ja. Wir konzentrieren uns auf Privathaushalte, Wohnungen bis 5.5 Zimmer und kleine Umzüge. Auch eine einzelne Fensterreinigung oder eine einmalige Grundreinigung können Sie anfragen.'],
-  ['Wie plane ich meinen Auftrag?', "Wählen Sie im Rechner die gewünschte Leistung und geben Sie die Details zu Ihrer Wohnung oder Ihrem Umzug an. Halten Sie Adresse, Zimmerzahl oder benötigte Stunden und Ihren Wunschtermin bereit. Wählen Sie nur die Extras, die Sie tatsächlich benötigen. Besondere Zugänge und offene Fragen gehören in die Nachricht. Prüfen Sie vor dem Absenden Ihre Angaben, den angezeigten Preis und die Bedingungen. Kraken bestätigt anschliessend den Termin; beim Absenden wird noch nichts belastet."],
-  ['Welches Fahrzeug nutzen Sie für kleine Umzüge?', 'Wir nutzen einen Ford Transit. Teilen Sie uns mit, welche Möbel und Kartons transportiert werden sollen und wie die Zugänge aussehen. So können wir Fahrzeug, Helfer und benötigte Fahrten passend abstimmen.'],
-];
-/** Public FAQ content shared by visible Home and deferred SEO, without an SEO graph dependency. */
-export function getHomeFaqs(language: string): {question:string;answer:string;termsSection?:number}[] {
-  const basics = HOME_FAQS.map(([question,answer]) => ({question:homeText(language,question),answer:homeText(language,answer)}));
-  const policy = publicPolicyContent(normalizeHomeLanguage(language));
-  return [...basics.slice(0, 2), ...getKaiFaqs(language, ['payment', 'cancellation', 'guarantee']).map(({question, answer, termsSection}) => ({question, answer: termsSection === 9 ? policy.guaranteeScope : answer, termsSection}))];
 }

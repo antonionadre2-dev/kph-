@@ -1,6 +1,7 @@
 import { localText } from './local-translations.ts';
 import { getKaiFaqs, type KaiFactTopic } from '../kai/facts.ts';
 export { getHomeFaqs } from '../kai/facts.ts';
+export { getBusinessProfileFaqs } from '../content/business-profile.ts';
 import type { KaiService } from '../kai/types.ts';
 const faqAnswers = {
   windows: {

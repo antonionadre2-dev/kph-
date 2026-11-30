@@ -13,6 +13,7 @@ import { getContactCopy } from '../contact/contact-copy.ts';
 import { getTermsUiCopy } from '../legal/terms-tools.ts';
 import { getImpressumMetadata } from '../legal/impressum-metadata.ts';
 import { businessOpeningHoursSpecification } from '../config/business-hours.mjs';
+import { getBusinessProfileCopy, getBusinessProfileFaqs } from '../content/business-profile.ts';
 
 export { normalizeCanonicalPath } from '../../seoConfig.ts';
 
@@ -115,6 +116,7 @@ export function getPageSeo(pathOrUrl: string, language?: string): PageSeo {
     '@id': businessId,
     name: SITE_IDENTITY.shortName,
     alternateName: SITE_IDENTITY.shortName,
+    description: getBusinessProfileCopy(locale).summary,
     url: `${origin}/`,
     logo: origin + SITE_IDENTITY.logoPath,
     image: origin + SITE_IDENTITY.imagePath,
@@ -143,7 +145,7 @@ export function getPageSeo(pathOrUrl: string, language?: string): PageSeo {
     about: { '@id': businessId },
   };
   const schema: StructuredData[] = [website, business, page];
-  let visibleFaqs = legacyPath === '/kontakt' ? getContactCopy(locale).faqs : canonicalPath === '/' ? getHomeFaqs(locale) : getRegionalPageMetadata(canonicalPath,locale)?.faqs;
+  let visibleFaqs = legacyPath === '/kontakt' ? getContactCopy(locale).faqs : canonicalPath === '/' ? getHomeFaqs(locale) : canonicalPath === '/leistungen' ? getBusinessProfileFaqs(locale) : getRegionalPageMetadata(canonicalPath,locale)?.faqs;
   if (canonicalPath !== '/') {
     const breadcrumbs: { name: string; item: string }[] = [
       { name: SITE_IDENTITY.shortName, item: localizedCanonicalUrl('/', locale) },

@@ -9,7 +9,7 @@ import { getPublicPriceOffers } from '../src/booking/publicPricing.ts';
 import { publicPriceText } from '../src/booking/publicPricingCopy.ts';
 import { homeText } from '../components/home/homeTranslations.ts';
 import { publicHref } from '../src/routing/site-paths.ts';
-import { getKaiFact } from '../src/kai/facts.ts';
+import { getBusinessProfileFaqs } from '../src/content/business-profile.ts';
 import { getBrandTranslation, KRAKEN_COMPANY_DESCRIPTOR } from '../src/i18n/public-translations.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -56,11 +56,16 @@ test('the first homepage action sells the calculated move-out package with the r
     assert.ok(main.includes(escapeMarkup(publicPolicyContent(language).guaranteeScope)));
     assert.ok(main.includes('href="'+publicHref('/terms#agb-9',language)+'"'));
     // The guarantee/insurance marketing blocks cannot make blanket 100% claims.
-    // The shared FAQ separately reproduces the legitimate existing cancellation charge of 100%.
+    // The legal FAQ separately describes actual payment obligations rather than
+    // using a percentage as an unconditional marketing guarantee.
     const marketing=main.slice(0,main.indexOf('<section class="faq-section'));
     assert.ok(marketing.length>0);
     assert.doesNotMatch(marketing.replace(/<style\b[^>]*>[\s\S]*?<\/style>/g,'').replace(/<[^>]+>/g,''), /100\s*%/);
-    assert.ok(main.includes(escapeMarkup(getKaiFact('cancellation',language).answer)));
+    const faqs=getBusinessProfileFaqs(language);
+    assert.deepEqual(faqs.map(faq=>faq.id),['price','guarantee','areas','payment']);
+    for(const faq of faqs){assert.ok(main.includes(escapeMarkup(faq.question)));assert.ok(main.includes(escapeMarkup(faq.answer)));}
+    assert.ok(main.includes('href="'+publicHref('/terms#agb-4',language)+'"'));
+    assert.ok(faqs.find(faq=>faq.id==='payment').answer.startsWith(publicPolicyContent(language).prepayment));
     assert.ok(main.includes(escapeMarkup(publicPolicyContent(language).guaranteeScope)));
     assert.doesNotMatch(main, /AggregateRating|itemtype="[^"]*Review/);
   }
@@ -79,10 +84,18 @@ test('header, home and footer advertise the current business and link to the Zur
     assert.ok(strip?.includes('href="'+publicHref('/quote?service=end',language).replace(/&/g,'&amp;')+'"'));
     assert.ok(strip?.includes(homeText(language,'Offerte berechnen')));
     for (const html of [home,footer]) assert.ok(html.includes('href="'+publicHref('/umzugsreinigung/zuerich',language)+'"'));
-    // Composite layers repeat one labelled illustration; they are intentionally decorative.
-    for (const [tag] of home.matchAll(/<img\b[^>]*>/g)) {
-      assert.match(tag,/alt="[^"]*"/);
-      if (tag.includes('alt=""')) assert.match(tag,/aria-hidden="true"/);
+    // Walk the generated SSR tags: aria-hidden is inherited by a decorative
+    // group, while an empty alt outside such a group still needs its own flag.
+    const ancestors=[],voidTags=new Set(['area','base','br','col','embed','hr','img','input','link','meta','param','source','track','wbr']);
+    for (const [tag,name] of home.matchAll(/<\/?([A-Za-z][\w:-]*)\b[^>]*>/g)) {
+      const lower=name.toLowerCase();
+      if(tag.startsWith('</')){const index=ancestors.findLastIndex(item=>item.name===lower);if(index>=0)ancestors.splice(index);continue;}
+      const hidden=/\baria-hidden="true"/.test(tag);
+      if(lower==='img'){
+        assert.match(tag,/alt="[^"]*"/);
+        if(tag.includes('alt=""'))assert.ok(hidden||ancestors.some(item=>item.hidden),tag+' must be hidden itself or by an actual ancestor');
+      }
+      if(!voidTags.has(lower)&&!tag.endsWith('/>'))ancestors.push({name:lower,hidden});
     }
     assert.doesNotMatch(home,/ß/);
   }

@@ -35,8 +35,9 @@ test('Kai and FAQs reuse the actual six-language legal guarantee and cancellatio
     assert.equal(getKaiFact('guarantee',language).answer,policy.guarantee,language);
     assert.equal(getKaiFact('cancellation',language).answer,kaiPolicySummary('cancellation',language),language);
     const faqs = getHomeFaqs(language);
-    assert.equal(faqs.length, 5);
-    for (const topic of ['payment', 'cancellation'] as const) assert.ok(faqs.some(faq => faq.answer === getKaiFact(topic, language).answer), `${language}: ${topic}`);
+    assert.equal(faqs.length, 4);
+    assert.ok(faqs.some(faq=>faq.id==='payment'&&faq.answer.startsWith(policy.prepayment)&&faq.termsSection===4),language);
+    assert.ok(getServicePageFaqs('end',language).some(faq=>faq.answer===getKaiFact('cancellation',language).answer),`${language}: service cancellation remains available`);
     assert.ok(faqs.some(faq => faq.answer === policy.guaranteeScope && faq.termsSection === 9), language);
   }
 });

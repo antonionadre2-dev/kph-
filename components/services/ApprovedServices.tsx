@@ -11,6 +11,7 @@ import KrakenServiceIcon from '../KrakenServiceIcon';
 import {getKaiFaqs} from '../../src/kai/facts';
 import { mediaAsset, responsiveImage } from '../../src/media/images';
 import { publicHref } from '../../src/routing/site-paths';
+import { getBusinessProfileCopy } from '../../src/content/business-profile';
 import '../home/approved-home.css';
 import '../home/responsive-fixes.css';
 import '../home/home-language.css';
@@ -30,6 +31,7 @@ const supportedService = (value: string | undefined): value is HomeService => !!
 /** Pure page body: the same substantive markup is used for HTTP HTML and React navigation. */
 export function ServicesContent({ language, onNavigate = () => {} }: { language: string; onNavigate?: (path: string) => void }) {
   const t = (source: string) => servicesText(language, source);
+  const profile = getBusinessProfileCopy(language);
   const rootRef = useRef<HTMLElement>(null);
   const [activeService, setActiveService] = useState<HomeService>('windows');
   const [constructionOpen,setConstructionOpen] = useState(false);
@@ -153,7 +155,7 @@ export function ServicesContent({ language, onNavigate = () => {} }: { language:
     <section className="services-section service-explorer section container" id="leistungen" aria-labelledby="services-title">
       <div className="service-intro">
         <div><p className="eyebrow">{t("Die passende Hilfe für Sie")}</p><h2 id="services-title">{t("Was dürfen wir")}<br /><span>{t("Ihnen abnehmen?")}</span></h2></div>
-        <p>{t("Ob einmalig, regelmässig oder vor einem neuen Anfang: Hier erfahren Sie, was zu Ihrem Auftrag passt. Den gewünschten Umfang planen Sie anschliessend im Rechner.")}</p>
+        <p>{profile.description}</p>
       </div>
       <div className="service-explorer-layout">
         <div className="service-scene-column">
@@ -175,7 +177,7 @@ export function ServicesContent({ language, onNavigate = () => {} }: { language:
             <summary><h3><span className="service-glyph"><KrakenServiceIcon name="windows" className="icon brand-service-icon" size={34} /></span><span className="service-summary-text"><span>{t("Fensterreinigung")}</span><span className="service-benefit">{t("Klare Sicht. Ein helleres Zuhause.")}</span></span><span className="service-detail-toggle"><svg className="icon" aria-hidden="true"><use href="#i-plus"></use></svg></span></h3></summary>
             <div className="service-detail-body">
               <div className="service-inline-scene service-scene-windows" aria-hidden="true"><img {...responsiveImage('/home-approved/assets/service-windows-v5.webp','(max-width:760px) 100vw, 50vw')} alt="" width="1254" height="1254" loading="lazy" decoding="async" /></div>
-              <p>{t("Einzelne Fenster oder die ganze Wohnung: Wir helfen Ihnen, wieder freie Sicht zu bekommen. Unsere Fensterreinigung für Privathaushalte richtet sich auch an kleine Aufträge. Glasflächen, Rahmen und Fensterbänke stimmen wir auf Ihren Bedarf ab. Welche Innen- und Aussenseiten gereinigt werden können, klären wir anhand der Zugänglichkeit.")}</p>
+              <p>{profile.services.windows.description}</p>
               <ul className="service-scope"><li>{t("Einzelne Fenster oder mehrere Räume")}</li><li>{t("Glas, Rahmen und Fensterbänke nach Absprache")}</li><li>{t("Umfang und Erreichbarkeit vorab klären")}</li></ul>
               <p className="service-preparation"><strong>{t("Für Ihre Anfrage:")}</strong>{" "}{t("Anzahl, Grösse und Zugänglichkeit der Fenster.")}</p>
               <a className="button button-navy" data-service="windows" data-calculator="" href={serviceHref('windows')}>{t("Fensterreinigung berechnen")}</a>
@@ -185,7 +187,7 @@ export function ServicesContent({ language, onNavigate = () => {} }: { language:
             <summary><h3><span className="service-glyph"><KrakenServiceIcon name="endOfTenancy" className="icon brand-service-icon" size={34} /></span><span className="service-summary-text"><span>{t("Umzugsreinigung")}</span><span className="service-benefit">{t("Eine Aufgabe weniger vor der Abgabe.")}</span></span><span className="service-detail-toggle"><svg className="icon" aria-hidden="true"><use href="#i-plus"></use></svg></span></h3></summary>
             <div className="service-detail-body">
               <div className="service-inline-scene service-scene-end" aria-hidden="true"><img {...responsiveImage('/home-approved/assets/service-end-v5.webp','(max-width:760px) 100vw, 50vw')} alt="" width="1254" height="1254" loading="lazy" decoding="async" /></div>
-              <p>{t("Der Auszug steht an? Wir übernehmen die Endreinigung Ihrer Wohnung bis 5.5 Zimmer und besprechen, was für die Wohnungsabgabe gereinigt werden soll. Küche, Bad, Böden und weitere Bereiche planen wir nach dem vereinbarten Umfang. Anforderungen Ihrer Verwaltung und besondere Verschmutzungen können Sie bei der Anfrage angeben.")}</p>
+              <p>{profile.services.end.description}</p>
               <ul className="service-scope"><li>{t("Endreinigung für private Mietwohnungen")}</li><li>{t("Küche, Bad und Wohnräume nach Vereinbarung")}</li><li>{t("Anforderungen zur Wohnungsabgabe berücksichtigen")}</li></ul>
               <p className="service-preparation"><strong>{t("Für Ihre Anfrage:")}</strong>{" "}{t("Zimmerzahl, Zustand und gewünschter Reinigungstermin.")}</p>
               <a className="button button-navy" data-service="end" data-calculator="" href={serviceHref('end')}>{t("Umzugsreinigung berechnen")}</a>
@@ -195,7 +197,7 @@ export function ServicesContent({ language, onNavigate = () => {} }: { language:
             <summary><h3><span className="service-glyph"><KrakenServiceIcon name="regular" className="icon brand-service-icon" size={34} /></span><span className="service-summary-text"><span>{t("Regelmässige Reinigung")}</span><span className="service-benefit">{t("Weniger auf der Liste. Mehr vom Tag.")}</span></span><span className="service-detail-toggle"><svg className="icon" aria-hidden="true"><use href="#i-plus"></use></svg></span></h3></summary>
             <div className="service-detail-body">
               <div className="service-inline-scene service-scene-regular" aria-hidden="true"><img {...responsiveImage('/home-approved/assets/service-regular-v5.webp','(max-width:760px) 100vw, 50vw')} alt="" width="1254" height="1254" loading="lazy" decoding="async" /></div>
-              <p>{t("Ein gepflegtes Zuhause, auch wenn der Alltag voll ist. Unsere regelmässige Wohnungsreinigung entlastet Sie bei wiederkehrenden Aufgaben. Wir besprechen Ihre Prioritäten, die Räume und den gewünschten Rhythmus. Ob Küche, Bad, Böden oder Oberflächen: Sie bestimmen mit, welche Arbeiten Ihnen im Haushalt am meisten helfen.")}</p>
+              <p>{profile.services.regular.description}</p>
               <ul className="service-scope"><li>{t("Haushaltsreinigung für Wohnungen bis 5.5 Zimmer")}</li><li>{t("Aufgaben und Reinigungsrhythmus nach Absprache")}</li><li>{t("Unterstützung passend zu Ihrem Alltag")}</li></ul>
               <p className="service-preparation"><strong>{t("Für Ihre Anfrage:")}</strong>{" "}{t("Wohnungsgrösse, gewünschte Häufigkeit und Prioritäten.")}</p>
               <a className="button button-navy" data-service="regular" data-calculator="" href={serviceHref('regular')}>{t("Regelmässige Reinigung berechnen")}</a>
@@ -205,7 +207,7 @@ export function ServicesContent({ language, onNavigate = () => {} }: { language:
             <summary><h3><span className="service-glyph"><KrakenServiceIcon name="deep" className="icon brand-service-icon" size={34} /></span><span className="service-summary-text"><span>{t("Grundreinigung")}</span><span className="service-benefit">{t("Ein frischer Anfang für Ihre Räume.")}</span></span><span className="service-detail-toggle"><svg className="icon" aria-hidden="true"><use href="#i-plus"></use></svg></span></h3></summary>
             <div className="service-detail-body">
               <div className="service-inline-scene service-scene-deep" aria-hidden="true"><img {...responsiveImage('/home-approved/assets/service-deep-v5.webp','(max-width:760px) 100vw, 50vw')} alt="" width="1254" height="1254" loading="lazy" decoding="async" /></div>
-              <p>{t("Manchmal braucht Ihr Zuhause mehr Aufmerksamkeit als bei der üblichen Reinigung. Mit einer Grundreinigung gehen wir die vereinbarten Bereiche intensiver an – etwa Küche, Bad oder häufig genutzte Oberflächen. Für einen Frühlingsputz, eine einmalige Auffrischung oder gezielte Unterstützung: Beschreiben Sie uns, was gründlicher gereinigt werden soll.")}</p>
+              <p>{profile.services.deep.description}</p>
               <ul className="service-scope"><li>{t("Intensivreinigung einzelner Bereiche oder der Wohnung")}</li><li>{t("Schwerpunkte und Verschmutzungen vorab besprechen")}</li><li>{t("Einmalige Hilfe passend zu Ihrem Bedarf")}</li></ul>
               <p className="service-preparation"><strong>{t("Für Ihre Anfrage:")}</strong>{" "}{t("Betroffene Räume, Zustand und gewünschte Schwerpunkte.")}</p>
               <a className="button button-navy" data-service="deep" data-calculator="" href={serviceHref('deep')}>{t("Grundreinigung berechnen")}</a>
@@ -219,7 +221,7 @@ export function ServicesContent({ language, onNavigate = () => {} }: { language:
             <summary><h3><span className="service-glyph"><KrakenServiceIcon name="moving" className="icon brand-service-icon" size={34} /></span><span className="service-summary-text"><span>{t("Kleine Umzüge")}</span><span className="service-benefit">{t("Ein paar Möbel. Ein neuer Anfang.")}</span></span><span className="service-detail-toggle"><svg className="icon" aria-hidden="true"><use href="#i-plus"></use></svg></span></h3></summary>
             <div className="service-detail-body">
               <div className="service-inline-scene service-scene-moving" aria-hidden="true"><img {...responsiveImage('/home-approved/assets/service-moving-v6.webp','(max-width:760px) 100vw, 50vw')} alt="" width="1254" height="1254" loading="lazy" decoding="async" /><svg className="service-brand-overlay" viewBox="0 0 1254 1254" aria-hidden="true" focusable="false"><g transform="translate(780 457) skewY(3.8) scale(1 0.92)"><svg width="220" height="95" viewBox="0 280 1024 445" overflow="hidden"><image href={mediaAsset('/home-approved/assets/logo.webp',320)} width="1024" height="1024"></image></svg></g><g transform="translate(340 756) skewY(-6) scale(1 1)"><svg width="43" height="19" viewBox="0 280 1024 445" overflow="hidden"><image href={mediaAsset('/home-approved/assets/logo.webp',320)} width="1024" height="1024"></image></svg></g><g transform="translate(345 835) skewY(-6) scale(1 1)"><svg width="60" height="26" viewBox="0 280 1024 445" overflow="hidden"><image href={mediaAsset('/home-approved/assets/logo.webp',320)} width="1024" height="1024"></image></svg></g></svg></div>
-              <p>{t("Sie zügeln mit wenig Hausrat oder möchten einzelne Möbel und Kartons transportieren lassen? Für Ihren Kleinumzug nutzen wir einen Ford Transit. Wir stimmen den Möbeltransport auf Start, Ziel und Zugänge ab. Welcher Arbeitsaufwand und wie viele Fahrten nötig sind, klären wir anhand Ihres Umzugsguts.")}</p>
+              <p>{profile.services.moving.description}</p>
               <ul className="service-scope"><li>{t("Einzelne Möbel, Kartons und kleine Haushalte")}</li><li>{t("Transport mit einem Ford Transit")}</li><li>{t("Strecke, Helferbedarf und Zugänge gemeinsam planen")}</li></ul>
               <section className="service-cargo-specs" aria-labelledby="service-cargo-title">
                 <h4 id="service-cargo-title">{t("So viel Platz hat der Laderaum.")}</h4>
@@ -257,9 +259,9 @@ export function ServicesContent({ language, onNavigate = () => {} }: { language:
       <details><summary>{t("Welche Angaben brauche ich für einen kleinen Umzug?")}<svg className="icon" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p>{t("Hilfreich sind Start und Ziel, eine Liste der Möbel und Kartons sowie Angaben zu Stockwerken, Lift und Parkmöglichkeiten. Arbeitsaufwand, Strecke und Zugänge fliessen in die Planung ein. Den verfügbaren Platz im Ford Transit und die benötigten Fahrten klären wir anhand Ihrer Angaben.")}{" "}<a href={serviceHref('moving')} data-service="moving" data-calculator="">{t("Kleinen Umzug berechnen")}</a></p></details>
       <details><summary>{t("Wie plane ich meinen Auftrag?")}<svg className="icon" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p>{t("Wählen Sie im Rechner die gewünschte Leistung und geben Sie die Details zu Ihrer Wohnung oder Ihrem Umzug an.")}{" "}<a href={quoteHref} data-calculator="">{t("Zum Service-Rechner")}</a></p></details>
       <details><summary>{t("Wird Mehrwertsteuer verrechnet?")}<svg className="icon" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p>{t("Es wird keine Mehrwertsteuer verrechnet. Die Angaben zu Ihrem Auftrag erhalten Sie im Rechner und in Ihrer persönlichen Bestätigung.")}</p></details>
-      <details><summary>{t("In welchen Regionen ist Kraken tätig?")}<svg className="icon" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p>{t("Wir unterstützen Privathaushalte in Zürich, Schaffhausen und Winterthur. Geben Sie Ihre Postleitzahl an, damit wir Ihren Auftrag und die Anfahrt gemeinsam prüfen können.")}</p></details>
       <details><summary>{t("Welches Fahrzeug nutzen Sie für kleine Umzüge?")}<svg className="icon" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p>{t("Wir nutzen einen Ford Transit. Teilen Sie uns mit, welche Möbel und Kartons transportiert werden sollen und wie die Zugänge aussehen. So können wir Fahrzeug, Helfer und benötigte Fahrten passend abstimmen.")}</p></details>
-      {getKaiFaqs(language,['payment','cancellation','guarantee','preparation']).map(faq=><details key={faq.question}><summary>{faq.question}<svg className="icon" aria-hidden="true"><use href="#i-plus" /></svg></summary><p>{faq.answer}{' '}<a href={publicHref(`/terms#agb-${faq.termsSection}`,language)}>{t("AGB ansehen")}</a></p></details>)}
+      {profile.faqs.map(faq=><details key={faq.id}><summary>{faq.question}<svg className="icon" aria-hidden="true"><use href="#i-plus" /></svg></summary><p>{faq.answer}{faq.termsSection&&<>{' '}<a href={publicHref(`/terms#agb-${faq.termsSection}`,language)}>{t("AGB ansehen")}</a></>}{faq.calculator&&<>{' '}<a href={serviceHref('end')} data-service="end" data-calculator="">{t("Umzugsreinigung berechnen")}</a></>}</p></details>)}
+      {getKaiFaqs(language,['cancellation','preparation']).map(faq=><details key={faq.question}><summary>{faq.question}<svg className="icon" aria-hidden="true"><use href="#i-plus" /></svg></summary><p>{faq.answer}{' '}<a href={publicHref(`/terms#agb-${faq.termsSection}`,language)}>{t("AGB ansehen")}</a></p></details>)}
     </div></section>
   </main>
   );

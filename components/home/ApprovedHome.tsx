@@ -16,6 +16,7 @@ import { mediaAsset } from '../../src/media/images';
 import { HERO_DAY, HERO_NIGHT, HERO_DESKTOP_MEDIA, HERO_MOBILE_MEDIA, HERO_EMPTY_SOURCE, heroImage } from '../../src/home/hero-media';
 import { initialSceneCalendar } from '../../src/home/scene-calendar';
 import { publicPolicyContent } from '../../src/kai/policyContent';
+import { getBusinessProfileCopy } from '../../src/content/business-profile';
 import { getHomeFaqs } from '../../src/kai/facts';
 import { initDeferredHomeMedia } from './deferred-media';
 import { initDeferredHomeEnhancements } from './deferred-enhancements';
@@ -30,7 +31,7 @@ import './home-language.css';
 import './device-fixes.css';
 import './design-system.css';
 import './conversion-home.css';
-import MiKrakenSection from '../account-presentation/MiKrakenSection';
+import HomeAccountShowcase from './HomeAccountShowcase';
 import {useOptionalAuth} from '../Auth';
 
 // The approved illustration layers and accessible controls remain one React route.
@@ -71,7 +72,7 @@ function ApprovedHome({ onNavigate }: { onNavigate: (page: string) => void }) {
     // App resolves its route before the illustration mounts. Honour inbound
     // links from Services after the parent's initial scroll restoration.
     const hash = window.location.hash.slice(1);
-    if (['umzug', 'ueber-uns', 'warum-kraken', 'leistungen', 'kontakt'].includes(hash)) {
+    if (['umzug', 'ueber-uns', 'warum-kraken', 'leistungen', 'kontakt', 'mi-kraken'].includes(hash)) {
       hashFrame = requestAnimationFrame(() => {
         hashFrame = requestAnimationFrame(() => document.getElementById(hash)?.scrollIntoView({ block: 'start' }));
       });
@@ -235,19 +236,19 @@ function ApprovedHome({ onNavigate }: { onNavigate: (page: string) => void }) {
         <article className="service-card end-card"><div className="card-art atlas-panel panel-apartment" role="img" aria-label={t("Illustration einer leeren Wohnung mit Schlüsseln")}></div><div className="card-shade"></div><div className="card-content"><span className="card-kicker">{t("Ein Kapitel endet. Ein neues beginnt.")}</span><h3>{t("Bereit für die")}<br />{t("Wohnungsabgabe.")}</h3><p>{t("Wir kümmern uns um die Reinigung.")}<br />{t("Sie um das Ankommen.")}</p><a className="end-card-details" href={publicHref('/umzugsreinigung/zuerich', language)}>{t("Endreinigung, Preise und Wohnungsabgabe")}</a><a className="button button-mint" data-service="end" href={serviceHref('end')} data-calculator="">{t("Umzugsreinigung berechnen")}</a></div></article>
         <article className="service-card home-card"><div className="card-art atlas-panel panel-window" role="img" aria-label={t("Illustration eines sonnigen Fensters mit Reinigungsmitteln")}></div><div className="card-shade"></div><div className="card-content"><span className="card-kicker">{t("Mehr Zeit für Ihr Zuhause")}</span><h3>{t("Ein Zuhause zum")}<br />{t("Durchatmen.")}</h3><p>{t("Klare Fenster. Frische Räume.")}<br />{t("Ein gutes Gefühl beim Heimkommen.")}</p><div className="card-service-links"><a data-service="windows" href={serviceHref('windows')} data-calculator="">{t("Fenster")}</a><a data-service="regular" href={serviceHref('regular')} data-calculator="">{t("Regelmässig")}</a><a data-service="deep" href={serviceHref('deep')} data-calculator="">{t("Grundreinigung")}</a></div></div></article>
       </div>
-      <div className="service-note"><svg className="icon" aria-hidden="true"><use href="#i-check"></use></svg><p>{t("Einmalig oder regelmässig: Wir vereinbaren den Umfang passend zu Ihrer Wohnung und Ihrem Alltag.")}</p></div>
+      <div className="service-note"><svg className="icon" aria-hidden="true"><use href="#i-check"></use></svg><p>{getBusinessProfileCopy(homeLanguage).summary}</p></div>
       <KrakenHomePricing language={homeLanguage} id="home-prices" />
     </section>
 
-    <MiKrakenSection language={homeLanguage} session={accountSession?.user ? {name:accountSession.user.name}:null} onNavigate={onNavigate}/>
     <WhyKrakenSection t={t} quoteHref={quoteHref} language={homeLanguage} />
 
     <CustomerReviews language={homeLanguage} />
     <BeforeAfterComparison cases={beforeAfterCases} language={homeLanguage} />
 
     <section className="faq-section section container" aria-labelledby="faq-title"><div className="faq-intro"><p className="eyebrow">{t("Gut zu wissen")}</p><h2 id="faq-title">{t("Fragen zu Reinigung und kleinen Umzügen")}</h2><p>{t("Wir sind auch persönlich für Sie da.")}</p><a href="mailto:kai@krakenpfm.ch" className="text-link">kai@krakenpfm.ch</a></div><div className="faq-list">
-      {getHomeFaqs(homeLanguage).map((faq, index) => <details key={faq.question}><summary>{faq.question}<svg className="icon" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p>{faq.answer}{faq.termsSection && <>{' '}<a href={publicHref(`/terms#agb-${faq.termsSection}`,homeLanguage)}>{t("AGB ansehen")}</a></>}{index === 1 && <>{' '}<a href={quoteHref} data-calculator="">{t("Offerte berechnen")}</a></>}</p></details>)}
+      {getHomeFaqs(homeLanguage).map(faq => <details key={faq.question}><summary>{faq.question}<svg className="icon" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p>{faq.answer}{faq.termsSection && <>{' '}<a href={publicHref(`/terms#agb-${faq.termsSection}`,homeLanguage)}>{t("AGB ansehen")}</a></>}{faq.calculator && <>{' '}<a href={quoteHref} data-calculator="">{t("Offerte berechnen")}</a></>}</p></details>)}
     </div></section>
+    <HomeAccountShowcase language={homeLanguage} session={accountSession?.user ? {name:accountSession.user.name}:null} onNavigate={onNavigate}/>
   </main>
 
   <div className="sr-only" id="globalStatus" aria-live="polite"></div>
