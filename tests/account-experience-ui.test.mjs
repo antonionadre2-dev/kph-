@@ -13,6 +13,7 @@ registerHooks({ load(url, context, nextLoad) {
 const { AccountAuthView, VerificationPanelView, createAccountReturnNavigation } = await import('../components/account/AccountAuthPage.tsx');
 const { AccountButton } = await import('../components/account/experience/AccountButton.tsx');
 const { authCopy } = await import('../components/account/experience/auth.copy.ts');
+const { myKrakenName } = await import('../src/account/brand.ts');
 const { I18nProvider } = await import('../i18n.ts');
 const { default: AccountEntryLink } = await import('../components/account/AccountEntryLink.tsx');
 const locales = ['de', 'en', 'es', 'pt', 'it', 'fr'];
@@ -64,7 +65,7 @@ test('public account entry stays neutral without an auth provider and displays r
   for (const locale of locales) {
     const neutral = render(AccountEntryLink, locale, { language: locale });
     assert.match(neutral, /data-account-state="unresolved"/);
-    assert.ok(neutral.includes(authCopy[locale].account));
+    assert.ok(neutral.includes(myKrakenName(locale)));
     assert.doesNotMatch(neutral, /data-account-state="guest"|aria-busy="true"/);
     const loading = render(AccountButton, locale, { locale, status: 'loading', loginHref: '/login', registerHref: '/register', dashboardHref: '/dashboard' });
     assert.match(loading, /data-account-state="loading"/);
@@ -72,7 +73,7 @@ test('public account entry stays neutral without an auth provider and displays r
     assert.match(loading, /disabled=""/);
     assert.ok(loading.includes(authCopy[locale].loadingSession));
     const personal = render(AccountButton, locale, { locale, status: 'authenticated', name: 'Alex Kraken', loginHref: '/login', registerHref: '/register', dashboardHref: '/dashboard' });
-    assert.ok(personal.includes(authCopy[locale].greeting.replace('{name}', 'Alex')));
+    assert.ok(personal.includes(myKrakenName(locale)));
     assert.match(personal, /data-account-state="authenticated"/);
     const plain = render(AccountEntryLink, locale, { language: locale, plain: true });
     assert.match(plain, new RegExp(`href="${locale === 'de' ? '' : '/' + locale}/dashboard"`));

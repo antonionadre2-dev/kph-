@@ -10,6 +10,7 @@ import { ErrorText, Icon } from './ui';
 import { accountLocale, accountText, type AccountKey } from './copy';
 import { AccountScene } from './experience/AccountScene';
 import { authCopy } from './experience/auth.copy';
+import { readRegistrationDraft } from '../../src/account/registration-draft';
 import './dashboard.css';
 import './experience/auth.css';
 import './experience/connected-auth.css';
@@ -43,6 +44,7 @@ export default function AccountAuthPage({ mode, onNavigate, returnTo }: Props) {
   const { login, register, loginWithGoogle, loginWithEmailLink, logout, loading } = useAuth();
   const t = (key: AccountKey) => accountText(language, key);
   const [name, setName] = useState(''), [email, setEmail] = useState(''), [password, setPassword] = useState('');
+  useEffect(() => { if (mode !== 'register') return; const draft = readRegistrationDraft(); if (draft) { setName(draft.name); setEmail(draft.email); } }, [mode]);
   const [locale, setLocale] = useState<Locale>(() => accountLocale(language)), [localeEdited, setLocaleEdited] = useState(false);
   const [busy, setBusy] = useState(false), [errorKey, setErrorKey] = useState<AccountKey | null>(null), [noticeKey, setNoticeKey] = useState<AccountKey | null>(null);
   const [passwordReset, setPasswordReset] = useState(false), [resetSent, setResetSent] = useState(false);
@@ -96,7 +98,8 @@ export default function AccountAuthPage({ mode, onNavigate, returnTo }: Props) {
     const { auth } = await import('../firebase');
     if (auth.currentUser?.uid !== uid) throw new Error('SESSION_CHANGED');
     const gateway = createConnectedDashboardGateway({ uid, currentIdentity: () => auth.currentUser, signOut: logout, origin: window.location.origin, allowLoopbackHttp: isLoopback(window.location.origin) });
-    await gateway.updateProfile({ name: personName, phone: '', locale });
+    const draft = readRegistrationDraft();
+    await gateway.updateProfile({ name: personName, phone: draft && auth.currentUser.email?.toLowerCase() === draft.email ? draft.phone : '', locale });
     // Only an actual successful registration reaches this function. The server
     // independently checks account age; an onboarding outage cannot undo signup.
     await gateway.markOnboardingEligible?.();

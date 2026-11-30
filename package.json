@@ -46,6 +46,7 @@
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "svix": "^2.11.1",
+    "swissqrbill": "4.4.4",
     "tailwindcss": "^4.2.2",
     "tsx": "^4.21.0",
     "typescript": "~5.8.2",

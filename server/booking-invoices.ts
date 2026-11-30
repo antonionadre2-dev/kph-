@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Invoice, InvoiceLine, Address, Locale } from '../integrations/invoices-test/shared/invoice';
-import type { BookingInvoice } from '../src/invoicing/types.ts';
+import type { BookingInvoice, BookingBankConfiguration, BookingInvoiceBankSnapshot, BookingInvoicePaymentDetails } from '../src/invoicing/types.ts';
 import type { DashboardActor } from './dashboard-service.ts';
 import type { BookingInvoiceMode, BookingInvoiceStore } from './booking-invoice-store.ts';
 import { BOOKING_TERMS_VERSION } from '../src/booking/terms.ts';
@@ -11,6 +11,7 @@ import { bookingAppointmentStart } from './customer-notifications.ts';
 import { languageForBackgroundEmail } from '../integrations/email-collection/language.mjs';
 import { serviceName } from '../src/booking/serviceNames.ts';
 import { bookingLineLabel } from '../src/booking/uiCopy.ts';
+import { captureBookingInvoiceBankSnapshot, validateBookingBankConfiguration, validateBookingInvoiceBankSnapshot } from './booking-bank-config.ts';
 
 const locales: Locale[] = ['de', 'en', 'es', 'pt', 'it', 'fr'];
 const maxCents = 100_000_000;
@@ -22,6 +23,8 @@ const positive = (value: unknown): value is number => Number.isSafeInteger(value
 const cents = (value: unknown, signed = false): value is number => Number.isSafeInteger(value) && Math.abs(Number(value)) <= maxCents && (signed || Number(value) >= 0);
 const validId = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value);
 const iso = (value: unknown): value is string => typeof value === 'string' && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value;
+const dateOnly = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
+  && Number.isFinite(Date.parse(value + 'T00:00:00Z')) && new Date(value + 'T00:00:00Z').toISOString().slice(0, 10) === value;
 function canonical(value: any): string {
   if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
   if (object(value)) return '{' + Object.entries(value).filter(([, item]) => item !== undefined).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([key, item]) => JSON.stringify(key) + ':' + canonical(item)).join(',') + '}';
@@ -37,13 +40,17 @@ export interface BookingInvoiceIssuerSnapshot {
 }
 export interface BookingInvoiceDocumentSource {
   invoice: BookingInvoice; issuerSnapshot: BookingInvoiceIssuerSnapshot; agreementHash: string; documentVersion: 1;
-  issuanceSnapshot?: { status: BookingInvoice['status']; paymentProof?: BookingInvoice['paymentProof']; refundedCents: number };
+  brandingVersion?: 1;
+  issuanceSnapshot?: { status: BookingInvoice['status']; paymentProof?: BookingInvoice['paymentProof']; payment?: BookingInvoice['payment']; refundedCents: number };
+  bankSnapshot?: BookingInvoiceBankSnapshot;
 }
 export interface StoredBookingInvoice {
   version: 1; invoice: Invoice; ownerUid: string | null; mode: BookingInvoiceMode;
   agreementHash: string; issuerSnapshot: BookingInvoiceIssuerSnapshot;
   issuanceSnapshot?: BookingInvoiceDocumentSource['issuanceSnapshot'];
   originalDocumentReady?: boolean;
+  brandingVersion?: 1;
+  bankSnapshot?: BookingInvoiceBankSnapshot;
   source: { bookingRevision: number; quoteRevision: number; confirmedAt: number; termsVersion: string; termsDocumentSha256: string; pricingVersion: string; lines: unknown[] };
 }
 export interface BookingInvoiceHead { invoiceId: string; agreementHash: string; captureRevision: number; }
@@ -139,9 +146,23 @@ function agreement(record: any): Agreement {
   return { mode, ownerUid, financial, source, agreementHash };
 }
 
-export function createBookingInvoicesService({ store, bookingService, mode, clock = Date.now }: {
+/** Server-only financial binding for mutations sharing the canonical booking
+ * transaction. Technical profile links/revisions do not change the agreement. */
+export function assertStoredBookingInvoiceAgreement(row: StoredBookingInvoice, record: unknown): void {
+  const selected = agreement(record);
+  if (selected.mode !== row.mode || selected.agreementHash !== row.agreementHash
+    || selected.financial.bookingId !== row.invoice.bookingId || selected.financial.totalCents !== row.invoice.totalCents
+    || row.invoice.test !== (selected.mode === 'test') || row.ownerUid !== null && row.ownerUid !== selected.ownerUid) fail('INVOICE_AGREEMENT_CHANGED');
+}
+
+export function createBookingInvoicesService({ store, bookingService, mode, clock = Date.now, bankConfiguration }: {
   store: BookingInvoiceStore; bookingService: { canCheckout(record: any): boolean }; mode: string; clock?: () => number;
+  bankConfiguration?: BookingBankConfiguration | null;
 }) {
+  // Bank configuration is optional and isolated: malformed settings must never
+  // disable existing bookings, payment verification or invoice issuance.
+  let configuredBank: BookingBankConfiguration | null = null;
+  try { configuredBank = bankConfiguration ? validateBookingBankConfiguration(bankConfiguration) : null; } catch { /* bank disabled */ }
   const issuerSnapshot = (): BookingInvoiceIssuerSnapshot => { const c = getImpressumDocument('de').common;
     return { companyName: c.companyName, owner: c.owner, address: c.address, uid: c.uid, email: c.email, phone: c.phone, updatedAt: c.updatedAt }; };
   const parseId = (id: string): BookingInvoiceMode => {
@@ -165,6 +186,23 @@ export function createBookingInvoicesService({ store, bookingService, mode, cloc
       : record.dashboard?.refundRequest && ['queued', 'processing', 'unknown'].includes(record.dashboard.refundRequest.status)
         || Array.isArray(p?.refunds) && p.refunds.some((refund: any) => ['creating', 'pending', 'unknown'].includes(refund.status)) ? 'REFUND_REVIEW_REQUIRED' : null;
     if (review) { invoice.status = 'open'; invoice.paymentReviewCode = review; return invoice; }
+    if (p?.manualBankPayment !== undefined) {
+      const manual = p.manualBankPayment;
+      let bank: BookingInvoiceBankSnapshot | null = null;
+      try { if (row.bankSnapshot) bank = validateBookingInvoiceBankSnapshot(row.bankSnapshot, invoice.number, row.mode); } catch { /* require manual review */ }
+      const exactStatus = row.mode === 'live' ? 'paid' : 'test_paid';
+      if (!bank || !object(manual) || !validId(manual.id) || manual.invoiceId !== invoice.id || manual.amountCents !== invoice.totalCents
+        || manual.reference !== bank.paymentReference || !dateOnly(manual.paidAt) || !iso(manual.recordedAt) || !validId(manual.recordedBy)
+        || manual.paidAt > new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Zurich', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(manual.recordedAt))
+        || Date.parse(manual.recordedAt) > clock()
+        || p.status !== exactStatus || p.amountPaidCents !== invoice.totalCents || p.refundedCents !== 0
+        || p.totalDueCents !== invoice.totalCents || p.amountDueNowCents !== invoice.totalCents || p.transactionId || record.checkout != null || p.extraPayment != null) {
+        invoice.status = 'open'; invoice.paymentReviewCode = 'MANUAL_BANK_PAYMENT_REVIEW_REQUIRED'; return invoice;
+      }
+      invoice.status = 'paid'; invoice.refundedCents = 0; invoice.receiptReady = true;
+      invoice.payment = { id: manual.id, amountCents: manual.amountCents, method: 'bank_transfer', paidAt: manual.paidAt, source: 'owner_manual' };
+      return invoice;
+    }
     const paidStatus = row.mode === 'live' ? 'paid' : 'test_paid';
     const settled = [paidStatus, 'refunded', 'partially_refunded'].includes(p?.status);
     const extra = p?.extraPayment;
@@ -195,7 +233,9 @@ export function createBookingInvoicesService({ store, bookingService, mode, cloc
     const row = await store.get(parseId(id), id); if (!row) return fail('INVOICE_NOT_FOUND', 404);
     const booking = await store.getBooking(row.invoice.bookingId); if (actor) own(actor, row, booking);
     return { invoice: project(row, booking), issuerSnapshot: clone(row.issuerSnapshot), agreementHash: row.agreementHash, documentVersion: 1,
-      ...(row.issuanceSnapshot ? { issuanceSnapshot: clone(row.issuanceSnapshot) } : {}) };
+      ...(row.brandingVersion === 1 ? { brandingVersion: 1 } : {}),
+      ...(row.issuanceSnapshot ? { issuanceSnapshot: clone(row.issuanceSnapshot) } : {}),
+      ...(row.bankSnapshot ? { bankSnapshot: clone(row.bankSnapshot) } : {}) };
   }
   async function capture(bookingId: string, expectedRevision: number, actor?: DashboardActor): Promise<BookingInvoice> {
     if (!validId(bookingId) || !positive(expectedRevision)) fail('INVALID_INVOICE_REQUEST', 400);
@@ -216,13 +256,16 @@ export function createBookingInvoicesService({ store, bookingService, mode, cloc
       const counter = await tx.get<{ value: number }>(selected.mode, 'counters', year);
       if (counter && (!Number.isSafeInteger(counter.value) || counter.value < 0 || counter.value >= 999_999_999)) fail('INVOICE_COUNTER_REVIEW_REQUIRED', 503);
       const number = (selected.mode === 'test' ? 'TEST-' : '') + `R-${year}-${String((counter?.value || 0) + 1).padStart(4, '0')}`;
-      const saved: StoredBookingInvoice = { version: 1, mode: selected.mode, ownerUid: selected.ownerUid, agreementHash: selected.agreementHash,
+      const saved: StoredBookingInvoice = { version: 1, brandingVersion: 1, mode: selected.mode, ownerUid: selected.ownerUid, agreementHash: selected.agreementHash,
         issuerSnapshot: issuerSnapshot(), source: selected.source,
         invoice: { ...selected.financial, id: number, number, issuedAt, status: 'open', refundedCents: 0, test: selected.mode === 'test',
           ...(previous ? { previousInvoiceId: previous.invoice.id } : {}) } };
+      const bankSnapshot = captureBookingInvoiceBankSnapshot(configuredBank, selected.mode, number);
+      if (bankSnapshot) saved.bankSnapshot = bankSnapshot;
       const atIssuance = project(saved, record);
       saved.issuanceSnapshot = { status: atIssuance.status, refundedCents: atIssuance.refundedCents,
-        ...(atIssuance.paymentProof ? { paymentProof: clone(atIssuance.paymentProof) } : {}) };
+        ...(atIssuance.paymentProof ? { paymentProof: clone(atIssuance.paymentProof) } : {}),
+        ...(atIssuance.payment ? { payment: clone(atIssuance.payment) } : {}) };
       tx.set(selected.mode, 'counters', year, { value: (counter?.value || 0) + 1 });
       tx.create(selected.mode, 'invoices', number, saved);
       tx.set(selected.mode, 'heads', bookingId, { invoiceId: number, agreementHash: selected.agreementHash, captureRevision: expectedRevision } satisfies BookingInvoiceHead);
@@ -249,6 +292,25 @@ export function createBookingInvoicesService({ store, bookingService, mode, cloc
     },
     async get(actor: DashboardActor, id: string): Promise<BookingInvoice> { return (await source(id, actor)).invoice; },
     getDocumentSource: (actor: DashboardActor, id: string) => source(id, actor),
+    async getPaymentDetails(actor: DashboardActor, id: string): Promise<BookingInvoicePaymentDetails> {
+      const row = await store.get(parseId(id), id); if (!row) return fail('INVOICE_NOT_FOUND', 404);
+      const record = await store.getBooking(row.invoice.bookingId); own(actor, row, record);
+      const invoice = project(row, record);
+      if (row.mode !== mode || invoice.paymentReviewCode || !['open', 'overdue'].includes(invoice.status) || invoice.paymentProof
+        || invoice.payment || !record || record.status !== 'confirmed' || record.payment?.amountPaidCents !== 0 || record.payment?.refundedCents !== 0
+        || !['awaiting_payment', 'not_started', 'failed'].includes(record.payment?.status)
+        || record.payment.totalDueCents !== invoice.totalCents || record.payment.amountDueNowCents !== invoice.totalCents
+        || !iso(record.payment.checkoutAvailableUntil) || Date.parse(record.payment.checkoutAvailableUntil) <= clock()) return fail('INVOICE_BANK_PAYMENT_NOT_AVAILABLE');
+      if (record.checkout != null) return fail('INVOICE_BANK_CHECKOUT_REVIEW_REQUIRED');
+      if (!row.bankSnapshot) return fail('INVOICE_BANK_DETAILS_UNAVAILABLE');
+      let snapshot: BookingInvoiceBankSnapshot;
+      try { snapshot = validateBookingInvoiceBankSnapshot(row.bankSnapshot, invoice.number, row.mode); }
+      catch { return fail('INVOICE_BANK_SNAPSHOT_REVIEW_REQUIRED', 503); }
+      return { invoiceId: invoice.id, number: invoice.number, test: invoice.test, currency: 'CHF', totalCents: invoice.totalCents, dueAt: invoice.dueAt,
+        bank: { holderName: snapshot.bank.name, ...(snapshot.bank.bankName ? { bankName: snapshot.bank.bankName } : {}), iban: snapshot.bank.iban },
+        paymentReference: snapshot.paymentReference, paymentReferenceType: snapshot.paymentReferenceType,
+        source: snapshot.source, ibanChecksumValid: true, ownershipVerified: false };
+    },
     getInternalDocumentSource: (id: string) => source(id),
     markDocumentReady: (id: string, test: boolean, documentId: string, sourceHash: string) => store.markDocumentReady(id, test, documentId, sourceHash),
     async lookupInternalForBooking(bookingId: string): Promise<BookingInvoiceDocumentSource | null> {

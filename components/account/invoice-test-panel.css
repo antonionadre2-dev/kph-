@@ -20,3 +20,7 @@
 .kr-invoice-test .iv-meta-note{font-size:12px;color:var(--iv-muted);margin:0 0 12px}
 
 @media(max-width:680px){.kr-account .customer-shell.with-invoices{padding-bottom:108px}}
+
+.kr-invoice-test .iv-manual-form .iv-bank-confirmation{display:grid;grid-template-columns:24px minmax(0,1fr);gap:12px;align-items:start;min-height:44px;font-weight:500;line-height:1.6}
+.kr-invoice-test .iv-manual-form .iv-bank-confirmation input{width:22px;height:22px;min-height:22px;padding:0;margin:3px 0;accent-color:#167a60}
+.kr-invoice-test .iv-bank-record-notice{background:#eef7f4;border:1px solid #cadfd7;padding:12px 14px;border-radius:11px}

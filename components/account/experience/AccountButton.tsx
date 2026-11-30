@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { authCopy } from './auth.copy';
 import type { AccountButtonProps } from './auth.types';
+import {myKrakenName} from '../../../src/account/brand';
 
 /** A disclosure with ordinary links. It does not grant or infer account access. */
 export function AccountButton({ locale, status, name, loginHref, registerHref,
@@ -15,8 +16,7 @@ export function AccountButton({ locale, status, name, loginHref, registerHref,
   const busyRef = useRef(false);
   const contentId = `${useId()}-account`;
   const firstName = name?.trim().split(/\s+/)[0] ?? '';
-  const label = status === 'loading' ? copy.loadingSession : status === 'authenticated' && firstName
-    ? copy.greeting.replace('{name}', firstName) : copy.account;
+  const label = status === 'loading' ? copy.loadingSession : myKrakenName(locale);
   const initials = name?.trim().split(/\s+/).filter(Boolean).slice(0, 2)
     .map(part => Array.from(part)[0]).join('').toLocaleUpperCase(locale);
 
@@ -79,18 +79,18 @@ export function AccountButton({ locale, status, name, loginHref, registerHref,
       <svg className="ka-chevron" aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="m5 7.5 5 5 5-5"/></svg>
     </button>
     {open && <div className="ka-account-popover" id={contentId}>
-      <p className="ka-account-title">{status === 'authenticated' ? label : copy.guestTitle}</p>
+      <p className="ka-account-title">{status === 'authenticated' && firstName ? copy.greeting.replace('{name}',firstName) : myKrakenName(locale)}</p>
       {status === 'guest' && <p className="ka-account-description">{copy.guestText}</p>}
-      <nav aria-label={copy.account} className="ka-account-links">
+      <nav aria-label={myKrakenName(locale)} className="ka-account-links">
         {status === 'unresolved' ? <>
           <a className="ka-account-primary" href={loginHref}>{copy.signIn}</a>
           <a href={registerHref}>{copy.register}</a>
-          <a href={dashboardHref}>{copy.dashboard}</a>
+          <a href={dashboardHref}>{myKrakenName(locale)}</a>
         </> : status === 'guest' ? <>
           <a className="ka-account-primary" href={loginHref}>{copy.signIn}</a>
           <a href={registerHref}>{copy.register}</a>
         </> : <>
-          <a className="ka-account-primary" href={dashboardHref}>{copy.dashboard}</a>
+          <a className="ka-account-primary" href={dashboardHref}>{myKrakenName(locale)}</a>
           {accountHref && <a href={accountHref}>{copy.profile}</a>}
           {onSignOut && <button type="button" disabled={busy} onClick={() => { void signOut(); }}>
             {busy ? copy.working : copy.signOut}

@@ -6,9 +6,28 @@ import { safeProviderName } from './booking-mail-safety.ts';
 import { bookingTermsPresentation, termsPresentationText } from '../src/booking/termsPresentation.ts';
 import { serviceName } from '../src/booking/serviceNames.ts';
 import { businessHoursLabel, businessHoursTimeZoneLabel } from '../src/config/business-hours.mjs';
+import { publicHref } from '../src/routing/site-paths.ts';
 
 const escape=(value:unknown)=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]!));
 const money=(cents:number)=>`CHF ${(cents/100).toFixed(2)}`;
+
+const accountInvitation:Record<string,{sentence:string;link:string}>={
+  de:{sentence:'Für Ihre nächste Anfrage können Sie Ihre Angaben in Mein Kraken speichern:',link:'Konto erstellen'},
+  en:{sentence:'For your next request, you can save your details in My Kraken:',link:'Create an account'},
+  es:{sentence:'Para su próxima solicitud, puede guardar sus datos en Mi Kraken:',link:'Crear cuenta'},
+  pt:{sentence:'Para o seu próximo pedido, pode guardar os seus dados em O meu Kraken:',link:'Criar conta'},
+  it:{sentence:'Per la Sua prossima richiesta, può salvare i Suoi dati in Il mio Kraken:',link:'Creare un account'},
+  fr:{sentence:'Pour votre prochaine demande, vous pouvez enregistrer vos coordonnées dans Mon Kraken :',link:'Créer un compte'},
+};
+/** Optional account access, not an email-auth capability or customer-data URL.
+ * Call only when freshly rendering the initial request acknowledgement. */
+export function appendRequestAccountInvitation<T extends {html:string;text:string}>(message:T,language:string,origin:string):T{
+  const locale=Object.hasOwn(accountInvitation,language)?language:'de',copy=accountInvitation[locale];
+  const url=new URL(publicHref('/register',locale),origin).href;
+  const paragraph=`<p style="max-width:620px;margin:24px auto;padding:0 24px;color:#062d52;font:14px Arial,sans-serif;line-height:1.6">${escape(copy.sentence)} <a href="${escape(url)}" style="color:#062d52;text-decoration:underline">${escape(copy.link)}</a>.</p>`;
+  return{...message,text:`${message.text}\n\n${copy.sentence} ${copy.link}.\n${url}`,
+    html:message.html.replace(/<\/body>/i,`${paragraph}</body>`)};
+}
 
 const MAX_PDF_ATTACHMENT_BYTES = 768 * 1024;
 /** Only server-produced PDFs are accepted. Remote paths and arbitrary payloads
@@ -57,7 +76,8 @@ export function renderBookingEmail(booking:any, kind:'request'|'receipt', origin
   const legalLinks=terms.links.map(link=>({label:link.label,url:new URL(link.href,origin).href}));
   const legalHtml=`<section aria-label="${escape(terms.title)}"><h2 style="font-size:19px">${escape(terms.title)}</h2><p>${escape(terms.state)}</p>${terms.notice?`<p>${escape(terms.notice)}</p>`:''}${terms.sections.map(section=>`<h3 style="font-size:16px">${escape(section.label)}</h3><p style="white-space:pre-line;line-height:1.6">${escape(section.text)}</p><p><a href="${escape(new URL(section.href,origin).href)}">${escape(termsPresentationText(booking.language,'clause'))} · ${section.clause}</a></p>`).join('')}<p>${legalLinks.map(link=>`<a href="${escape(link.url)}">${escape(link.label)}</a>`).join(' · ')}</p></section>`;
   const legalText=[terms.title,terms.state,terms.notice||'',...terms.sections.flatMap(section=>[section.label,section.text,new URL(section.href,origin).href]),...legalLinks.map(link=>`${link.label}: ${link.url}`)];
-  return {subject:title,text:[`Kraken · ${title}`,body,...rows.map(([label,value])=>`${label?label+': ':''}${value}`),...legalText,url,'Kraken PFM · Seewadelstrasse 3, 8203 Schaffhausen','+41 77 450 57 05 · kai@krakenpfm.ch',hours].join('\n\n'),html:`<!doctype html><html lang="${escape(booking.language)}"><body style="margin:0;background:#f1f6f8;color:#062d52;font:16px Arial,sans-serif"><table role="presentation" width="100%"><tr><td style="padding:24px"><table role="presentation" style="max-width:620px;margin:auto;background:white;border-radius:20px" width="100%"><tr><td style="padding:30px"><strong>Kraken · Properties &amp; Facilities Management</strong><h1>${escape(title)}</h1><p>${escape(body)}</p><table role="presentation" width="100%">${rows.map(([label,value])=>`<tr><th align="left" style="padding:12px 0;vertical-align:top">${escape(label)}</th><td style="padding:12px;white-space:pre-line">${escape(value)}</td></tr>`).join('')}</table>${legalHtml}<p><a href="${escape(url)}" style="display:inline-block;background:#a1f1d0;color:#062d52;padding:16px;border-radius:12px">${escape(copy.continuePlan)}</a></p><p>Kraken PFM<br>Seewadelstrasse 3, 8203 Schaffhausen<br><a href="tel:+41774505705">+41 77 450 57 05</a><br><a href="mailto:kai@krakenpfm.ch">kai@krakenpfm.ch</a><br>${escape(hours)}</p></td></tr></table></td></tr></table></body></html>`};
+  const rendered={subject:title,text:[`Kraken · ${title}`,body,...rows.map(([label,value])=>`${label?label+': ':''}${value}`),...legalText,url,'Kraken PFM · Seewadelstrasse 3, 8203 Schaffhausen','+41 77 450 57 05 · kai@krakenpfm.ch',hours].join('\n\n'),html:`<!doctype html><html lang="${escape(booking.language)}"><body style="margin:0;background:#f1f6f8;color:#062d52;font:16px Arial,sans-serif"><table role="presentation" width="100%"><tr><td style="padding:24px"><table role="presentation" style="max-width:620px;margin:auto;background:white;border-radius:20px" width="100%"><tr><td style="padding:30px"><strong>Kraken · Properties &amp; Facilities Management</strong><h1>${escape(title)}</h1><p>${escape(body)}</p><table role="presentation" width="100%">${rows.map(([label,value])=>`<tr><th align="left" style="padding:12px 0;vertical-align:top">${escape(label)}</th><td style="padding:12px;white-space:pre-line">${escape(value)}</td></tr>`).join('')}</table>${legalHtml}<p><a href="${escape(url)}" style="display:inline-block;background:#a1f1d0;color:#062d52;padding:16px;border-radius:12px">${escape(copy.continuePlan)}</a></p><p>Kraken PFM<br>Seewadelstrasse 3, 8203 Schaffhausen<br><a href="tel:+41774505705">+41 77 450 57 05</a><br><a href="mailto:kai@krakenpfm.ch">kai@krakenpfm.ch</a><br>${escape(hours)}</p></td></tr></table></td></tr></table></body></html>`};
+  return kind==='request'?appendRequestAccountInvitation(rendered,booking.language,origin):rendered;
 }
 
 /** Provider acceptance is not delivery. Unknown results are never automatically retried. */

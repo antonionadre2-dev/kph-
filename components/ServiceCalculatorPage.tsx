@@ -44,6 +44,9 @@ import { calculatorSubmission, clearCalculatorDraft, purgeExpiredCalculatorSessi
 import BookingAccessRecovery from './BookingAccessRecovery';
 import { accessRecoveryText } from '../src/booking/accessRecoveryCopy';
 import { createBrowserAccessUiGate } from '../src/booking/browserAccessUi';
+import { useOptionalAuth } from './Auth';
+import MiKrakenSection from './account-presentation/MiKrakenSection';
+import { clearRegistrationDraft, createRegistrationDraft, saveRegistrationDraft } from '../src/account/registration-draft';
 import './service-calculator.css';
 
 interface ServiceCalculatorPageProps {
@@ -297,6 +300,8 @@ function PriceSummary({ quote, text, language, money, hasSelection = false, bill
 
 export default function ServiceCalculatorPage({ onNavigate, cart, setCart, preview = false }: ServiceCalculatorPageProps) {
   const { language } = useTranslation();
+  const accountSession = useOptionalAuth();
+  const [accountOfferDismissed, setAccountOfferDismissed] = useState('');
   const locale = bookingLanguage(language);
   const journey = journeyCopy(locale);
   const text: Text = useCallback((key, params) => bookingText(locale, key, params), [locale]);
@@ -1120,6 +1125,13 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
         {areaReviewPanel}
         {checkoutHasExpired && <div className="kr-calc-alert" role="alert"><p style={{ margin: '0 0 12px' }}>{text('checkoutExpired')}</p><a href="tel:+41774505705">+41 77 450 57 05</a><span aria-hidden="true"> · </span><a href="mailto:kai@krakenpfm.ch">kai@krakenpfm.ch</a></div>}
         {holdHasExpired && <div className="kr-calc-alert" role="status"><a href="tel:+41774505705">+41 77 450 57 05</a><span aria-hidden="true"> · </span><a href="mailto:kai@krakenpfm.ch">kai@krakenpfm.ch</a></div>}
+        {!accountSession?.user && booking.status !== 'cancelled' && accountOfferDismissed !== booking.bookingId && <MiKrakenSection language={locale} variant="confirmation" id="mi-kraken-confirmation" confirmationDataReady={Boolean(!preview && booking.customer?.email)} onDismiss={() => { clearRegistrationDraft(); setAccountOfferDismissed(booking.bookingId); }} onNavigate={href => {
+          if (!preview && /\/register(?:[?#]|$)/.test(href)) {
+            const draft = createRegistrationDraft(booking.customer || customer, booking.selection, locale);
+            if (draft) saveRegistrationDraft(draft);
+          }
+          onNavigate(href);
+        }} />}
         <div className="kr-calc-layout kr-calc-booking-layout">
           <div className="kr-calc-stack">
             <section className="kr-calc-card">

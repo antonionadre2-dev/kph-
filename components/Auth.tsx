@@ -5,6 +5,8 @@ import { isStaffIdentity, needsAuthSession } from '../src/auth/access';
 import { useTranslation } from '../i18n';
 import { publicHref } from '../src/routing/site-paths';
 import { registerAccountWithVerification, type VerificationEmailStatus } from '../src/auth/sign-in-help';
+import { clearRegistrationDraft } from '../src/account/registration-draft';
+import { clearPublicSessionHint, shouldStartAuthSession, syncPublicSessionHint } from '../src/auth/public-session-hint';
 
 interface User { name: string; email: string; uid?: string; emailVerified: boolean; staff: boolean }
 interface AuthContextType {
@@ -51,6 +53,8 @@ export const AuthProvider: FC<{ children: ReactNode }> = ({ children }) => {
   // Public pages stay neutral until the existing, lazily started controller has
   // delivered an identity. Reading this flag never starts Firebase.
   const [resolved, setResolved] = useState(false);
+  // Public pages keep the same neutral SSR/client state. Only the mounted
+  // effect reads the technical hint; private routes retain their loading gate.
   const [loading, setLoading] = useState(() => typeof window !== 'undefined' && needsAuthSession(window.location.pathname));
   const session = useRef<AuthController | null>(null);
   if (!session.current) session.current = createAuthSession({
@@ -59,12 +63,12 @@ export const AuthProvider: FC<{ children: ReactNode }> = ({ children }) => {
     current: sdk => sdk.auth.currentUser && !sdk.auth.currentUser.isAnonymous ? sdk.auth.currentUser : null,
     resolve: authenticatedUser,
     signOut: sdk => sdk.signOut(sdk.auth),
-    changed: state => { if ('user' in state) { setUser(state.user!); setResolved(true); } if ('loading' in state) setLoading(state.loading!); },
+    changed: state => { if ('user' in state) { syncPublicSessionHint(state); setUser(state.user!); setResolved(true); } if ('loading' in state) setLoading(state.loading!); },
   });
   const controller = session.current;
   useEffect(() => {
     controller.mount();
-    const sync = () => { if (needsAuthSession(window.location.pathname)) void controller.start(); };
+    const sync = () => { if (shouldStartAuthSession(window.location.pathname)) void controller.start(); };
     sync();
     window.addEventListener(LOCALE_LOCATION_EVENT, sync); window.addEventListener('popstate', sync);
     return () => { controller.unmount(); window.removeEventListener(LOCALE_LOCATION_EVENT, sync); window.removeEventListener('popstate', sync); };
@@ -82,7 +86,7 @@ export const AuthProvider: FC<{ children: ReactNode }> = ({ children }) => {
   };
   const loginWithGoogle = () => controller.authenticate(async sdk => (await sdk.signInWithPopup(sdk.auth, new sdk.GoogleAuthProvider())).user);
   const loginWithEmailLink = createEmailLinkLogin(controller);
-  const logout = () => controller.logout();
+  const logout = () => { clearRegistrationDraft(); clearPublicSessionHint(); return controller.logout(); };
   return <AuthContext.Provider value={{ user, loading, resolved, login, loginWithGoogle, loginWithEmailLink, logout, register }}>{children}</AuthContext.Provider>;
 };
 export function useAuth(): AuthContextType {

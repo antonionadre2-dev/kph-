@@ -8,6 +8,8 @@ import { publicHref } from '../../src/routing/site-paths';
 import { BOOKING_TERMS_VERSION } from '../../src/booking/terms';
 import { getRegularMinimumHours, PRICING_LIMITS, pricingConfig, type BookingSelection, type WindowSelection, type EndOfTenancySelection } from '../../src/booking/pricing';
 import { customerText, customerServiceLabels, customerExtraLabel, customerError, type CustomerTranslator } from './customerCopy';
+import { myKrakenName } from '../../src/account/brand';
+import { clearRegistrationDraft, readRegistrationDraft } from '../../src/account/registration-draft';
 const SERVICES: ServiceId[] = ['windows', 'regular', 'deep', 'moveout', 'construction', 'moving'];
 const LANGUAGES: Array<[
     Locale,
@@ -143,6 +145,14 @@ export default function CustomerDashboard({ data, gateway, tab, onTabChange, ref
     const [archiveBusy, setArchiveBusy] = useState(false);
     const [archiveError, setArchiveError] = useState('');
     const keys = useRef(new Map<string, string>());
+    // A draft only prefills an editable form. It never imports an order or creates a home on mount.
+    useEffect(() => {
+        const draft = readRegistrationDraft();
+        if (!draft) return;
+        clearRegistrationDraft();
+        if (draft.email !== data.session.email.toLowerCase()) return;
+        setDialog({ kind: 'property', initial: draft.property });
+    }, [data.session.uid]);
     async function refreshAfterMutation() {
         try {
             await refresh();
@@ -213,7 +223,7 @@ export default function CustomerDashboard({ data, gateway, tab, onTabChange, ref
     </>}
 
     {tab === 'properties' && <>
-      <header className="customer-page-heading" data-kraken-tour="homes"><div><p className="customer-eyebrow">{t("Tu espacio Kraken")}</p><h1>{t("Mis viviendas")}</h1><p>{t("Detalles guardados para preparar el siguiente servicio.")}</p></div><button className="button" onClick={() => setDialog({ kind: 'property' })}><Icon name="plus"/>{t("A\u00F1adir vivienda")}</button></header>
+      <header className="customer-page-heading" data-kraken-tour="homes"><div><p className="customer-eyebrow">{myKrakenName(language)}</p><h1>{t("Mis viviendas")}</h1><p>{t("Detalles guardados para preparar el siguiente servicio.")}</p></div><button className="button" onClick={() => setDialog({ kind: 'property' })}><Icon name="plus"/>{t("A\u00F1adir vivienda")}</button></header>
       <p className="customer-history-note"><Icon name="shield" size={19}/>{t("Los cambios en una vivienda se aplican a nuevas solicitudes. Cada encargo anterior conserva sus datos originales.")}</p>
       {activeProperties.length ? <div className="customer-properties-list">{activeProperties.map(propertyCard)}</div> : <Empty title={t("Tu primera vivienda, en un momento")} text={t("A\u00F1ade su direcci\u00F3n y las caracter\u00EDsticas que nos ayudar\u00E1n a preparar el trabajo.")} action={<button className="button" onClick={() => setDialog({ kind: 'property' })}><Icon name="plus"/>{t("A\u00F1adir vivienda")}</button>}/>}
       {properties.some(property => property.archived) && <details className="card customer-archived"><summary>{t("Viviendas archivadas (")}{properties.filter(property => property.archived).length})</summary><p className="muted">{t("Se conservan como referencia. Puedes crear una nueva vivienda con estos datos.")}</p>{properties.filter(property => property.archived).map(property => <div className="customer-archive-row" key={property.id}><div><strong>{property.name}</strong><p>{address(property)}</p></div><button className="button secondary" onClick={() => setDialog({ kind: 'property', initial: { ...editableProperty(property), name: t('{name} · copia', { name: property.name }) } })}>{t("Crear copia")}</button></div>)}</details>}

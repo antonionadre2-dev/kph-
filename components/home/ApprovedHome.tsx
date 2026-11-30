@@ -30,10 +30,13 @@ import './home-language.css';
 import './device-fixes.css';
 import './design-system.css';
 import './conversion-home.css';
+import MiKrakenSection from '../account-presentation/MiKrakenSection';
+import {useOptionalAuth} from '../Auth';
 
 // The approved illustration layers and accessible controls remain one React route.
 function ApprovedHome({ onNavigate }: { onNavigate: (page: string) => void }) {
   const { language } = useTranslation();
+  const accountSession=useOptionalAuth();
   const homeLanguage = normalizeHomeLanguage(language);
   const policy = publicPolicyContent(homeLanguage);
   const previewCopy = servicePreviewLabels(homeLanguage);
@@ -236,6 +239,7 @@ function ApprovedHome({ onNavigate }: { onNavigate: (page: string) => void }) {
       <KrakenHomePricing language={homeLanguage} id="home-prices" />
     </section>
 
+    <MiKrakenSection language={homeLanguage} session={accountSession?.user ? {name:accountSession.user.name}:null} onNavigate={onNavigate}/>
     <WhyKrakenSection t={t} quoteHref={quoteHref} language={homeLanguage} />
 
     <CustomerReviews language={homeLanguage} />

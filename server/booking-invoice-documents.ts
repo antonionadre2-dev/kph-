@@ -3,7 +3,13 @@ import type { Firestore } from 'firebase-admin/firestore';
 import { jsPDF } from 'jspdf';
 import type { BookingInvoiceDocumentSource } from './booking-invoices.ts';
 import type { Locale } from '../integrations/invoices-test/shared/invoice';
-import { INVOICE_STATUS, VAT_NOTICE } from '../integrations/invoices-test/shared/invoice.ts';
+import { INVOICE_STATUS, VAT_NOTICE, PAYMENT_METHOD } from '../integrations/invoices-test/shared/invoice.ts';
+import { SwissQRBill, SwissQRCode } from 'swissqrbill/svg';
+import type { Data as SwissQrData, Language as SwissQrLanguage } from 'swissqrbill/types';
+import { isSCORReferenceValid } from 'swissqrbill/utils';
+import { validateBookingInvoiceBankSnapshot } from './booking-bank-config.ts';
+import type { BookingInvoicePaymentDetails as InvoicePaymentDetails } from '../src/invoicing/types.ts';
+import { invoiceBrandLogo } from './booking-invoice-brand.ts';
 
 export const MAX_BOOKING_INVOICE_PDF_BYTES = 768 * 1024;
 export type BookingInvoiceDocumentKind = 'invoice' | 'receipt';
@@ -42,9 +48,13 @@ function printable(value: unknown): string {
   }
   return text;
 }
+const financialManualPayment=(payment:BookingInvoiceDocumentSource['invoice']['payment'])=>payment?.source==='owner_manual'?{
+  id:payment.id,amountCents:payment.amountCents,method:payment.method,paidAt:payment.paidAt,source:payment.source,
+}:null;
 function digestSource(source: BookingInvoiceDocumentSource, kind: BookingInvoiceDocumentKind, locale: Locale) {
   const invoice = source.invoice;
   return hash(canonical({ version: source.documentVersion, agreementHash: source.agreementHash, issuer: source.issuerSnapshot, locale,
+    ...(source.brandingVersion===1?{brandingVersion:1}:{}),
     // Firebase account linkage is authorization metadata, not printed financial
     // identity. It can change when a guest claims the same frozen agreement.
     invoice: { id: invoice.id, number: invoice.number, bookingId: invoice.bookingId,
@@ -55,10 +65,14 @@ function digestSource(source: BookingInvoiceDocumentSource, kind: BookingInvoice
     // The first archived receipt retains its honest verification timestamp.
     ...(kind === 'receipt' ? { paymentProof: invoice.paymentProof ? {
       transactionId:invoice.paymentProof.transactionId,amountCents:invoice.paymentProof.amountCents,
-    } : null, refundedCents: invoice.refundedCents } : {issuanceSnapshot:source.issuanceSnapshot}) }));
+    } : null,...(financialManualPayment(invoice.payment)?{manualPayment:financialManualPayment(invoice.payment)}:{}),refundedCents: invoice.refundedCents } : {issuanceSnapshot:source.issuanceSnapshot?.payment?{
+      ...source.issuanceSnapshot,payment:financialManualPayment(source.issuanceSnapshot.payment),
+    }:source.issuanceSnapshot,
+      ...(source.bankSnapshot?{bankSnapshot:source.bankSnapshot}:{})}) }));
 }
 function validateSource(source: BookingInvoiceDocumentSource, locale: Locale): void {
   const invoice = source?.invoice, issuer = source?.issuerSnapshot;
+  if(source?.brandingVersion!==undefined&&source.brandingVersion!==1)return fail('INVOICE_DOCUMENT_INVALID_BRANDING');
   if (source?.documentVersion !== 1 || !/^[a-f0-9]{64}$/.test(source.agreementHash) || !locales.includes(locale) || !invoice || !issuer
     || typeof invoice.test !== 'boolean' || !/^[A-Za-z0-9_-]{1,160}$/.test(invoice.id) || !/^(?:TEST-)?R-\d{4}-\d{4,12}$/.test(invoice.number)
     || invoice.number.startsWith('TEST-') !== invoice.test || invoice.currency !== 'CHF'
@@ -88,11 +102,16 @@ function validateSource(source: BookingInvoiceDocumentSource, locale: Locale): v
   if(proof&&(typeof proof.transactionId!=='string'||!printable(proof.transactionId).trim()||proof.amountCents!==invoice.totalCents
     ||proof.verifiedAt!==null&&(typeof proof.verifiedAt!=='string'||!Number.isFinite(Date.parse(proof.verifiedAt)))))return fail('INVOICE_DOCUMENT_INVALID_SOURCE');
   if(!Number.isSafeInteger(invoice.refundedCents)||invoice.refundedCents<0||invoice.refundedCents>invoice.totalCents)return fail('INVOICE_DOCUMENT_INVALID_SOURCE');
+  if(invoice.payment&&(proof||invoice.payment.source!=='owner_manual'||!['bank_transfer','qr_bill'].includes(invoice.payment.method)
+    ||invoice.payment.amountCents!==invoice.totalCents||typeof invoice.payment.id!=='string'||!printable(invoice.payment.id).trim()
+    ||typeof invoice.payment.paidAt!=='string'||!Number.isFinite(Date.parse(invoice.payment.paidAt))))return fail('INVOICE_DOCUMENT_INVALID_SOURCE');
   const issuance=source.issuanceSnapshot;
   if(issuance&&(!['open','overdue','paid','void','partially_refunded','refunded'].includes(issuance.status)
     ||!Number.isSafeInteger(issuance.refundedCents)||issuance.refundedCents<0||issuance.refundedCents>invoice.totalCents
     ||issuance.paymentProof&&(typeof issuance.paymentProof.transactionId!=='string'||!issuance.paymentProof.transactionId
       ||issuance.paymentProof.amountCents!==invoice.totalCents||issuance.paymentProof.verifiedAt!==null&&!Number.isFinite(Date.parse(issuance.paymentProof.verifiedAt)))))return fail('INVOICE_DOCUMENT_INVALID_SOURCE');
+  if(issuance?.payment&&(issuance.payment.source!=='owner_manual'||!['bank_transfer','qr_bill'].includes(issuance.payment.method)
+    ||issuance.payment.amountCents!==invoice.totalCents||!printable(issuance.payment.id).trim()||!Number.isFinite(Date.parse(issuance.payment.paidAt))))return fail('INVOICE_DOCUMENT_INVALID_SOURCE');
 }
 
 type Copy = { invoice: string; receipt: string; issued: string; due: string; booking: string; billedTo: string; serviceAt: string;
@@ -107,18 +126,132 @@ const copy: Record<Locale, Copy> = {
   fr: { invoice:'Facture',receipt:'Justificatif de paiement',issued:'Émise',due:'À payer avant le',booking:'Prestation',billedTo:'Facturé à',serviceAt:'Adresse de la prestation',serviceDate:'Date de la prestation',description:'Prestation',quantity:'Quantité',unit:'Prix unitaire',total:'Montant total',status:'Statut',transaction:'Transaction Payrexx',verifiedAt:'Vérifié le',received:'Paiement reçu et vérifié',refunded:'Remboursé',noDate:'Date de vérification indisponible',test:'TEST - AUCUNE FACTURE OU PAIEMENT RÉEL',continuation:'Suite',original:'La facture originale reste inchangée. L’espace client indique le statut actuel du paiement.' },
 };
 const localeTags: Record<Locale,string> = { de:'de-CH',en:'en-GB',es:'es-ES',pt:'pt-PT',it:'it-CH',fr:'fr-CH' };
+const manualCopy:Record<Locale,{confirmed:string;paidAt:string;reference:string;method:string}>={
+  de:{confirmed:'Manuell bestätigter Zahlungseingang',paidAt:'Gutschrift am',reference:'Zahlungsreferenz',method:'Zahlungsart'},
+  en:{confirmed:'Payment confirmed manually',paidAt:'Credited on',reference:'Payment reference',method:'Payment method'},
+  es:{confirmed:'Pago confirmado manualmente',paidAt:'Fecha del abono',reference:'Referencia del abono',method:'Forma de pago'},
+  pt:{confirmed:'Pagamento confirmado manualmente',paidAt:'Data do crédito',reference:'Referência do pagamento',method:'Meio de pagamento'},
+  it:{confirmed:'Pagamento confermato manualmente',paidAt:'Data dell’accredito',reference:'Riferimento del pagamento',method:'Modalità di pagamento'},
+  fr:{confirmed:'Paiement confirmé manuellement',paidAt:'Date du crédit',reference:'Référence du paiement',method:'Moyen de paiement'},
+};
 const money = (cents:number,locale:Locale) => printable(new Intl.NumberFormat(localeTags[locale],{style:'currency',currency:'CHF',currencyDisplay:'code'}).format(cents/100));
 const date = (value:string,locale:Locale) => printable(new Intl.DateTimeFormat(localeTags[locale],{day:'2-digit',month:'2-digit',year:'numeric',timeZone:'Europe/Zurich'}).format(new Date(value)));
 
-/** Uses existing jsPDF core fonts: no downloaded fonts, banking data, QR or
- * second payment flow. Financial facts come exclusively from the frozen source. */
+export interface BookingInvoiceQrPaymentDetails extends InvoicePaymentDetails {
+  qrAmountCents:number;
+  qrSvg:string;paymentPartSvg:string;slipLanguage:SwissQrLanguage;
+  validation:{ibanChecksumValid:true;referenceChecksumValid:true;ownershipVerified:false;sixPortalChecked:false};
+}
+const slipLanguage=(locale:Locale):SwissQrLanguage=>({de:'DE',en:'EN',es:'EN',pt:'EN',it:'IT',fr:'FR'} as const)[locale];
+const qrNotice:Record<SwissQrLanguage,string>={DE:'NICHT ZUR ZAHLUNG VERWENDEN',EN:'DO NOT USE FOR PAYMENT',FR:'NE PAS UTILISER POUR LE PAIEMENT',IT:'NON UTILIZZARE PER IL PAGAMENTO',RM:'BETG DUVRAR PER IL PAJAMENT'};
+function qrAddress(value:BookingInvoiceDocumentSource['invoice']['customer']){
+  const lengths={name:70,street:70,houseNumber:16,postalCode:16,city:35,country:2} as const;
+  for(const field of Object.keys(lengths) as Array<keyof typeof lengths>){
+    const text=printable(value[field]);
+    if(text.length>lengths[field]||text.includes('\n')||(!text.trim()&&field!=='houseNumber'))return fail('INVOICE_QR_INVALID_ADDRESS');
+  }
+  if(!/^[A-Z]{2}$/.test(value.country))return fail('INVOICE_QR_INVALID_ADDRESS');
+  // Keep an unparsed guest street intact. Never infer a house/flat number.
+  return{name:value.name,address:value.street,buildingNumber:value.houseNumber,zip:value.postalCode,city:value.city,country:value.country};
+}
+function qrForSource(source:BookingInvoiceDocumentSource,locale:Locale){
+  if(!source.bankSnapshot)return fail('INVOICE_BANK_NOT_CONFIGURED');
+  const invoice=source.invoice,mode=invoice.test?'test':'live';
+  const snapshot=validateBookingInvoiceBankSnapshot(source.bankSnapshot,invoice.number,mode);
+  const language=slipLanguage(locale);
+  if(!isSCORReferenceValid(snapshot.paymentReference))return fail('INVOICE_QR_INVALID_REFERENCE');
+  const data:SwissQrData={currency:'CHF',amount:invoice.test?0:invoice.totalCents/100,
+    creditor:{...qrAddress(snapshot.bank),account:snapshot.bank.iban},debtor:qrAddress(invoice.customer),
+    reference:snapshot.paymentReference,message:invoice.test?qrNotice[language]:invoice.number};
+  const slip=new SwissQRBill(data,{language,fontName:'Helvetica',outlines:true,scissors:false});
+  const code=new SwissQRCode(data);
+  // Independent serializer for decoder comparison. The library creates/validates
+  // the actual symbol; this is not an alternative QR encoder.
+  const address=(value:NonNullable<SwissQrData['debtor']>)=>['S',value.name,value.address,String(value.buildingNumber||''),String(value.zip),value.city,value.country];
+  const payload=['SPC','0200','1',snapshot.bank.iban,...address(data.creditor),...Array(7).fill(''),data.amount!.toFixed(2),'CHF',...address(data.debtor!),
+    'SCOR',snapshot.paymentReference,data.message!,'EPD'].join('\n');
+  return{snapshot,data,slip,code,language,payload};
+}
+function standaloneQrSvg(code:SwissQRCode):string{
+  // SwissQRCode intentionally supplies only its 46 mm symbol. Give the private
+  // screen image an opaque 5 mm quiet zone independently of page CSS/background.
+  code.element.setAttribute('x','5mm');code.element.setAttribute('y','5mm');
+  return '<svg xmlns="http://www.w3.org/2000/svg" width="56mm" height="56mm"><rect width="56mm" height="56mm" fill="white"/>'+code.toString()+'</svg>';
+}
+/** Must be called only after the existing invoice ownership check. Bank facts
+ * are never part of public config, list DTOs, or an unauthenticated SVG URL. */
+export function bookingInvoicePaymentDetails(source:BookingInvoiceDocumentSource,locale:Locale=source.invoice.locale):BookingInvoiceQrPaymentDetails {
+  validateSource(source,locale);
+  const invoice=source.invoice;
+  if(!['open','overdue'].includes(invoice.status)||invoice.paymentReviewCode||invoice.paymentProof||invoice.payment||invoice.refundedCents)return fail('INVOICE_BANK_PAYMENT_NOT_AVAILABLE');
+  const qr=qrForSource(source,locale);
+  return{invoiceId:invoice.id,number:invoice.number,test:invoice.test,currency:'CHF',totalCents:invoice.totalCents,dueAt:invoice.dueAt,qrAmountCents:invoice.test?0:invoice.totalCents,
+    paymentReference:qr.snapshot.paymentReference,paymentReferenceType:'SCOR',source:qr.snapshot.source,ibanChecksumValid:true,ownershipVerified:false,
+    bank:{holderName:qr.snapshot.bank.name,...(qr.snapshot.bank.bankName?{bankName:qr.snapshot.bank.bankName}:{}),iban:qr.snapshot.bank.iban},qrSvg:standaloneQrSvg(qr.code),paymentPartSvg:qr.slip.toString(),slipLanguage:qr.language,
+    validation:{ibanChecksumValid:true,referenceChecksumValid:true,ownershipVerified:false,sixPortalChecked:false}};
+}
+
+/** Translate only the official library's documented SVG shapes into jsPDF
+ * vectors. No QR geometry, bill text, layout or algorithm is reimplemented. */
+function drawOfficialSlip(doc:jsPDF,element:SVGElement,top:number){
+  const mm=72/25.4,px=72/96,width=210*mm,height=105*mm;
+  const unit=(value:string|null,extent=0):number=>{
+    if(value===null||value==='')return 0;
+    const found=/^(-?\d+(?:\.\d+)?)(mm|pt|px|%)?$/.exec(value);if(!found)return fail('INVOICE_QR_SVG_UNSUPPORTED');
+    return Number(found[1])*(found[2]==='mm'?mm:found[2]==='pt'?1:found[2]==='%'?extent/100:px);
+  };
+  const attr=(el:Element,key:string)=>el.getAttribute(key);
+  const textValue=(el:Element)=>Array.from(el.childNodes).filter(node=>node.nodeType===3).map(node=>node.textContent||'').join('');
+  const drawText=(el:Element,originX:number,originY:number)=>{
+    let x=originX+unit(attr(el,'x')),y=originY+unit(attr(el,'y'))+unit(attr(el,'dy'));
+    const paint=(node:Element)=>{
+      if(node!==el){
+        if(attr(node,'x')!==null)x=originX+unit(attr(node,'x'));
+        if(attr(node,'y')!==null)y=originY+unit(attr(node,'y'));
+        y+=unit(attr(node,'dy'));
+      }
+      const size=unit(attr(node,'font-size')||attr(el,'font-size')||'12px');
+      doc.setFont('helvetica',attr(node,'font-weight')==='bold'?'bold':'normal').setFontSize(size).setTextColor(0,0,0);
+      const text=printable(textValue(node));
+      const anchor=attr(node,'text-anchor')||attr(el,'text-anchor');
+      if(text)doc.text(text,x,y,{align:anchor==='end'?'right':anchor==='middle'?'center':'left'});
+      x+=doc.getTextWidth(text);
+    };
+    if(textValue(el))paint(el);
+    for(const span of Array.from(el.children)){if(span.tagName.toLowerCase()!=='tspan')return fail('INVOICE_QR_SVG_UNSUPPORTED');paint(span);}
+  };
+  const visit=(el:Element,x:number,y:number,w:number,h:number)=>{
+    const tag=el.tagName.toLowerCase();
+    if(tag==='svg'){
+      const nextX=x+unit(attr(el,'x')),nextY=y+unit(attr(el,'y'));
+      const nextW=attr(el,'width')?unit(attr(el,'width'),w):w,nextH=attr(el,'height')?unit(attr(el,'height'),h):h;
+      for(const child of Array.from(el.children))visit(child,nextX,nextY,nextW,nextH);
+    }else if(tag==='rect'){
+      const fill=attr(el,'fill');if(!['black','#000','#000000','white','#fff','#ffffff'].includes(fill||''))return fail('INVOICE_QR_SVG_UNSUPPORTED');
+      const white=['white','#fff','#ffffff'].includes(fill!),colour=white?255:0;doc.setFillColor(colour,colour,colour);
+      doc.rect(x+unit(attr(el,'x')),y+unit(attr(el,'y')),unit(attr(el,'width'),w),unit(attr(el,'height'),h),'F');
+    }else if(tag==='line'){
+      doc.setDrawColor(0).setLineWidth(unit(attr(el,'stroke-width')||'1px'));
+      doc.setLineDashPattern(attr(el,'stroke-dasharray')?[unit(attr(el,'stroke-dasharray'))]:[],0);
+      doc.line(x+unit(attr(el,'x1')),y+unit(attr(el,'y1')),x+unit(attr(el,'x2')),y+unit(attr(el,'y2')));doc.setLineDashPattern([],0);
+    }else if(tag==='text')drawText(el,x,y);
+    else return fail('INVOICE_QR_SVG_UNSUPPORTED');
+  };
+  visit(element,0,top,width,height);
+  doc.setDrawColor(0).setLineWidth(0.5).setLineDashPattern([2,2],0).line(0,top,width,top).setLineDashPattern([],0);
+}
+
+/** Existing invoices without a frozen bank snapshot keep their original
+ * renderer path. New eligible invoices append the official Swiss payment part. */
 export function renderBookingInvoicePdf(source:BookingInvoiceDocumentSource,kind:BookingInvoiceDocumentKind,locale:Locale=source.invoice.locale):Buffer {
   validateSource(source,locale);
   const invoice=source.invoice,c=copy[locale],issuer=source.issuerSnapshot;
   if(!['invoice','receipt'].includes(kind))return fail('INVOICE_DOCUMENT_INVALID_KIND');
   const proof=invoice.paymentProof;
-  if(kind==='receipt'&&(!['paid','partially_refunded','refunded'].includes(invoice.status)||!proof||!printable(proof.transactionId).trim()
-    ||proof.amountCents!==invoice.totalCents||proof.verifiedAt!==null&&!Number.isFinite(Date.parse(proof.verifiedAt))))return fail('INVOICE_RECEIPT_NOT_VERIFIED');
+  const manual=financialManualPayment(invoice.payment);
+  const verifiedOnline=proof&&printable(proof.transactionId).trim()&&proof.amountCents===invoice.totalCents
+    &&(proof.verifiedAt===null||Number.isFinite(Date.parse(proof.verifiedAt)));
+  if(kind==='receipt'&&(!['paid','partially_refunded','refunded'].includes(invoice.status)||!verifiedOnline&&!manual))return fail('INVOICE_RECEIPT_NOT_VERIFIED');
   const doc=new jsPDF({unit:'pt',format:'a4',compress:false});
   const width=doc.internal.pageSize.getWidth(),height=doc.internal.pageSize.getHeight(),left=42,right=width-42;
   doc.setCreationDate(new Date(invoice.issuedAt));
@@ -134,7 +267,13 @@ export function renderBookingInvoicePdf(source:BookingInvoiceDocumentSource,kind
     const lines=doc.splitTextToSize(printable(value),right-left) as string[];
     for(const line of lines){ensure(lineHeight);text(line,left,y);y+=lineHeight;}y+=5;
   };
-  paragraph(issuer.companyName,14,true);
+  if(source.brandingVersion===1){
+    const logoWidth=90,logoHeight=logoWidth*invoiceBrandLogo.height/invoiceBrandLogo.width;
+    doc.addImage(invoiceBrandLogo.dataUri,'PNG',left,32,logoWidth,logoHeight,'kraken-original-logo','FAST');
+    doc.setFont('helvetica','normal').setFontSize(11).setTextColor(5,41,75);
+    text('Properties & Facilities Management',left+108,53);
+    y=82;paragraph(issuer.companyName,10,true);
+  }else paragraph(issuer.companyName,14,true);
   paragraph([issuer.address,issuer.uid,issuer.email,issuer.phone].join(' · '),8);
   if(invoice.test)paragraph(c.test,9,true);
   y+=7;paragraph(`${kind==='invoice'?c.invoice:c.receipt} ${invoice.number}`,21,true);
@@ -164,20 +303,41 @@ export function renderBookingInvoicePdf(source:BookingInvoiceDocumentSource,kind
       paragraph(`${c.status}: ${INVOICE_STATUS[source.issuanceSnapshot.status][locale]}`,10);
       const issuedProof=source.issuanceSnapshot.paymentProof;
       if(issuedProof){paragraph(`${c.transaction}: ${issuedProof.transactionId}`,9);paragraph(issuedProof.verifiedAt?`${c.verifiedAt}: ${date(issuedProof.verifiedAt,locale)}`:c.noDate,9);}
+      const issuedManual=financialManualPayment(source.issuanceSnapshot.payment);
+      if(issuedManual){paragraph(manualCopy[locale].confirmed,9);paragraph(`${manualCopy[locale].paidAt}: ${date(issuedManual.paidAt,locale)}`,9);}
       if(source.issuanceSnapshot.refundedCents)paragraph(`${c.refunded}: ${money(source.issuanceSnapshot.refundedCents,locale)}`,10);
     }
     paragraph(VAT_NOTICE[locale],9);
     paragraph(c.original,9);
   }else{
-    paragraph(`${c.received}: ${money(proof!.amountCents,locale)}`,15,true);
-    paragraph(`${c.transaction}: ${proof!.transactionId}`,10);
-    paragraph(proof!.verifiedAt?`${c.verifiedAt}: ${date(proof!.verifiedAt,locale)}`:c.noDate,10);
+    paragraph(`${c.received}: ${money(manual?.amountCents??proof!.amountCents,locale)}`,15,true);
+    if(manual){
+      const m=manualCopy[locale];paragraph(m.confirmed,10,true);paragraph(`${m.method}: ${PAYMENT_METHOD[manual.method][locale]}`,10);
+      paragraph(`${m.reference}: ${manual.id}`,10);paragraph(`${m.paidAt}: ${date(manual.paidAt,locale)}`,10);
+    }else{
+      paragraph(`${c.transaction}: ${proof!.transactionId}`,10);
+      paragraph(proof!.verifiedAt?`${c.verifiedAt}: ${date(proof!.verifiedAt,locale)}`:c.noDate,10);
+    }
     paragraph(`${c.status}: ${INVOICE_STATUS[invoice.status][locale]}`,10);
     if(invoice.refundedCents)paragraph(`${c.refunded}: ${money(invoice.refundedCents,locale)}`,11,true);
     paragraph(VAT_NOTICE[locale],9);
   }
+  const issued=source.issuanceSnapshot;
+  const hasPaymentPart=kind==='invoice'&&!!source.bankSnapshot&&(issued?['open','overdue'].includes(issued.status)&&!issued.payment&&!issued.paymentProof&&!issued.refundedCents:
+    ['open','overdue'].includes(invoice.status)&&!invoice.payment&&!invoice.paymentProof&&!invoice.refundedCents);
+  if(hasPaymentPart){
+    const qr=qrForSource(source,locale),top=height-105*72/25.4;
+    if(y+18>top-12)startPage();
+    // The standardised part has its own complete official text and geometry.
+    drawOfficialSlip(doc,qr.slip.element,top);
+  }
   const pages=doc.getNumberOfPages();
-  for(let page=1;page<=pages;page++){doc.setPage(page);doc.setFont('helvetica','normal').setFontSize(8).setTextColor(90,108,125);text(`${invoice.number} · ${page}/${pages}`,left,height-26);}
+  for(let page=1;page<=pages;page++){
+    doc.setPage(page);doc.setFont('helvetica','normal').setFontSize(8).setTextColor(90,108,125);
+    // Never print the site's footer over the Swiss 210 x 105 mm payment part.
+    if(hasPaymentPart&&page===pages)text(`${invoice.number} · ${page}/${pages}`,left,20);
+    else text(`${invoice.number} · ${page}/${pages}`,left,height-26);
+  }
   const bytes=Buffer.from(doc.output('arraybuffer'));
   if(bytes.length>MAX_BOOKING_INVOICE_PDF_BYTES)return fail('INVOICE_DOCUMENT_TOO_LARGE');
   return bytes;
@@ -216,7 +376,8 @@ export function createBookingInvoiceDocuments({archive,clock=Date.now,render=ren
     const previous=await archive.get(documentId,invoice.test);if(previous)return check(previous);
     if(kind==='invoice'){
       const issued=source.issuanceSnapshot;
-      const issuedPaid=issued&&['paid','partially_refunded','refunded'].includes(issued.status)&&issued.paymentProof?.amountCents===invoice.totalCents;
+      const issuedPaid=issued&&['paid','partially_refunded','refunded'].includes(issued.status)
+        &&(issued.paymentProof?.amountCents===invoice.totalCents||financialManualPayment(issued.payment)?.amountCents===invoice.totalCents);
       const issuedOpen=(!issued||['open','overdue'].includes(issued.status))&&['open','overdue'].includes(invoice.status)
         &&!invoice.payment&&!invoice.paymentProof&&!invoice.refundedCents;
       if(!issuedPaid&&!issuedOpen)return fail('ORIGINAL_INVOICE_DOCUMENT_NOT_ARCHIVED');
@@ -227,7 +388,8 @@ export function createBookingInvoiceDocuments({archive,clock=Date.now,render=ren
       filename:`${invoice.number}-${kind}-${locale}.pdf`,sourceHash,sha256:hash(bytes),size:bytes.length,bytes:Buffer.from(bytes),createdAt:new Date(clock()).toISOString()};
     check(candidate);
     return check(await archive.putIfAbsent(candidate));
-  },async hydrate(descriptor:BookingInvoiceAttachmentDescriptor,expectedInvoiceId?:string):Promise<{filename:string;content:Buffer}>{
+  },paymentDetails:bookingInvoicePaymentDetails,
+  async hydrate(descriptor:BookingInvoiceAttachmentDescriptor,expectedInvoiceId?:string):Promise<{filename:string;content:Buffer}>{
     if(!descriptor||typeof descriptor.test!=='boolean'||!/^[a-f0-9]{64}$/.test(descriptor.documentId)||!/^[a-f0-9]{64}$/.test(descriptor.sha256)
       ||typeof descriptor.filename!=='string'||!/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}\.pdf$/i.test(descriptor.filename)||descriptor.filename.includes('..')
       ||expectedInvoiceId!==undefined&&(typeof expectedInvoiceId!=='string'||!/^[A-Za-z0-9_-]{1,160}$/.test(expectedInvoiceId)))return fail('INVOICE_ATTACHMENT_DESCRIPTOR_INVALID');

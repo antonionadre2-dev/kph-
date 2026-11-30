@@ -63,7 +63,9 @@ export function createBookingInvoiceLifecycle({ invoices, store, documents }: De
       if(source.invoice.totalCents!==record.payment?.totalDueCents||source.invoice.paymentReviewCode||source.invoice.status==='void')return [];
       const notifiedTotal = job.notification?.renderData?.pricing?.totalRappen;
       if (notifiedTotal !== undefined && notifiedTotal !== source.invoice.totalCents) return [];
-      if(job.kind==='receipt'&&(!source.invoice.receiptReady||!source.invoice.paymentProof))return [];
+      const manual=source.invoice.payment;
+      const manualEvidence=manual?.source==='owner_manual'&&['bank_transfer','qr_bill'].includes(manual.method)&&manual.amountCents===source.invoice.totalCents;
+      if(job.kind==='receipt'&&(!source.invoice.receiptReady||!source.invoice.paymentProof&&!manualEvidence))return [];
       try {
         const result = [descriptor(await documents.getOrCreate(source, 'invoice'))];
         if (job.kind === 'receipt') result.push(descriptor(await documents.getOrCreate(source, 'receipt')));

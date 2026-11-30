@@ -4,6 +4,7 @@ import { catalogs, TEMPLATE_REVISION, LEGACY_TEMPLATE_REVISION, languageForBackg
 import { bookingTermsPresentation, termsPresentationText } from '../src/booking/termsPresentation.ts';
 import { CURRENT_TERMS_VERSION } from '../src/legal/terms-version.ts';
 import { publicHref } from '../src/routing/site-paths.ts';
+import { appendRequestAccountInvitation } from './booking-email.ts';
 
 const clone=<T>(value:T):T=>JSON.parse(JSON.stringify(value));
 const hash=(value:string)=>crypto.createHash('sha256').update(value).digest('hex');
@@ -103,7 +104,8 @@ export function bookingEmailLinks(record:any,notification:any,origin:string,toke
 }
 
 export function prepareCustomerEnvelope(notification:any,links:any,origin:string) {
-  const envelope=prepareCollectionEnvelope(notification,links,origin);
+  let envelope=prepareCollectionEnvelope(notification,links,origin);
+  if(notification.templateId==='request_received')envelope=appendRequestAccountInvitation(envelope,languageForBackgroundEmail(notification.languageSnapshot),origin);
   if(notification.renderData?.testMode!==true)return envelope;
   const locale=languageForBackgroundEmail(notification.languageSnapshot);
   const notice:Record<string,string>={de:'TEST · Keine echte Zahlung',en:'TEST · No live payment',es:'PRUEBA · Sin pago real',fr:'TEST · Aucun paiement réel',it:'TEST · Nessun pagamento reale',pt:'TESTE · Sem pagamento real'};

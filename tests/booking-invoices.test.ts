@@ -8,6 +8,8 @@ import { defaultSelection } from '../src/booking/pricing.ts';
 import { createBookingService } from '../server/booking.ts';
 import { createFirestoreBookingStore } from '../server/booking-store.ts';
 import { createBookingInvoiceDocuments, createFirestoreBookingInvoiceArchive } from '../server/booking-invoice-documents.ts';
+import { syntheticBookingBankConfiguration } from './helpers/booking-bank-fixture.ts';
+import type { BookingBankConfiguration } from '../src/invoicing/types.ts';
 
 const clone = <T>(value: T): T => structuredClone(value);
 const initial = Date.parse('2026-11-29T10:00:00.000Z');
@@ -36,9 +38,9 @@ function database() {
   } };
   return { db, values };
 }
-async function fixture() {
+async function fixture(bankConfiguration?: BookingBankConfiguration | null) {
   const data = database(), store = createFirestoreBookingInvoiceStore(data.db);
-  const service = createBookingInvoicesService({ store, mode: 'live', clock: () => initial, bookingService: { canCheckout: () => true } });
+  const service = createBookingInvoicesService({ store, mode: 'live', clock: () => initial, bookingService: { canCheckout: () => true }, bankConfiguration });
   const made = await createConfirmedTestBookingFixture({ locale: 'es' });
   const record = { ...made.record, mode: 'live', ownerUid: alice.uid, invoiceDocumentPending: true };
   const set = (value = record) => data.values.set('kraken_bookings/' + value.bookingId, clone(value)); set();
@@ -59,6 +61,19 @@ test('production issuance is transactional, numbered, explicit and idempotent wi
   const source = await f.service.getDocumentSource(alice, first.id);
   assert.match(source.issuerSnapshot.companyName, /Gomes Mendes/); assert.equal(source.issuerSnapshot.uid, 'CHE-435.882.969');
   assert.equal('bank' in source, false); assert.equal('issuerSnapshot' in first, false);
+});
+
+test('new document branding is frozen privately and is never retrofitted onto a historical invoice retry', async () => {
+  const f = await fixture(), invoice = await f.service.issue(admin, f.record.bookingId, f.record.revision);
+  assert.equal((await f.service.getInternalDocumentSource(invoice.id)).brandingVersion, 1);
+  assert.equal('brandingVersion' in invoice, false);
+  const row = f.values.get(C.live.invoices + '/' + invoice.id); delete row.brandingVersion;
+  assert.equal((await f.service.getInternalDocumentSource(invoice.id)).brandingVersion, undefined);
+  assert.equal((await f.service.captureConfirmedBooking(f.record.bookingId, f.record.revision)).id, invoice.id);
+  assert.equal((await f.service.getInternalDocumentSource(invoice.id)).brandingVersion, undefined);
+  const fresh = { ...f.current(), bookingId: 'new-frozen-brand-document' }; f.set(fresh);
+  const next = await f.service.issue(admin, fresh.bookingId, fresh.revision);
+  assert.equal((await f.service.getInternalDocumentSource(next.id)).brandingVersion, 1);
 });
 
 test('UID ownership never adopts equal-email or guest documents and verified staff scope stays server-owned', async () => {
@@ -249,4 +264,106 @@ test('document readiness requires a matching intact private archive and never ex
   assert.equal('bytes' in ready, false); assert.equal('documentId' in ready, false); assert.equal('sourceHash' in ready, false);
   const archived = f.values.get('kraken_invoice_documents/' + pdf.documentId); archived.bytes = new Uint8Array([1, 2, 3]);
   assert.equal(await f.service.markDocumentReady(first.id, false, pdf.documentId, pdf.sourceHash), false);
+});
+
+test('only authenticated invoice-specific payment details reveal a new frozen owner-supplied bank configuration', async () => {
+  const configuration = syntheticBookingBankConfiguration(), f = await fixture(configuration);
+  const issued = await f.service.issue(admin, f.record.bookingId, f.record.revision), source = await f.service.getInternalDocumentSource(issued.id);
+  assert.ok(source.bankSnapshot); assert.equal(source.bankSnapshot!.ownershipVerified, false);
+  const details = await f.service.getPaymentDetails(alice, issued.id);
+  assert.equal(details.bank.holderName, configuration.live!.bank.name); assert.equal(details.bank.bankName, configuration.live!.bank.bankName);
+  assert.equal(details.bank.iban, configuration.live!.bank.iban); assert.equal(details.totalCents, issued.totalCents);
+  assert.equal(details.ownershipVerified, false); assert.equal(details.ibanChecksumValid, true); assert.equal(details.source, 'owner_supplied');
+  for (const result of [issued, await f.service.get(alice, issued.id), await f.service.list(alice)]) {
+    const serialized = JSON.stringify(result);
+    assert.equal(serialized.includes(configuration.live!.bank.iban), false); assert.equal(serialized.includes(configuration.live!.bank.name), false);
+    assert.equal(serialized.includes('bankSnapshot'), false);
+  }
+  await assert.rejects(f.service.getPaymentDetails(bob, issued.id), { code: 'INVOICE_NOT_FOUND' });
+  await assert.rejects(f.service.getPaymentDetails({ ...admin, verified: false }, issued.id), { code: 'EMAIL_VERIFICATION_REQUIRED' });
+});
+
+test('bank configuration changes affect only newly numbered invoices and cannot retrofit old originals or inherit LIVE into TEST', async () => {
+  const f = await fixture(), original = await f.service.issue(admin, f.record.bookingId, f.record.revision);
+  const documents = createBookingInvoiceDocuments({ archive: createFirestoreBookingInvoiceArchive(f.db), clock: () => initial });
+  const oldSource = await f.service.getInternalDocumentSource(original.id), oldPdf = await documents.getOrCreate(oldSource, 'invoice');
+  const firstConfiguration = syntheticBookingBankConfiguration(), configured = createBookingInvoicesService({ store: f.store, mode: 'live', clock: () => initial,
+    bookingService: { canCheckout: () => true }, bankConfiguration: firstConfiguration });
+  assert.equal((await configured.captureConfirmedBooking(f.record.bookingId, f.record.revision)).id, original.id);
+  assert.equal((await configured.getInternalDocumentSource(original.id)).bankSnapshot, undefined);
+  assert.deepEqual((await documents.getOrCreate(await configured.getInternalDocumentSource(original.id), 'invoice')).bytes, oldPdf.bytes);
+  await assert.rejects(configured.getPaymentDetails(alice, original.id), { code: 'INVOICE_BANK_DETAILS_UNAVAILABLE' });
+  const another = { ...f.current(), bookingId: 'new-bank-invoice' }; f.set(another);
+  const first = await configured.issue(admin, another.bookingId, another.revision);
+  const changedConfiguration = syntheticBookingBankConfiguration('3', '4'), changed = createBookingInvoicesService({ store: f.store, mode: 'live', clock: () => initial,
+    bookingService: { canCheckout: () => true }, bankConfiguration: changedConfiguration });
+  assert.equal((await changed.getPaymentDetails(alice, first.id)).bank.iban, firstConfiguration.live!.bank.iban);
+  const next = { ...f.current(), bookingId: 'third-bank-invoice' }; f.set(next); const third = await changed.issue(admin, next.bookingId, next.revision);
+  assert.equal((await changed.getPaymentDetails(alice, third.id)).bank.iban, changedConfiguration.live!.bank.iban);
+  const liveOnly = createBookingInvoicesService({ store: f.store, mode: 'test', clock: () => initial, bookingService: { canCheckout: () => true },
+    bankConfiguration: { version: 1, live: firstConfiguration.live } });
+  const testBooking = { ...f.current(), bookingId: 'isolated-bank-test', mode: 'test' }; f.set(testBooking);
+  const testInvoice = await liveOnly.issue(admin, testBooking.bookingId, testBooking.revision);
+  assert.equal((await liveOnly.getInternalDocumentSource(testInvoice.id)).bankSnapshot, undefined);
+  await assert.rejects(liveOnly.getPaymentDetails(alice, testInvoice.id), { code: 'INVOICE_BANK_DETAILS_UNAVAILABLE' });
+});
+
+test('bank instructions fail closed for active checkout, paid/reviewed/replaced documents and invalid settings do not disable invoicing', async () => {
+  const f = await fixture(syntheticBookingBankConfiguration()), issued = await f.service.issue(admin, f.record.bookingId, f.record.revision), base = f.current();
+  f.set({ ...base, checkout: { status: 'created', gatewayId: 1 } });
+  await assert.rejects(f.service.getPaymentDetails(alice, issued.id), { code: 'INVOICE_BANK_CHECKOUT_REVIEW_REQUIRED' });
+  for (const update of [{ ...base, checkout: { status: 'unknown' } }, { ...base, payment: { ...base.payment, status: 'paid', amountPaidCents: issued.totalCents, transactionId: '42' } },
+    { ...base, dashboard: { requiresCustomerAcceptance: true, proposal: {} } }]) {
+    f.set(update); await assert.rejects(f.service.getPaymentDetails(alice, issued.id), { code: 'INVOICE_BANK_PAYMENT_NOT_AVAILABLE' });
+  }
+  f.set(base);
+  const invalid = createBookingInvoicesService({ store: f.store, mode: 'live', clock: () => initial, bookingService: { canCheckout: () => true },
+    bankConfiguration: { version: 999 } as any });
+  const next = { ...base, bookingId: 'invalid-bank-config-only' }; f.set(next); const invoice = await invalid.issue(admin, next.bookingId, next.revision);
+  assert.equal(invoice.canCheckout, true); assert.equal((await invalid.getInternalDocumentSource(invoice.id)).bankSnapshot, undefined);
+});
+
+test('manual bank receipt projection requires the exact canonical admin proof and never invents a Payrexx transaction', async () => {
+  const f = await fixture(syntheticBookingBankConfiguration()), issued = await f.service.issue(admin, f.record.bookingId, f.record.revision);
+  const details = await f.service.getPaymentDetails(alice, issued.id), paid = f.current();
+  const manual = { id: 'manual-bank-event-1', invoiceId: issued.id, amountCents: issued.totalCents, paidAt: '2026-11-29',
+    recordedAt: '2026-11-29T10:00:00.000Z', recordedBy: admin.uid, reference: details.paymentReference };
+  Object.assign(paid.payment, { status: 'paid', amountPaidCents: issued.totalCents, outstandingCents: 0, manualBankPayment: manual });
+  paid.revision++; f.set(paid);
+  const result = await f.service.get(alice, issued.id);
+  assert.equal(result.status, 'paid'); assert.equal(result.receiptReady, true); assert.equal(result.canCheckout, false); assert.equal(result.paymentProof, undefined);
+  assert.deepEqual(result.payment, { id: manual.id, amountCents: issued.totalCents, method: 'bank_transfer', paidAt: manual.paidAt, source: 'owner_manual' });
+  assert.equal(JSON.stringify(result).includes(admin.uid), false);
+  for (const patch of [{ invoiceId: 'other-invoice' }, { amountCents: 1 }, { reference: 'wrong-reference' }, { recordedBy: '' },
+    { paidAt: '2026-12-01' }, { paidAt: '2026-02-30' }, { paidAt: '2026-11-29T09:00:00.000Z' }, { recordedAt: '2026-12-01T10:00:00.000Z' }]) {
+    const wrong = clone(paid); wrong.payment.manualBankPayment = { ...manual, ...patch }; f.set(wrong);
+    const reviewed = await f.service.get(alice, issued.id); assert.equal(reviewed.status, 'open'); assert.equal(reviewed.receiptReady, false); assert.ok(reviewed.paymentReviewCode);
+  }
+  for (const patch of [{ transactionId: '42' }, { refundedCents: 1 }, { status: 'test_paid' }]) {
+    const wrong = clone(paid); Object.assign(wrong.payment, patch); f.set(wrong);
+    const reviewed = await f.service.get(alice, issued.id); assert.equal(reviewed.status, 'open'); assert.equal(reviewed.receiptReady, false);
+  }
+});
+
+test('manual TEST receipts stay in their namespace and preserve the Swiss calendar date without inventing a timestamp', async () => {
+  const f = await fixture(), configuration = syntheticBookingBankConfiguration();
+  const recordedAt = '2026-11-29T23:30:00.000Z'; // Already 30 November in Zurich.
+  const service = createBookingInvoicesService({ store: f.store, mode: 'test', clock: () => Date.parse(recordedAt),
+    bookingService: { canCheckout: () => true }, bankConfiguration: configuration });
+  const booking = { ...f.current(), mode: 'test' }; f.set(booking);
+  const issued = await service.issue(admin, booking.bookingId, booking.revision);
+  const source = await service.getInternalDocumentSource(issued.id);
+  assert.equal(source.bankSnapshot!.source, 'test_fixture'); assert.equal(source.bankSnapshot!.bank.iban, configuration.test!.bank.iban);
+  assert.notEqual(source.bankSnapshot!.bank.iban, configuration.live!.bank.iban);
+  const paid = f.current();
+  Object.assign(paid.payment, { status: 'test_paid', amountPaidCents: issued.totalCents, outstandingCents: 0,
+    manualBankPayment: { id: 'bank_synthetic_test_event', invoiceId: issued.id, amountCents: issued.totalCents, paidAt: '2026-11-30',
+      recordedAt, recordedBy: admin.uid, reference: source.bankSnapshot!.paymentReference } });
+  f.set(paid);
+  const receipt = await service.get(alice, issued.id);
+  assert.equal(receipt.test, true); assert.equal(receipt.status, 'paid'); assert.equal(receipt.receiptReady, true);
+  assert.equal(receipt.payment!.paidAt, '2026-11-30'); assert.equal(receipt.paymentProof, undefined);
+  assert.equal(f.values.has(C.live.invoices + '/' + issued.id), false);
+  paid.payment.status = 'paid'; f.set(paid);
+  assert.equal((await service.get(alice, issued.id)).paymentReviewCode, 'MANUAL_BANK_PAYMENT_REVIEW_REQUIRED');
 });

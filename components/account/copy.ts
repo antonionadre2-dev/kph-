@@ -1,4 +1,5 @@
 import type { Locale } from '../../src/dashboard/types';
+import {myKrakenName} from '../../src/account/brand';
 const languages = ['de','en','es','fr','it','pt'] as const;
 const copy = {
   home:['Start','Home','Inicio','Accueil','Inizio','Início'], properties:['Meine Wohnungen','My homes','Mis viviendas','Mes logements','Le mie abitazioni','As minhas casas'], bookings:['Meine Aufträge','My bookings','Mis encargos','Mes demandes','I miei incarichi','Os meus pedidos'], account:['Mein Konto','My account','Mi cuenta','Mon compte','Il mio account','A minha conta'],
@@ -30,4 +31,4 @@ const copy = {
 } satisfies Record<string, readonly string[]>;
 export type AccountKey = keyof typeof copy;
 export function accountLocale(language: string): Locale { const value=language.toLowerCase().split('-')[0];return languages.includes(value as Locale)?value as Locale:'de'; }
-export function accountText(language: string, key: AccountKey): string { return copy[key][languages.indexOf(accountLocale(language))] || copy[key][0]; }
+export function accountText(language: string, key: AccountKey): string { return ['space','loginTitle','registerTitle'].includes(key)?myKrakenName(language):copy[key][languages.indexOf(accountLocale(language))] || copy[key][0]; }

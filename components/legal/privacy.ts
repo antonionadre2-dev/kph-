@@ -1,6 +1,8 @@
 import { businessHoursLongLabel } from '../../src/config/business-hours.mjs';
 import type { GDPRTranslation } from './types';
 import { routeLanguage } from '../../src/routing/site-paths';
+import {accountPrivacyCopy} from '../../src/account/privacy-copy';
+import {draftPrivacyCopy} from '../../src/account/draft-privacy-copy';
 
 // Editorial cleanup of the existing document; commercial conditions require owner review.
 const documents = {
@@ -288,6 +290,9 @@ const documents = {
   }
 } satisfies Record<string, GDPRTranslation>;
 
+const accountDocuments = new Map<string, GDPRTranslation>();
 export function getGDPRTranslation(language: unknown): GDPRTranslation {
-  return documents[routeLanguage(language) || 'de'];
+  const locale=routeLanguage(language)||'de',document=documents[locale],account=accountPrivacyCopy[locale];
+  if (!accountDocuments.has(locale)) accountDocuments.set(locale,{...document,collectItems:[...document.collectItems,account.collected],basisItems:[...document.basisItems,account.purpose],retentionStorage:document.retentionStorage+' '+account.storage+' '+draftPrivacyCopy[locale],lastUpdate:account.updated});
+  return accountDocuments.get(locale)!;
 }

@@ -27,6 +27,10 @@ test('mail persists bounded archive descriptors then hydrates PDFs only for the 
  assert.deepEqual(await f.lifecycle.describe(record,{...job,kind:'receipt'},record.customer.email),[]);
  f.invoice.receiptReady=true;f.invoice.paymentProof={transactionId:'verified-123',amountCents:56000,verifiedAt:'2026-11-29T12:00:00Z'};
  assert.equal((await f.lifecycle.describe(record,{...job,kind:'receipt'},record.customer.email)).length,2);
+ delete f.invoice.paymentProof;f.invoice.status='paid';f.invoice.payment={id:'BANK-TEST-1',amountCents:56000,method:'bank_transfer',paidAt:'2026-11-30',source:'owner_manual'};
+ assert.equal((await f.lifecycle.describe(record,{...job,kind:'receipt'},record.customer.email)).length,2);
+ f.invoice.payment.source='browser_return';
+ assert.deepEqual(await f.lifecycle.describe(record,{...job,kind:'receipt'},record.customer.email),[]);
 });
 
 test('unsupported PDF glyphs omit only the attachment while recipient, mode and integrity checks fail closed',async()=>{

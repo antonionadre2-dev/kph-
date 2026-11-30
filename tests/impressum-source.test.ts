@@ -5,6 +5,8 @@ import { createHash } from 'node:crypto';
 import { IMPRESSUM_LANGUAGES, getImpressumDocument, impressumLanguage } from '../src/legal/impressum-document.ts';
 import { getGDPRTranslation } from '../components/legal/privacy.ts';
 import { businessHoursLongLabel } from '../src/config/business-hours.mjs';
+import { accountPrivacyCopy } from '../src/account/privacy-copy.ts';
+import { draftPrivacyCopy } from '../src/account/draft-privacy-copy.ts';
 
 const sha256 = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex');
 // The supplied descriptor permits only these six literal changes to liabilityP1.
@@ -92,8 +94,22 @@ test('unknown locale inputs cannot select object prototypes, and document data c
   assert.equal(getImpressumDocument('de').common.owner, 'Antonio Nadre Gomes Mendes');
 });
 
-test('privacy changes allow only the six exact insurance removals and the shared contact hours in introP1', async () => {
-  const current = await readFile(new URL('../components/legal/privacy.ts', import.meta.url), 'utf8');
+test('privacy preserves previous legal clauses while appending the authorised account and temporary draft notice', async () => {
+  let current = await readFile(new URL('../components/legal/privacy.ts', import.meta.url), 'utf8');
+  for (const locale of Object.keys(accountPrivacyCopy) as Array<keyof typeof accountPrivacyCopy>) {
+    const rendered=getGDPRTranslation(locale), account=accountPrivacyCopy[locale];
+    assert.ok(rendered.collectItems.includes(account.collected));
+    assert.ok(rendered.basisItems.includes(account.purpose));
+    assert.ok(rendered.retentionStorage.endsWith(account.storage+' '+draftPrivacyCopy[locale]));
+    assert.equal(rendered.lastUpdate,account.updated);
+  }
+  // Remove only this explicitly authorised adapter before applying the pre-existing
+  // whole-file guard to the unchanged underlying six legal documents.
+  current=current.replace("import {accountPrivacyCopy} from '../../src/account/privacy-copy';\n",'').replace("import {draftPrivacyCopy} from '../../src/account/draft-privacy-copy';\n",'');
+  current=current.replace('const accountDocuments = new Map<string, GDPRTranslation>();\n','');
+  const adapter="  const locale=routeLanguage(language)||'de',document=documents[locale],account=accountPrivacyCopy[locale];\n  if (!accountDocuments.has(locale)) accountDocuments.set(locale,{...document,collectItems:[...document.collectItems,account.collected],basisItems:[...document.basisItems,account.purpose],retentionStorage:document.retentionStorage+' '+account.storage+' '+draftPrivacyCopy[locale],lastUpdate:account.updated});\n  return accountDocuments.get(locale)!;";
+  assert.ok(current.includes(adapter));
+  current=current.replace(adapter,"  return documents[routeLanguage(language) || 'de'];");
   // Normalize only the subsequently authorized hours refactor: one exact import
   // and one helper interpolation in each locale's introP1. The existing whole-file
   // hashes still guard every surrounding word, paragraph, import and clause.

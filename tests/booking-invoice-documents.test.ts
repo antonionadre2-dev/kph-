@@ -58,6 +58,19 @@ test('long descriptions paginate instead of clipping the invoice',()=>{
   assert.ok((bytes.toString('latin1').match(/\/Type \/Page\b/g)||[]).length>1);
 });
 
+test('frozen branding version adds the original logo without changing historical unbranded documents',async()=>{
+  const value=source(),legacy=renderBookingInvoicePdf(value,'invoice');
+  assert.doesNotMatch(legacy.toString('latin1'),/\/Subtype \/Image/);
+  const branded={...value,brandingVersion:1 as const},fresh=renderBookingInvoicePdf(branded,'invoice');
+  assert.match(fresh.toString('latin1'),/\/Subtype \/Image/);
+  assert.match(fresh.toString('latin1'),/Properties & Facilities Management/);
+  assert.match(fresh.toString('latin1'),/Kraken PFM TEST/);
+  const archive=memoryArchive(),documents=createBookingInvoiceDocuments({archive});
+  const original=await documents.getOrCreate(value,'invoice');
+  await assert.rejects(()=>documents.getOrCreate(branded,'invoice'),{code:'INVOICE_DOCUMENT_INTEGRITY_MISMATCH'});
+  assert.deepEqual((await documents.getOrCreate(value,'invoice')).bytes,original.bytes);
+});
+
 test('immutable documents keep first concurrent bytes, freeze issuer and survive current payment changes',async()=>{
   const archive=memoryArchive();let renders=0;
   const documents=createBookingInvoiceDocuments({archive,clock:()=>1_800_000_000_000,render:(value,kind,locale)=>{

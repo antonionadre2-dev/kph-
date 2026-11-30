@@ -25,13 +25,22 @@ export function createDashboardHandler({getRuntime,getAuth,validCapture,schedule
    const actor:DashboardActor={uid:claims.uid,email:claims.email.trim().toLowerCase(),name:typeof claims.name==='string'?claims.name.slice(0,120):claims.email.split('@')[0],verified:claims.email_verified===true,admin:isStaffIdentity({email:claims.email,emailVerified:claims.email_verified===true,admin:claims.admin}),locale:typeof claims.locale==='string'&&['de','en','es','fr','it','pt'].includes(claims.locale.split('-')[0])?claims.locale.split('-')[0]:'de'};
    if(!actor.verified&&!(req.path===base+'/profile'&&req.method==='PATCH'))throw new DashboardError('EMAIL_VERIFICATION_REQUIRED',403);
    if(req.method==='GET'&&req.path===base+'/dashboard'){phase='load';return res.json({data:await runtime.dashboard.load(actor)});}
-   const invoiceRoute=new RegExp('^'+base+'/invoices(?:/([A-Za-z0-9_-]{1,160})(?:/(pdf|receipt))?)?$').exec(req.path);
+   const invoiceRoute=new RegExp('^'+base+'/invoices(?:/([A-Za-z0-9_-]{1,160})(?:/(pdf|receipt|payment-details))?)?$').exec(req.path);
    if(req.method==='GET'&&invoiceRoute){
     phase='load';
     if(!runtime.invoices||!runtime.invoiceDocuments)throw new DashboardError('INVOICES_UNAVAILABLE',503);
     if(!await runtime.store.consumeRate(`invoice-read:${actor.uid}`,clock(),3600000,150))throw new DashboardError('TOO_MANY_REQUESTS',429);
     if(!invoiceRoute[1])return res.json({data:await runtime.invoices.list(actor)});
     if(!invoiceRoute[2])return res.json({data:await runtime.invoices.get(actor,invoiceRoute[1])});
+    if(invoiceRoute[2]==='payment-details'){
+      const details=await runtime.invoices.getPaymentDetails(actor,invoiceRoute[1]);
+      const source=await runtime.invoices.getDocumentSource(actor,invoiceRoute[1]);
+      let qr={};
+      try{qr=await runtime.invoiceDocuments.paymentDetails(source);}
+      catch(error:any){if(!['INVOICE_QR_INVALID_ADDRESS','INVOICE_DOCUMENT_UNSUPPORTED_TEXT'].includes(error?.code))throw error;}
+      const canRecordBankPayment=actor.admin===true&&runtime.bankPayments?await runtime.bankPayments.canRecord(actor,invoiceRoute[1]):false;
+      return res.json({data:{...details,...qr,canRecordBankPayment}});
+    }
     const source=await runtime.invoices.getDocumentSource(actor,invoiceRoute[1]);
     const kind=invoiceRoute[2]==='receipt'?'receipt':'invoice';
     if(kind==='receipt'&&!source.invoice.receiptReady)throw new DashboardError('PAYMENT_RECEIPT_NOT_AVAILABLE',409);
@@ -61,6 +70,14 @@ export function createDashboardHandler({getRuntime,getAuth,validCapture,schedule
     const document=await runtime.invoiceDocuments.getOrCreate(await runtime.invoices.getDocumentSource(actor,invoice.id),'invoice');
     if(!await runtime.invoices.markDocumentReady(invoice.id,invoice.test,document.documentId,document.sourceHash))throw new DashboardError('DOCUMENT_NOT_READY',503);
     return res.status(201).json({data:await runtime.invoices.get(actor,invoice.id)});
+   }
+   else if(new RegExp('^'+base+'/invoices/([A-Za-z0-9_-]{1,160})/bank-payment$').test(req.path)&&req.method==='POST'){
+    if(!actor.admin)throw new DashboardError('FORBIDDEN',403);
+    if(!runtime.invoices||!runtime.bankPayments)throw new DashboardError('INVOICES_UNAVAILABLE',503);
+    const invoiceId=req.path.split('/').at(-2)!;revision();
+    const saved=await runtime.bankPayments.record(actor,invoiceId,key,req.body);
+    try{await runtime.bankPayments.after(saved.effect);}catch{console.warn('[booking:email-dispatch]',{phase:'bank-receipt'});}
+    return res.json({data:await runtime.invoices.get(actor,invoiceId)});
    }
    else if(req.path===base+'/properties'&&req.method==='POST'){only(req.body,['input']);result=await runtime.dashboard.property(actor,key,req.body.input);}
    else if(req.path===base+'/quotes'&&req.method==='POST')result=await runtime.dashboard.quote(actor,key,req.body);

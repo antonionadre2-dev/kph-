@@ -1,17 +1,18 @@
 import React from 'react';
 import { useOptionalAuth } from '../Auth';
-import { homeText, normalizeHomeLanguage } from '../home/homeTranslations';
+import { normalizeHomeLanguage } from '../home/homeTranslations';
 import { publicHref } from '../../src/routing/site-paths';
 import { AccountButton } from './experience/AccountButton';
 import './experience/auth.css';
 import './account-entry.css';
+import {myKrakenName} from '../../src/account/brand';
 
 const greetings = { de: 'Hallo', en: 'Hello', es: 'Hola', pt: 'Olá', it: 'Ciao', fr: 'Bonjour' };
 
 /** A neutral account entry works before session resolution without loading Firebase on public pages. */
 export default function AccountEntryLink({ language, plain = false }: { language: string; plain?: boolean }) {
   const session = useOptionalAuth();
-  const locale = normalizeHomeLanguage(language), account = homeText(locale, 'Mein Konto');
+  const locale = normalizeHomeLanguage(language), account = myKrakenName(locale);
   const candidate = session?.user?.name.trim().split(/\s+/)[0];
   const firstName = candidate && !candidate.includes('@') ? candidate : '';
   const label = !plain && firstName ? `${greetings[locale]}, ${firstName}` : account;

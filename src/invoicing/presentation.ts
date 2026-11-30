@@ -1,7 +1,17 @@
-import type { BookingInvoice } from './types';
+import type { BookingInvoice, BookingInvoicePaymentDetails } from './types';
 import type { Booking, Checkout, DashboardData } from '../dashboard/types';
 import { canPay } from '../dashboard/domain';
 import { BookingInvoiceClientError } from './client';
+
+/** A stale bank/QR response must disappear after a change to its invoice or payment state. */
+export function invoicePaymentFingerprint(invoice: BookingInvoice): string {
+  return JSON.stringify([invoice.id, invoice.number, invoice.test, invoice.totalCents, invoice.dueAt, invoice.bookingRevision, invoice.status, Boolean(invoice.payment), Boolean(invoice.paymentProof), invoice.paymentReviewCode || '']);
+}
+export function invoicePaymentPresentation(details: BookingInvoicePaymentDetails) {
+  return { bankDetailsAuthorized: true, manualRecordingAllowed: details.canRecordBankPayment === true,
+    bank: { holder: details.bank.holderName, ...(details.bank.bankName ? { bankName: details.bank.bankName } : {}), iban: details.bank.iban, reference: details.paymentReference },
+    ...(details.qrSvg && details.qrAmountCents !== undefined ? { qr: { svg: details.qrSvg, mode: details.test ? 'preview' as const : 'payment' as const, amountCents: details.qrAmountCents } } : {}) };
+}
 
 export function invoiceCanUseBookingCheckout(invoice: BookingInvoice, booking: Booking | undefined, capabilities: DashboardData['capabilities']): boolean {
   return Boolean(booking && invoice.canCheckout && capabilities?.payments === true && capabilities.paymentReady === true
