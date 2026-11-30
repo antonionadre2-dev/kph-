@@ -40,7 +40,9 @@ export interface BookingInvoiceIssuerSnapshot {
 }
 export interface BookingInvoiceDocumentSource {
   invoice: BookingInvoice; issuerSnapshot: BookingInvoiceIssuerSnapshot; agreementHash: string; documentVersion: 1;
-  brandingVersion?: 1;
+  brandingVersion?: 1 | 2;
+  /** Current customer communication snapshot; never part of the original document identity. */
+  communicationLocale?: Locale;
   issuanceSnapshot?: { status: BookingInvoice['status']; paymentProof?: BookingInvoice['paymentProof']; payment?: BookingInvoice['payment']; refundedCents: number };
   bankSnapshot?: BookingInvoiceBankSnapshot;
 }
@@ -49,7 +51,7 @@ export interface StoredBookingInvoice {
   agreementHash: string; issuerSnapshot: BookingInvoiceIssuerSnapshot;
   issuanceSnapshot?: BookingInvoiceDocumentSource['issuanceSnapshot'];
   originalDocumentReady?: boolean;
-  brandingVersion?: 1;
+  brandingVersion?: 1 | 2;
   bankSnapshot?: BookingInvoiceBankSnapshot;
   source: { bookingRevision: number; quoteRevision: number; confirmedAt: number; termsVersion: string; termsDocumentSha256: string; pricingVersion: string; lines: unknown[] };
 }
@@ -232,8 +234,11 @@ export function createBookingInvoicesService({ store, bookingService, mode, cloc
   async function source(id: string, actor?: DashboardActor): Promise<BookingInvoiceDocumentSource> {
     const row = await store.get(parseId(id), id); if (!row) return fail('INVOICE_NOT_FOUND', 404);
     const booking = await store.getBooking(row.invoice.bookingId); if (actor) own(actor, row, booking);
+    let communicationLocale: Locale | undefined;
+    try { communicationLocale = languageForBackgroundEmail(booking?.languageSnapshot) as Locale; } catch { /* Callers requiring a communication language fail closed. */ }
     return { invoice: project(row, booking), issuerSnapshot: clone(row.issuerSnapshot), agreementHash: row.agreementHash, documentVersion: 1,
-      ...(row.brandingVersion === 1 ? { brandingVersion: 1 } : {}),
+      ...(row.brandingVersion === 1 || row.brandingVersion === 2 ? { brandingVersion: row.brandingVersion } : {}),
+      ...(communicationLocale ? { communicationLocale } : {}),
       ...(row.issuanceSnapshot ? { issuanceSnapshot: clone(row.issuanceSnapshot) } : {}),
       ...(row.bankSnapshot ? { bankSnapshot: clone(row.bankSnapshot) } : {}) };
   }
@@ -256,7 +261,7 @@ export function createBookingInvoicesService({ store, bookingService, mode, cloc
       const counter = await tx.get<{ value: number }>(selected.mode, 'counters', year);
       if (counter && (!Number.isSafeInteger(counter.value) || counter.value < 0 || counter.value >= 999_999_999)) fail('INVOICE_COUNTER_REVIEW_REQUIRED', 503);
       const number = (selected.mode === 'test' ? 'TEST-' : '') + `R-${year}-${String((counter?.value || 0) + 1).padStart(4, '0')}`;
-      const saved: StoredBookingInvoice = { version: 1, brandingVersion: 1, mode: selected.mode, ownerUid: selected.ownerUid, agreementHash: selected.agreementHash,
+      const saved: StoredBookingInvoice = { version: 1, brandingVersion: 2, mode: selected.mode, ownerUid: selected.ownerUid, agreementHash: selected.agreementHash,
         issuerSnapshot: issuerSnapshot(), source: selected.source,
         invoice: { ...selected.financial, id: number, number, issuedAt, status: 'open', refundedCents: 0, test: selected.mode === 'test',
           ...(previous ? { previousInvoiceId: previous.invoice.id } : {}) } };

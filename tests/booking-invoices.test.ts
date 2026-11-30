@@ -10,6 +10,11 @@ import { createFirestoreBookingStore } from '../server/booking-store.ts';
 import { createBookingInvoiceDocuments, createFirestoreBookingInvoiceArchive } from '../server/booking-invoice-documents.ts';
 import { syntheticBookingBankConfiguration } from './helpers/booking-bank-fixture.ts';
 import type { BookingBankConfiguration } from '../src/invoicing/types.ts';
+import type { Locale } from '../integrations/invoices-test/shared/invoice';
+import { createBookingInvoiceLifecycle } from '../server/booking-invoice-lifecycle.ts';
+import { createResendEmailAdapter } from '../server/booking-email.ts';
+import { notificationForBooking } from '../server/customer-notifications.ts';
+import { digest } from '../server/booking-store.ts';
 
 const clone = <T>(value: T): T => structuredClone(value);
 const initial = Date.parse('2026-11-29T10:00:00.000Z');
@@ -38,10 +43,10 @@ function database() {
   } };
   return { db, values };
 }
-async function fixture(bankConfiguration?: BookingBankConfiguration | null) {
+async function fixture(bankConfiguration?: BookingBankConfiguration | null, locale:Locale='es') {
   const data = database(), store = createFirestoreBookingInvoiceStore(data.db);
   const service = createBookingInvoicesService({ store, mode: 'live', clock: () => initial, bookingService: { canCheckout: () => true }, bankConfiguration });
-  const made = await createConfirmedTestBookingFixture({ locale: 'es' });
+  const made = await createConfirmedTestBookingFixture({ locale });
   const record = { ...made.record, mode: 'live', ownerUid: alice.uid, invoiceDocumentPending: true };
   const set = (value = record) => data.values.set('kraken_bookings/' + value.bookingId, clone(value)); set();
   const current = () => clone(data.values.get('kraken_bookings/' + record.bookingId));
@@ -65,15 +70,18 @@ test('production issuance is transactional, numbered, explicit and idempotent wi
 
 test('new document branding is frozen privately and is never retrofitted onto a historical invoice retry', async () => {
   const f = await fixture(), invoice = await f.service.issue(admin, f.record.bookingId, f.record.revision);
-  assert.equal((await f.service.getInternalDocumentSource(invoice.id)).brandingVersion, 1);
+  assert.equal((await f.service.getInternalDocumentSource(invoice.id)).brandingVersion, 2);
   assert.equal('brandingVersion' in invoice, false);
   const row = f.values.get(C.live.invoices + '/' + invoice.id); delete row.brandingVersion;
   assert.equal((await f.service.getInternalDocumentSource(invoice.id)).brandingVersion, undefined);
   assert.equal((await f.service.captureConfirmedBooking(f.record.bookingId, f.record.revision)).id, invoice.id);
   assert.equal((await f.service.getInternalDocumentSource(invoice.id)).brandingVersion, undefined);
+  row.brandingVersion=1;
+  await f.service.captureConfirmedBooking(f.record.bookingId,f.record.revision);
+  assert.equal((await f.service.getInternalDocumentSource(invoice.id)).brandingVersion,1);
   const fresh = { ...f.current(), bookingId: 'new-frozen-brand-document' }; f.set(fresh);
   const next = await f.service.issue(admin, fresh.bookingId, fresh.revision);
-  assert.equal((await f.service.getInternalDocumentSource(next.id)).brandingVersion, 1);
+  assert.equal((await f.service.getInternalDocumentSource(next.id)).brandingVersion, 2);
 });
 
 test('UID ownership never adopts equal-email or guest documents and verified staff scope stays server-owned', async () => {
@@ -366,4 +374,73 @@ test('manual TEST receipts stay in their namespace and preserve the Swiss calend
   assert.equal(f.values.has(C.live.invoices + '/' + issued.id), false);
   paid.payment.status = 'paid'; f.set(paid);
   assert.equal((await service.get(alice, issued.id)).paymentReviewCode, 'MANUAL_BANK_PAYMENT_REVIEW_REQUIRED');
+});
+
+test('all six communication snapshots bind real invoice/receipt PDF bytes to the frozen Resend envelope across preference changes and retries', async () => {
+  const languages:Locale[]=['de','en','es','pt','it','fr'];
+  const invoiceTitles:Record<Locale,string>={de:'Rechnung',en:'Invoice',es:'Factura',pt:'Fatura',it:'Fattura',fr:'Facture'};
+  const receiptTitles:Record<Locale,string>={de:'Zahlungsbeleg',en:'Payment receipt',es:'Justificante de pago',pt:'Comprovativo de pagamento',it:'Ricevuta di pagamento',fr:'Justificatif de paiement'};
+  for(let index=0;index<languages.length;index++){
+    const selected=languages[index],nextLanguage=languages[(index+1)%languages.length],adminLanguage=languages[(index+2)%languages.length];
+    const f=await fixture(undefined,selected);let now=initial,rejectNext=false;
+    // These are deliberately distinct: neither the administrator's locale nor
+    // the raw historical language field may override the selected snapshot.
+    const raw=f.current();raw.mode='test';raw.language=adminLanguage;f.set(raw);
+    const invoiceService=createBookingInvoicesService({store:f.store,mode:'test',clock:()=>now,bookingService:{canCheckout:()=>true}});
+    const invoice=await invoiceService.issue({...admin,locale:adminLanguage},raw.bookingId,raw.revision);
+    assert.equal(invoice.locale,selected);
+    const documents=createBookingInvoiceDocuments({archive:createFirestoreBookingInvoiceArchive(f.db),clock:()=>now});
+    const lifecycle=createBookingInvoiceLifecycle({invoices:invoiceService,store:f.store,documents});
+    const bookingStore=createFirestoreBookingStore(f.db),requests:Array<{body:any;key:string|null}>=[];
+    const provider=createResendEmailAdapter('synthetic-local-key-never-used-remotely',async(_url,options)=>{
+      requests.push({body:JSON.parse(String(options?.body)),key:new Headers(options?.headers).get('Idempotency-Key')});
+      if(rejectNext){rejectNext=false;return new Response(JSON.stringify({name:'rate_limit_exceeded'}),{status:429,headers:{'Content-Type':'application/json'}});}
+      return new Response(JSON.stringify({id:'10000000-0000-4000-8000-000000000001'}),{status:200,headers:{'Content-Type':'application/json'}});
+    },()=>now);
+    const core=createBookingService({store:bookingStore,tokenSecret:'isolated-six-language-invoice-tests-secret',origin:'https://invoice-language.example.invalid',mode:'test',
+      payment:{},sendEmail:provider,emailCollectionEnabled:true,clock:()=>now});core.setInvoiceIntegration(lifecycle);
+    await lifecycle.capture(raw.bookingId,raw.revision);
+    const originalSource=await invoiceService.getInternalDocumentSource(invoice.id),original=await documents.getOrCreate(originalSource,'invoice');
+    const jobId=`${raw.bookingId}:payment-ready-language-test`;
+    f.values.set('kraken_booking_outbox/'+digest(jobId),{id:jobId,bookingId:raw.bookingId,kind:'payment_ready',status:'queued',dueAt:now,
+      notification:notificationForBooking(f.current(),'payment_requested',jobId)});
+    assert.equal((await core.runDue({jobId,limit:1})).sent,1);
+    const first=requests[0];assert.equal(first.body.headers['Content-Language'],selected);assert.ok(first.body.html.includes(`<html lang="${selected}"`));
+    assert.equal(first.body.attachments.length,1);assert.ok(first.body.attachments[0].filename.endsWith(`-${selected}.pdf`));
+    assert.ok(Buffer.from(first.body.attachments[0].content,'base64').toString('latin1').includes(invoiceTitles[selected]));
+    const firstJob=await bookingStore.getMail(jobId);assert.equal(firstJob.prepared.invoiceAttachmentLocale,selected);
+    assert.equal(firstJob.prepared.invoiceAttachments[0].locale,selected);assert.equal('attachments' in firstJob.prepared,false);
+    await core.changeEmailLanguage(raw.bookingId,core.token(raw.bookingId),{language:nextLanguage});
+    const paid=f.current();paid.revision++;paid.lastVerifiedAt=now;
+    Object.assign(paid.payment,{status:'test_paid',transactionId:'42',amountPaidCents:invoice.totalCents,outstandingCents:0});f.set(paid);
+    const receiptId=`${raw.bookingId}:receipt-language-test`;
+    f.values.set('kraken_booking_outbox/'+digest(receiptId),{id:receiptId,bookingId:raw.bookingId,kind:'receipt',status:'queued',dueAt:now,
+      notification:notificationForBooking(f.current(),'payment_received',receiptId)});
+    rejectNext=true;assert.equal((await core.runDue({jobId:receiptId,limit:1})).sent,0);
+    const failedRequest=requests[1],prepared=clone((await bookingStore.getMail(receiptId)).prepared);
+    assert.equal(prepared.invoiceAttachmentLocale,nextLanguage);assert.equal(prepared.invoiceAttachments.length,2);
+    const countBeforeRetry=[...f.values.keys()].filter(key=>key.startsWith('kraken_test_invoice_documents/')).length;
+    await core.changeEmailLanguage(raw.bookingId,core.token(raw.bookingId),{language:adminLanguage});
+    now+=16*60*1000;
+    assert.equal((await core.runDue({jobId:receiptId,limit:1})).sent,1);await core.runDue({jobId:receiptId,limit:1});
+    assert.equal(requests.length,3);assert.equal(requests[2].key,failedRequest.key);assert.deepEqual(requests[2].body,failedRequest.body);
+    assert.deepEqual((await bookingStore.getMail(receiptId)).prepared,prepared);
+    assert.equal(failedRequest.body.headers['Content-Language'],nextLanguage);assert.ok(failedRequest.body.html.includes(`<html lang="${nextLanguage}"`));
+    assert.equal(failedRequest.body.attachments.length,2);
+    for(const attachment of failedRequest.body.attachments)assert.ok(attachment.filename.endsWith(`-${nextLanguage}.pdf`));
+    const receipt=failedRequest.body.attachments.find((attachment:any)=>attachment.filename.includes('-receipt-'));
+    assert.ok(Buffer.from(receipt.content,'base64').toString('latin1').includes(receiptTitles[nextLanguage]));
+    for(const descriptor of prepared.invoiceAttachments){
+      assert.equal(descriptor.locale,nextLanguage);
+      const archived=f.values.get('kraken_test_invoice_documents/'+descriptor.documentId);
+      const attachment=failedRequest.body.attachments.find((value:any)=>value.filename===descriptor.filename);
+      assert.equal(archived.locale,nextLanguage);assert.deepEqual(Buffer.from(attachment.content,'base64'),Buffer.from(archived.bytes));
+    }
+    assert.equal([...f.values.keys()].filter(key=>key.startsWith('kraken_test_invoice_documents/')).length,countBeforeRetry);
+    assert.deepEqual((await documents.getOrCreate(await invoiceService.getInternalDocumentSource(invoice.id),'invoice')).bytes,original.bytes);
+    assert.equal((await invoiceService.captureConfirmedBooking(raw.bookingId,f.current().revision)).id,invoice.id);
+    assert.equal((await invoiceService.getInternalDocumentSource(invoice.id)).communicationLocale,adminLanguage);
+    assert.equal((await invoiceService.get(alice,invoice.id)).locale,selected);
+    assert.equal(f.values.get(C.test.counters+'/2026').value,1);
+  }
 });

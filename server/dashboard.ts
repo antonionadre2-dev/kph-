@@ -35,18 +35,21 @@ export function createDashboardHandler({getRuntime,getAuth,validCapture,schedule
     if(invoiceRoute[2]==='payment-details'){
       const details=await runtime.invoices.getPaymentDetails(actor,invoiceRoute[1]);
       const source=await runtime.invoices.getDocumentSource(actor,invoiceRoute[1]);
+      if(!source.communicationLocale)throw new DashboardError('INVOICE_COMMUNICATION_LANGUAGE_REQUIRED',503);
       let qr={};
-      try{qr=await runtime.invoiceDocuments.paymentDetails(source);}
+      try{qr=await runtime.invoiceDocuments.paymentDetails(source,source.communicationLocale);}
       catch(error:any){if(!['INVOICE_QR_INVALID_ADDRESS','INVOICE_DOCUMENT_UNSUPPORTED_TEXT'].includes(error?.code))throw error;}
       const canRecordBankPayment=actor.admin===true&&runtime.bankPayments?await runtime.bankPayments.canRecord(actor,invoiceRoute[1]):false;
       return res.json({data:{...details,...qr,canRecordBankPayment}});
     }
     const source=await runtime.invoices.getDocumentSource(actor,invoiceRoute[1]);
+    if(!source.communicationLocale)throw new DashboardError('INVOICE_COMMUNICATION_LANGUAGE_REQUIRED',503);
     const kind=invoiceRoute[2]==='receipt'?'receipt':'invoice';
     if(kind==='receipt'&&!source.invoice.receiptReady)throw new DashboardError('PAYMENT_RECEIPT_NOT_AVAILABLE',409);
-    const document=await runtime.invoiceDocuments.getOrCreate(source,kind);
+    const document=await (runtime.invoiceDocuments.getForCommunication?runtime.invoiceDocuments.getForCommunication(source,kind,source.communicationLocale):runtime.invoiceDocuments.getOrCreate(source,kind,source.communicationLocale));
     if(kind==='invoice'&&!source.invoice.documentReady){
-      if(!await runtime.invoices.markDocumentReady(source.invoice.id,source.invoice.test,document.documentId,document.sourceHash))throw new DashboardError('DOCUMENT_NOT_READY',503);
+      const original=source.communicationLocale===source.invoice.locale?document:await runtime.invoiceDocuments.getOrCreate(source,'invoice',source.invoice.locale);
+      if(!await runtime.invoices.markDocumentReady(source.invoice.id,source.invoice.test,original.documentId,original.sourceHash))throw new DashboardError('DOCUMENT_NOT_READY',503);
     }
     if(!/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}\.pdf$/.test(document.filename))throw new DashboardError('INVALID_DOCUMENT',503);
     res.type('application/pdf').set('Content-Disposition',`attachment; filename="${document.filename}"`);

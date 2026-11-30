@@ -16,12 +16,13 @@ export type BookingInvoiceDocumentKind = 'invoice' | 'receipt';
 export interface BookingInvoiceDocument {
   id: string; documentId: string; invoiceId: string; test: boolean; kind: BookingInvoiceDocumentKind; locale: Locale;
   filename: string; sourceHash: string; sha256: string; size: number; bytes: Buffer; createdAt: string;
+  translationCopy?: {version:1;originalDocumentId:string;originalSha256:string;paymentPart:boolean};
 }
 export interface BookingInvoiceArchive {
   get(documentId: string, test: boolean): Promise<BookingInvoiceDocument | null>;
   putIfAbsent(document: BookingInvoiceDocument): Promise<BookingInvoiceDocument>;
 }
-export interface BookingInvoiceAttachmentDescriptor { documentId:string;sha256:string;filename:string;test:boolean; }
+export interface BookingInvoiceAttachmentDescriptor { documentId:string;sha256:string;filename:string;test:boolean;locale?:Locale; }
 export class BookingInvoiceDocumentError extends Error {
   constructor(public readonly code: string) { super(code); this.name = 'BookingInvoiceDocumentError'; }
 }
@@ -54,7 +55,7 @@ const financialManualPayment=(payment:BookingInvoiceDocumentSource['invoice']['p
 function digestSource(source: BookingInvoiceDocumentSource, kind: BookingInvoiceDocumentKind, locale: Locale) {
   const invoice = source.invoice;
   return hash(canonical({ version: source.documentVersion, agreementHash: source.agreementHash, issuer: source.issuerSnapshot, locale,
-    ...(source.brandingVersion===1?{brandingVersion:1}:{}),
+    ...(source.brandingVersion===1||source.brandingVersion===2?{brandingVersion:source.brandingVersion}:{}),
     // Firebase account linkage is authorization metadata, not printed financial
     // identity. It can change when a guest claims the same frozen agreement.
     invoice: { id: invoice.id, number: invoice.number, bookingId: invoice.bookingId,
@@ -72,7 +73,7 @@ function digestSource(source: BookingInvoiceDocumentSource, kind: BookingInvoice
 }
 function validateSource(source: BookingInvoiceDocumentSource, locale: Locale): void {
   const invoice = source?.invoice, issuer = source?.issuerSnapshot;
-  if(source?.brandingVersion!==undefined&&source.brandingVersion!==1)return fail('INVOICE_DOCUMENT_INVALID_BRANDING');
+  if(source?.brandingVersion!==undefined&&source.brandingVersion!==1&&source.brandingVersion!==2)return fail('INVOICE_DOCUMENT_INVALID_BRANDING');
   if (source?.documentVersion !== 1 || !/^[a-f0-9]{64}$/.test(source.agreementHash) || !locales.includes(locale) || !invoice || !issuer
     || typeof invoice.test !== 'boolean' || !/^[A-Za-z0-9_-]{1,160}$/.test(invoice.id) || !/^(?:TEST-)?R-\d{4}-\d{4,12}$/.test(invoice.number)
     || invoice.number.startsWith('TEST-') !== invoice.test || invoice.currency !== 'CHF'
@@ -243,7 +244,10 @@ function drawOfficialSlip(doc:jsPDF,element:SVGElement,top:number){
 
 /** Existing invoices without a frozen bank snapshot keep their original
  * renderer path. New eligible invoices append the official Swiss payment part. */
-export function renderBookingInvoicePdf(source:BookingInvoiceDocumentSource,kind:BookingInvoiceDocumentKind,locale:Locale=source.invoice.locale):Buffer {
+const translatedCopyLabel:Record<Locale,string>={de:'Übersetzte Kopie',en:'Translated copy',es:'Copia traducida',pt:'Cópia traduzida',it:'Copia tradotta',fr:'Copie traduite'};
+const statusAtIssuanceLabel:Record<Locale,string>={de:'Status bei Ausstellung',en:'Status when issued',es:'Estado al emitirse',pt:'Estado na emissão',it:'Stato all’emissione',fr:'Statut à l’émission'};
+export function renderBookingInvoicePdf(source:BookingInvoiceDocumentSource,kind:BookingInvoiceDocumentKind,locale:Locale=source.invoice.locale,options?:{translationCopy?:boolean;translationPaymentPart?:boolean}):Buffer {
+  if(source.brandingVersion===2)return renderBookingInvoicePdfV2(source,kind,locale,options);
   validateSource(source,locale);
   const invoice=source.invoice,c=copy[locale],issuer=source.issuerSnapshot;
   if(!['invoice','receipt'].includes(kind))return fail('INVOICE_DOCUMENT_INVALID_KIND');
@@ -277,6 +281,7 @@ export function renderBookingInvoicePdf(source:BookingInvoiceDocumentSource,kind
   paragraph([issuer.address,issuer.uid,issuer.email,issuer.phone].join(' · '),8);
   if(invoice.test)paragraph(c.test,9,true);
   y+=7;paragraph(`${kind==='invoice'?c.invoice:c.receipt} ${invoice.number}`,21,true);
+  if(options?.translationCopy)paragraph(translatedCopyLabel[locale],10,true);
   paragraph(`${c.booking}: ${invoice.bookingId}`,9);
   paragraph(`${c.issued}: ${date(invoice.issuedAt,locale)}${kind==='invoice'?` · ${c.due}: ${date(invoice.dueAt,locale)}`:''}`,9);
   y+=8;
@@ -323,7 +328,7 @@ export function renderBookingInvoicePdf(source:BookingInvoiceDocumentSource,kind
     paragraph(VAT_NOTICE[locale],9);
   }
   const issued=source.issuanceSnapshot;
-  const hasPaymentPart=kind==='invoice'&&!!source.bankSnapshot&&(issued?['open','overdue'].includes(issued.status)&&!issued.payment&&!issued.paymentProof&&!issued.refundedCents:
+  const hasPaymentPart=kind==='invoice'&&!!source.bankSnapshot&&(options?.translationCopy?options.translationPaymentPart===true:issued?['open','overdue'].includes(issued.status)&&!issued.payment&&!issued.paymentProof&&!issued.refundedCents:
     ['open','overdue'].includes(invoice.status)&&!invoice.payment&&!invoice.paymentProof&&!invoice.refundedCents);
   if(hasPaymentPart){
     const qr=qrForSource(source,locale),top=height-105*72/25.4;
@@ -343,7 +348,80 @@ export function renderBookingInvoicePdf(source:BookingInvoiceDocumentSource,kind
   return bytes;
 }
 
-const clone=(record:BookingInvoiceDocument):BookingInvoiceDocument=>({...record,bytes:Buffer.from(record.bytes)});
+/** Layout 2 is selected only by a version frozen on a newly issued invoice.
+ * Historical layouts above remain unchanged, including their original bytes. */
+function renderBookingInvoicePdfV2(source:BookingInvoiceDocumentSource,kind:BookingInvoiceDocumentKind,locale:Locale,options?:{translationCopy?:boolean;translationPaymentPart?:boolean}):Buffer{
+  validateSource(source,locale);
+  if(!['invoice','receipt'].includes(kind))return fail('INVOICE_DOCUMENT_INVALID_KIND');
+  const invoice=source.invoice,issuer=source.issuerSnapshot,c=copy[locale],proof=invoice.paymentProof,manual=financialManualPayment(invoice.payment);
+  if(kind==='receipt'&&(!['paid','partially_refunded','refunded'].includes(invoice.status)||!proof&&!manual))return fail('INVOICE_RECEIPT_NOT_VERIFIED');
+  const doc=new jsPDF({unit:'pt',format:'a4',compress:false}),width=doc.internal.pageSize.getWidth(),height=doc.internal.pageSize.getHeight();
+  const left=42,right=width-42,content=right-left,navy:[number,number,number]=[5,41,75],muted:[number,number,number]=[83,105,124];
+  doc.setCreationDate(new Date(invoice.issuedAt));doc.setFileId(digestSource(source,kind,locale).slice(0,32));
+  doc.setProperties({title:`${kind==='invoice'?c.invoice:c.receipt} ${invoice.number}`,author:issuer.companyName,creator:'Kraken PFM'});
+  const write=(value:string,x:number,y:number,size=9,bold=false,align:'left'|'right'='left')=>{
+    doc.setFont('helvetica',bold?'bold':'normal').setFontSize(size).setTextColor(...navy);doc.text(printable(value),x,y,{align});
+  };
+  const wrapped=(value:string,maxWidth:number,size=9):string[]=>{doc.setFont('helvetica','normal').setFontSize(size);return doc.splitTextToSize(printable(value),maxWidth) as string[];};
+  let y=0;
+  const nextPage=()=>{doc.addPage();write(`${invoice.number} · ${c.continuation}`,left,40,10,true);y=65;};
+  const ensure=(space:number)=>{if(y+space>height-55)nextPage();};
+  const paragraph=(value:string,size=9,bold=false)=>{for(const line of wrapped(value,content,size)){ensure(13);write(line,left,y,size,bold);y+=13;}y+=2;};
+  const logoWidth=92;doc.addImage(invoiceBrandLogo.dataUri,'PNG',left,32,logoWidth,logoWidth*invoiceBrandLogo.height/invoiceBrandLogo.width,'kraken-original-logo','FAST');
+  write(kind==='invoice'?c.invoice:c.receipt,right,44,18,true,'right');write(invoice.number,right,63,11,false,'right');
+  write(`${c.issued}: ${date(invoice.issuedAt,locale)}`,right,82,8.5,false,'right');
+  if(kind==='invoice')write(`${c.due}: ${date(invoice.dueAt,locale)}`,right,96,8.5,false,'right');
+  if(options?.translationCopy)write(translatedCopyLabel[locale],left,93,9,true);
+  y=invoice.test?141:120;
+  if(invoice.test){doc.setFillColor(255,245,220).roundedRect(left,109,content,18,4,4,'F');write(c.test,left+8,121,8,true);}
+  paragraph(issuer.companyName,10,true);paragraph(issuer.address,8.5);paragraph(`${issuer.uid} · ${issuer.email} · ${issuer.phone}`,8);
+  y+=10;
+  const gap=16,panelWidth=(content-gap)/2,padding=12;
+  const panelLines=(a:typeof invoice.customer)=>[...wrapped(a.name,panelWidth-padding*2,9.5),...wrapped(`${a.street} ${a.houseNumber}`.trim(),panelWidth-padding*2,9.5),...wrapped(`${a.postalCode} ${a.city} · ${a.country}`,panelWidth-padding*2,9.5)];
+  const sameAddress=canonical(invoice.customer)===canonical(invoice.serviceAddress);
+  const sameAddressLabel:Record<Locale,string>={de:'Wie Rechnungsadresse',en:'Same as billing address',es:'Misma dirección de facturación',pt:'Mesma morada de faturação',it:'Come l’indirizzo di fatturazione',fr:'Identique à l’adresse de facturation'};
+  const billLines=panelLines(invoice.customer),serviceLines=sameAddress?wrapped(sameAddressLabel[locale],panelWidth-padding*2,9.5):panelLines(invoice.serviceAddress),panelHeight=Math.max(76,Math.max(billLines.length,serviceLines.length)*13+35);
+  ensure(panelHeight+32);
+  for(const [x,title,lines] of [[left,c.billedTo,billLines],[left+panelWidth+gap,c.serviceAt,serviceLines]] as Array<[number,string,string[]]>){
+    doc.setFillColor(247,250,251).setDrawColor(218,229,236).setLineWidth(.5).roundedRect(x,y,panelWidth,panelHeight,7,7,'FD');
+    write(title,x+padding,y+18,8.5,true);lines.forEach((line,index)=>write(line,x+padding,y+36+13*index,9.5,index===0));
+  }
+  y+=panelHeight+19;paragraph(`${invoice.serviceName[locale]} · ${c.serviceDate}: ${date(invoice.serviceDate,locale)}`,9.5,true);y+=7;
+  if(kind==='invoice'){
+    const tableHeader=()=>{ensure(30);doc.setFillColor(234,241,246).roundedRect(left,y,content,25,4,4,'F');write(c.description,left+10,y+16,8,true);write(c.quantity,366,y+16,8,true,'right');write(c.unit,455,y+16,8,true,'right');write(c.total,right-10,y+16,8,true,'right');y+=34;};
+    tableHeader();
+    for(const row of invoice.lines){
+      const lines=wrapped(row.description[locale],275,9);let offset=0,first=true;
+      while(offset<lines.length){
+        let capacity=Math.floor((height-65-y-10)/13);if(capacity<1){nextPage();tableHeader();capacity=Math.floor((height-65-y-10)/13);}
+        const chunk=lines.slice(offset,offset+capacity),rowHeight=Math.max(32,chunk.length*13+13);
+        chunk.forEach((line,index)=>write(line,left+10,y+13*index,9));
+        if(first){write(new Intl.NumberFormat(localeTags[locale],{maximumFractionDigits:3}).format(row.quantity),366,y,9,false,'right');write(money(row.unitCents,locale),455,y,9,false,'right');write(money(row.totalCents,locale),right-10,y,9,false,'right');first=false;}
+        y+=rowHeight;doc.setDrawColor(225,233,239).setLineWidth(.4).line(left,y-9,right,y-9);offset+=chunk.length;
+        if(offset<lines.length){nextPage();tableHeader();}
+      }
+    }
+    y+=10;ensure(92);
+    doc.setFillColor(238,247,243).roundedRect(right-235,y,235,52,7,7,'F');write(c.total,right-223,y+17,8.5,true);write(money(invoice.totalCents,locale),right-12,y+39,18,true,'right');
+    write(VAT_NOTICE[locale],left,y+18,8.5);y+=64;
+    const atIssuance=source.issuanceSnapshot;
+    if(atIssuance)paragraph(`${statusAtIssuanceLabel[locale]}: ${INVOICE_STATUS[atIssuance.status][locale]}`,9);
+    paragraph(c.original,8.5);
+  }else{
+    ensure(150);doc.setFillColor(238,247,243).roundedRect(left,y,content,58,7,7,'F');write(c.received,left+12,y+19,9,true);write(money(manual?.amountCents??proof!.amountCents,locale),left+12,y+43,20,true);y+=79;
+    if(manual){const m=manualCopy[locale];paragraph(m.confirmed,10,true);paragraph(`${m.method}: ${PAYMENT_METHOD[manual.method][locale]}`);paragraph(`${m.reference}: ${manual.id}`);paragraph(`${m.paidAt}: ${date(manual.paidAt,locale)}`);}
+    else{paragraph(`${c.transaction}: ${proof!.transactionId}`);paragraph(proof!.verifiedAt?`${c.verifiedAt}: ${date(proof!.verifiedAt,locale)}`:c.noDate);}
+    paragraph(`${c.status}: ${INVOICE_STATUS[invoice.status][locale]}`);
+    if(invoice.refundedCents)paragraph(`${c.refunded}: ${money(invoice.refundedCents,locale)}`,10,true);paragraph(VAT_NOTICE[locale],8.5);
+  }
+  const issued=source.issuanceSnapshot,hasPaymentPart=kind==='invoice'&&!!source.bankSnapshot&&(options?.translationCopy?options.translationPaymentPart===true:issued?['open','overdue'].includes(issued.status)&&!issued.payment&&!issued.paymentProof&&!issued.refundedCents:['open','overdue'].includes(invoice.status)&&!invoice.payment&&!invoice.paymentProof&&!invoice.refundedCents);
+  if(hasPaymentPart){const top=height-105*72/25.4;if(y+10>top-12)nextPage();drawOfficialSlip(doc,qrForSource(source,locale).slip.element,top);}
+  const pages=doc.getNumberOfPages();
+  for(let page=1;page<=pages;page++){doc.setPage(page);doc.setFont('helvetica','normal').setFontSize(8).setTextColor(...muted);doc.text(`${invoice.number} · ${page}/${pages}`,left,hasPaymentPart&&page===pages?20:height-26);}
+  const bytes=Buffer.from(doc.output('arraybuffer'));if(bytes.length>MAX_BOOKING_INVOICE_PDF_BYTES)return fail('INVOICE_DOCUMENT_TOO_LARGE');return bytes;
+}
+
+const clone=(record:BookingInvoiceDocument):BookingInvoiceDocument=>({...record,bytes:Buffer.from(record.bytes),...(record.translationCopy?{translationCopy:{...record.translationCopy}}:{})});
 function stored(value:unknown):BookingInvoiceDocument {
   if(!value||typeof value!=='object'||!Buffer.isBuffer((value as BookingInvoiceDocument).bytes)&&!((value as BookingInvoiceDocument).bytes instanceof Uint8Array))return fail('INVOICE_DOCUMENT_INTEGRITY_MISMATCH');
   return clone(value as BookingInvoiceDocument);
@@ -362,19 +440,26 @@ export function createFirestoreBookingInvoiceArchive(db:Pick<Firestore,'collecti
 export function createBookingInvoiceDocuments({archive,clock=Date.now,render=renderBookingInvoicePdf}:{
   archive:BookingInvoiceArchive;clock?:()=>number;render?:typeof renderBookingInvoicePdf;
 }) {
-  return {async getOrCreate(source:BookingInvoiceDocumentSource,kind:BookingInvoiceDocumentKind,locale:Locale=source.invoice.locale):Promise<BookingInvoiceDocument>{
+  type TranslationOrigin=Pick<NonNullable<BookingInvoiceDocument['translationCopy']>,'originalDocumentId'|'originalSha256'>;
+  const validTranslation=(value:BookingInvoiceDocument['translationCopy'])=>value?.version===1
+    &&/^[a-f0-9]{64}$/.test(value.originalDocumentId)&&/^[a-f0-9]{64}$/.test(value.originalSha256)&&typeof value.paymentPart==='boolean';
+  const getOrCreate=async(source:BookingInvoiceDocumentSource,kind:BookingInvoiceDocumentKind,locale:Locale=source.invoice.locale,origin?:TranslationOrigin):Promise<BookingInvoiceDocument>=>{
     validateSource(source,locale);
     if(!['invoice','receipt'].includes(kind))return fail('INVOICE_DOCUMENT_INVALID_KIND');
-    const invoice=source.invoice,sourceHash=digestSource(source,kind,locale);
-    const documentId=hash(canonical({test:invoice.test,invoiceId:invoice.id,locale,kind,...(kind==='receipt'?{sourceHash}:{})}));
+    const invoice=source.invoice,financialHash=digestSource(source,kind,locale);
+    const sourceHashFor=(translation:BookingInvoiceDocument['translationCopy'])=>translation
+      ?hash(canonical({version:1,financialHash,translationCopy:translation})):financialHash;
+    const documentId=hash(canonical({test:invoice.test,invoiceId:invoice.id,locale,kind,...(kind==='receipt'?{sourceHash:financialHash}:{})}));
     const check=(record:BookingInvoiceDocument)=>{
-      if(record.id!==documentId||record.documentId!==documentId||record.invoiceId!==invoice.id||record.test!==invoice.test||record.kind!==kind||record.locale!==locale||record.sourceHash!==sourceHash
+      if(record.translationCopy&&(!origin||kind!=='invoice'||!validTranslation(record.translationCopy)
+        ||record.translationCopy.originalDocumentId!==origin.originalDocumentId||record.translationCopy.originalSha256!==origin.originalSha256))return fail('INVOICE_DOCUMENT_INTEGRITY_MISMATCH');
+      if(record.id!==documentId||record.documentId!==documentId||record.invoiceId!==invoice.id||record.test!==invoice.test||record.kind!==kind||record.locale!==locale||record.sourceHash!==sourceHashFor(record.translationCopy)
         ||!Buffer.isBuffer(record.bytes)||record.size!==record.bytes.length||record.size>MAX_BOOKING_INVOICE_PDF_BYTES||record.bytes.subarray(0,5).toString()!=='%PDF-'
         ||!record.bytes.subarray(-1024).toString('latin1').includes('%%EOF')||hash(record.bytes)!==record.sha256)return fail('INVOICE_DOCUMENT_INTEGRITY_MISMATCH');
       return clone(record);
     };
     const previous=await archive.get(documentId,invoice.test);if(previous)return check(previous);
-    if(kind==='invoice'){
+    if(kind==='invoice'&&!origin){
       const issued=source.issuanceSnapshot;
       const issuedPaid=issued&&['paid','partially_refunded','refunded'].includes(issued.status)
         &&(issued.paymentProof?.amountCents===invoice.totalCents||financialManualPayment(issued.payment)?.amountCents===invoice.totalCents);
@@ -382,22 +467,45 @@ export function createBookingInvoiceDocuments({archive,clock=Date.now,render=ren
         &&!invoice.payment&&!invoice.paymentProof&&!invoice.refundedCents;
       if(!issuedPaid&&!issuedOpen)return fail('ORIGINAL_INVOICE_DOCUMENT_NOT_ARCHIVED');
     }
-    const bytes=render(structuredClone(source),kind,locale);
+    // This flag is captured once. A language copy made before payment keeps its
+    // payment part; a new copy after payment cannot introduce a payable slip.
+    // Reading that copy later checks the stored flag, not mutable payment state.
+    const translationCopy:BookingInvoiceDocument['translationCopy']=origin?{version:1,...origin,paymentPart:!!source.bankSnapshot
+      &&['open','overdue'].includes(invoice.status)&&!invoice.payment&&!invoice.paymentProof&&!invoice.refundedCents}:undefined;
+    const bytes=render(structuredClone(source),kind,locale,translationCopy?{translationCopy:true,translationPaymentPart:translationCopy.paymentPart}:undefined);
     if(bytes.length>MAX_BOOKING_INVOICE_PDF_BYTES)return fail('INVOICE_DOCUMENT_TOO_LARGE');
     const candidate:BookingInvoiceDocument={id:documentId,documentId,invoiceId:invoice.id,test:invoice.test,kind,locale,
-      filename:`${invoice.number}-${kind}-${locale}.pdf`,sourceHash,sha256:hash(bytes),size:bytes.length,bytes:Buffer.from(bytes),createdAt:new Date(clock()).toISOString()};
+      filename:`${invoice.number}-${kind}-${locale}.pdf`,sourceHash:sourceHashFor(translationCopy),sha256:hash(bytes),size:bytes.length,bytes:Buffer.from(bytes),createdAt:new Date(clock()).toISOString(),
+      ...(translationCopy?{translationCopy}:{})};
     check(candidate);
     return check(await archive.putIfAbsent(candidate));
-  },paymentDetails:bookingInvoicePaymentDetails,
-  async hydrate(descriptor:BookingInvoiceAttachmentDescriptor,expectedInvoiceId?:string):Promise<{filename:string;content:Buffer}>{
-    if(!descriptor||typeof descriptor.test!=='boolean'||!/^[a-f0-9]{64}$/.test(descriptor.documentId)||!/^[a-f0-9]{64}$/.test(descriptor.sha256)
-      ||typeof descriptor.filename!=='string'||!/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}\.pdf$/i.test(descriptor.filename)||descriptor.filename.includes('..')
-      ||expectedInvoiceId!==undefined&&(typeof expectedInvoiceId!=='string'||!/^[A-Za-z0-9_-]{1,160}$/.test(expectedInvoiceId)))return fail('INVOICE_ATTACHMENT_DESCRIPTOR_INVALID');
-    const record=await archive.get(descriptor.documentId,descriptor.test);
-    if(!record||record.id!==descriptor.documentId||record.documentId!==descriptor.documentId||record.test!==descriptor.test||record.filename!==descriptor.filename
-      ||expectedInvoiceId!==undefined&&record.invoiceId!==expectedInvoiceId
-      ||record.sha256!==descriptor.sha256||!Buffer.isBuffer(record.bytes)||record.size!==record.bytes.length||record.size>MAX_BOOKING_INVOICE_PDF_BYTES
-      ||record.bytes.subarray(0,5).toString()!=='%PDF-'||!record.bytes.subarray(-1024).toString('latin1').includes('%%EOF')||hash(record.bytes)!==descriptor.sha256)return fail('INVOICE_ATTACHMENT_INTEGRITY_MISMATCH');
-    return {filename:record.filename,content:Buffer.from(record.bytes)};
-  }};
+  };
+  return {
+    getOrCreate:(source:BookingInvoiceDocumentSource,kind:BookingInvoiceDocumentKind,locale:Locale=source.invoice.locale)=>getOrCreate(source,kind,locale),
+    async getForCommunication(source:BookingInvoiceDocumentSource,kind:BookingInvoiceDocumentKind,locale:Locale):Promise<BookingInvoiceDocument>{
+      validateSource(source,locale);
+      if(kind!=='invoice'||locale===source.invoice.locale)return getOrCreate(source,kind,locale);
+      // A translated copy is derivative evidence, never a replacement for a
+      // missing original. This also validates the original's frozen source/hash.
+      const original=await getOrCreate(source,'invoice',source.invoice.locale);
+      return getOrCreate(source,kind,locale,{originalDocumentId:original.documentId,originalSha256:original.sha256});
+    },
+    paymentDetails:bookingInvoicePaymentDetails,
+    async hydrate(descriptor:BookingInvoiceAttachmentDescriptor,expectedInvoiceId?:string,expectedLocale?:Locale):Promise<{filename:string;content:Buffer}>{
+      if(!descriptor||typeof descriptor.test!=='boolean'||!/^[a-f0-9]{64}$/.test(descriptor.documentId)||!/^[a-f0-9]{64}$/.test(descriptor.sha256)
+        ||typeof descriptor.filename!=='string'||!/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}\.pdf$/i.test(descriptor.filename)||descriptor.filename.includes('..')
+        ||expectedInvoiceId!==undefined&&(typeof expectedInvoiceId!=='string'||!/^[A-Za-z0-9_-]{1,160}$/.test(expectedInvoiceId))
+        ||descriptor.locale!==undefined&&!locales.includes(descriptor.locale)||expectedLocale!==undefined&&!locales.includes(expectedLocale))return fail('INVOICE_ATTACHMENT_DESCRIPTOR_INVALID');
+      if(expectedLocale!==undefined&&descriptor.locale!==expectedLocale)return fail('INVOICE_ATTACHMENT_INTEGRITY_MISMATCH');
+      const record=await archive.get(descriptor.documentId,descriptor.test);
+      if(!record||record.id!==descriptor.documentId||record.documentId!==descriptor.documentId||record.test!==descriptor.test||record.filename!==descriptor.filename
+        ||expectedInvoiceId!==undefined&&record.invoiceId!==expectedInvoiceId
+        // Old prepared envelopes have no locale field and retain their original
+        // descriptor contract; new ones bind document and frozen envelope locale.
+        ||descriptor.locale!==undefined&&record.locale!==descriptor.locale||expectedLocale!==undefined&&record.locale!==expectedLocale
+        ||record.sha256!==descriptor.sha256||!Buffer.isBuffer(record.bytes)||record.size!==record.bytes.length||record.size>MAX_BOOKING_INVOICE_PDF_BYTES
+        ||record.bytes.subarray(0,5).toString()!=='%PDF-'||!record.bytes.subarray(-1024).toString('latin1').includes('%%EOF')||hash(record.bytes)!==descriptor.sha256)return fail('INVOICE_ATTACHMENT_INTEGRITY_MISMATCH');
+      return {filename:record.filename,content:Buffer.from(record.bytes)};
+    },
+  };
 }

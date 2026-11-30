@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createBookingInvoiceLifecycle} from '../server/booking-invoice-lifecycle.ts';
 import {BOOKING_TERMS_VERSION} from '../src/booking/terms.ts';
+const snapshot={language:'es',source:'selected',version:1};
 
 function fixture(){
  const calls:string[]=[],invoice:any={id:'invoice-one',test:false,totalCents:56000,status:'open',receiptReady:false};
- const source:any={invoice},document:any={documentId:'a'.repeat(64),sha256:'b'.repeat(64),filename:'R-2026-0001-invoice-es.pdf',test:false};
+ const source:any={invoice},document:any={documentId:'a'.repeat(64),sha256:'b'.repeat(64),filename:'R-2026-0001-invoice-es.pdf',test:false,locale:'es'};
  let failArchive=false,lookups=true;
  const lifecycle=createBookingInvoiceLifecycle({invoices:{captureConfirmedBooking:async(id,revision)=>{calls.push(`capture:${id}:${revision}`);return invoice;},getInternalDocumentSource:async()=>source,lookupInternalForBooking:async()=>lookups?source:null},
   store:{markDocumentReady:async()=>true,listPending:async()=>[{bookingId:'booking-one',revision:3}],markProcessed:async(id,revision)=>{calls.push(`processed:${id}:${revision}`);return true;}},
@@ -17,11 +18,11 @@ test('a committed confirmation stays pending until its private original PDF has 
  f.setFail(false);assert.deepEqual(await f.lifecycle.runPending(),{processed:1,deferred:0});assert.deepEqual(f.calls.slice(-3),['capture:booking-one:3','archive:invoice','processed:booking-one:3']);
 });
 test('mail persists bounded archive descriptors then hydrates PDFs only for the same customer and mode',async()=>{
- const f=fixture(),record={bookingId:'booking-one',revision:3,termsVersion:BOOKING_TERMS_VERSION,mode:'live',customer:{email:'customer@example.test'},payment:{model:'full_prepayment',totalDueCents:56000}},job={bookingId:'booking-one',kind:'payment_ready',notification:{renderData:{pricing:{totalRappen:56000}}}};
+ const f=fixture(),record={bookingId:'booking-one',revision:3,termsVersion:BOOKING_TERMS_VERSION,mode:'live',customer:{email:'customer@example.test'},payment:{model:'full_prepayment',totalDueCents:56000}},job={bookingId:'booking-one',kind:'payment_ready',notification:{languageSnapshot:snapshot,renderData:{pricing:{totalRappen:56000}}}};
  const values=await f.lifecycle.describe(record,job,record.customer.email);assert.deepEqual(values,[f.document]);assert.equal(JSON.stringify(values).includes('%PDF'),false);
  const bytes=await f.lifecycle.hydrate(record,record.customer.email,values);assert.equal(bytes[0].content.subarray(0,4).toString(),'%PDF');
  await assert.rejects(f.lifecycle.describe(record,job,'different@example.test'),{code:'INVOICE_EMAIL_RECIPIENT_MISMATCH'});
- assert.deepEqual(await f.lifecycle.describe(record,{...job,notification:{renderData:{pricing:{totalRappen:1}}}},record.customer.email),[]);
+ assert.deepEqual(await f.lifecycle.describe(record,{...job,notification:{languageSnapshot:snapshot,renderData:{pricing:{totalRappen:1}}}},record.customer.email),[]);
  await assert.rejects(f.lifecycle.hydrate(record,record.customer.email,[{...f.document,test:true}]),{code:'INVOICE_ATTACHMENT_BINDING_INVALID'});
  assert.deepEqual(await f.lifecycle.describe(record,{...job,kind:'payment_reminder'},record.customer.email),[]);
  assert.deepEqual(await f.lifecycle.describe(record,{...job,kind:'receipt'},record.customer.email),[]);
@@ -33,6 +34,22 @@ test('mail persists bounded archive descriptors then hydrates PDFs only for the 
  assert.deepEqual(await f.lifecycle.describe(record,{...job,kind:'receipt'},record.customer.email),[]);
 });
 
+test('missing or conflicting communication snapshots cannot attach a PDF in an administrator/default language',async()=>{
+ const f=fixture(),record={bookingId:'booking-one',revision:3,language:'es',termsVersion:BOOKING_TERMS_VERSION,mode:'live',customer:{email:'customer@example.test'},payment:{model:'full_prepayment',totalDueCents:56000}};
+ const job={bookingId:record.bookingId,kind:'payment_ready',notification:{languageSnapshot:snapshot,renderData:{pricing:{totalRappen:56000}}}};
+ await assert.rejects(f.lifecycle.describe(record,{...job,notification:{...job.notification,languageSnapshot:undefined}},record.customer.email),{code:'INVOICE_EMAIL_LANGUAGE_REQUIRED'});
+ await assert.rejects(f.lifecycle.describe(record,{...job,notification:{...job.notification,languageSnapshot:{...snapshot,language:'xx'}}},record.customer.email),{code:'INVOICE_EMAIL_LANGUAGE_REQUIRED'});
+ await assert.rejects(f.lifecycle.describe(record,job,record.customer.email,'fr'),{code:'INVOICE_EMAIL_LANGUAGE_MISMATCH'});
+ const descriptors=await f.lifecycle.describe(record,job,record.customer.email,'es');
+ await assert.rejects(f.lifecycle.hydrate(record,record.customer.email,descriptors,'fr'),{code:'INVOICE_EMAIL_LANGUAGE_MISMATCH'});
+ const {locale:_oldMarker,...oldPrepared}=f.document;
+ // Existing prepared outbox descriptors are deliberately not reinterpreted or
+ // replaced using a customer's newly changed language.
+ assert.equal((await f.lifecycle.hydrate(record,record.customer.email,[oldPrepared])).length,1);
+ await assert.rejects(f.lifecycle.hydrate(record,record.customer.email,[oldPrepared],'es'),{code:'INVOICE_EMAIL_LANGUAGE_MISMATCH'});
+ assert.equal((await f.lifecycle.describe(record,{...job,notification:undefined},record.customer.email,'es')).length,1,'legacy body language is the actual raw record language');
+});
+
 test('unsupported PDF glyphs omit only the attachment while recipient, mode and integrity checks fail closed',async()=>{
  let processed=0,renders=0,source:any={invoice:{id:'R-2026-0001',test:false,totalCents:56000,status:'open',receiptReady:false}};
  let code='INVOICE_DOCUMENT_UNSUPPORTED_TEXT';
@@ -40,7 +57,7 @@ test('unsupported PDF glyphs omit only the attachment while recipient, mode and 
   store:{markDocumentReady:async()=>true,listPending:async()=>[{bookingId:'booking-one',revision:3}],markProcessed:async()=>{processed++;return true;}},
   documents:{getOrCreate:async()=>{renders++;throw Object.assign(new Error(code),{code});},hydrate:async()=>{throw Error('No PDF should be hydrated');}}});
  const record={bookingId:'booking-one',revision:3,termsVersion:BOOKING_TERMS_VERSION,mode:'live',customer:{name:'TEST 王',email:'customer@example.test'},payment:{model:'full_prepayment',totalDueCents:56000}};
- const job={bookingId:record.bookingId,kind:'payment_ready',notification:{renderData:{pricing:{totalRappen:56000}}}};
+ const job={bookingId:record.bookingId,kind:'payment_ready',notification:{languageSnapshot:snapshot,renderData:{pricing:{totalRappen:56000}}}};
  assert.deepEqual(await lifecycle.describe(record,job,record.customer.email),[]);
  assert.equal(renders,1);
  assert.deepEqual(await lifecycle.hydrate(record,record.customer.email,[]),[]);
@@ -106,11 +123,11 @@ test('runDue sends the unchanged Unicode confirmation once without PDF claims or
 
 test('legacy, extra and unconfigured historical attachments preserve base mail without auto-issuing invoices',async()=>{
  const f=fixture(),record={bookingId:'booking-one',revision:3,termsVersion:BOOKING_TERMS_VERSION,mode:'live',customer:{email:'customer@example.test'},payment:{model:'full_prepayment',totalDueCents:56000}};
- const job={bookingId:record.bookingId,kind:'payment_ready',notification:{renderData:{pricing:{totalRappen:56000}}}};
+ const job={bookingId:record.bookingId,kind:'payment_ready',notification:{languageSnapshot:snapshot,renderData:{pricing:{totalRappen:56000}}}};
  assert.deepEqual(await f.lifecycle.describe({...record,termsVersion:'kraken-agb-2026-11-26-v2'},job,record.customer.email),[]);
  assert.deepEqual(await f.lifecycle.describe({...record,payment:{...record.payment,model:'legacy_deposit'}},job,record.customer.email),[]);
  assert.equal(f.calls.length,0);
- assert.deepEqual(await f.lifecycle.describe(record,{...job,notification:{renderData:{pricing:{totalRappen:60000}}}},record.customer.email),[]);
+ assert.deepEqual(await f.lifecycle.describe(record,{...job,notification:{languageSnapshot:snapshot,renderData:{pricing:{totalRappen:60000}}}},record.customer.email),[]);
  assert.equal(f.calls.length,0);
  f.setLookups(false);
  assert.deepEqual(await f.lifecycle.describe(record,job,record.customer.email),[]);

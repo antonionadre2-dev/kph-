@@ -9,7 +9,7 @@ test('invoice routes reuse revoked-session verification, private headers, owner 
  let checks=0,reads=0,writes=0,archives=0,capture=true;
  const pdf=Buffer.from('%PDF-1.4\nsynthetic private invoice\n%%EOF');
  const invoice={id:'invoice-one',number:'R-2026-0001',receiptReady:false,documentReady:true};
- const source={invoice};
+ const source={invoice,communicationLocale:'es'};
  const runtime:any={origin:'https://kraken.example',dashboard:{},store:{consumeRate:async()=>true},
   invoices:{list:async(actor:any)=>{reads++;assert.equal(actor.uid,'customer');return[invoice];},
    get:async(actor:any,id:string)=>{reads++;if(!['customer','owner'].includes(actor.uid)||id!==invoice.id)throw new DashboardError('NOT_FOUND',404);return invoice;},
@@ -38,5 +38,26 @@ test('invoice routes reuse revoked-session verification, private headers, owner 
   assert.equal((await issue('owner',{bookingId:'booking-one',expectedRevision:3,totalCents:1})).status,400);assert.equal(writes,0);
   assert.equal((await issue('owner',undefined,{'If-Match':'"2"'})).status,412);assert.equal(writes,0);
   const result=await issue();assert.equal(result.status,201);assert.deepEqual(await result.json(),{data:invoice});assert.equal(writes,1);assert.equal(archives,2);assert.ok(checks>=10);
+ }finally{server.closeAllConnections();await new Promise<void>(resolve=>server.close(()=>resolve()));}
+});
+
+test('authenticated invoice and receipt downloads follow the customer communication snapshot rather than administrator or request language',async()=>{
+ let selected:string|undefined='es';const calls:Array<{kind:string;locale:string}>=[];
+ const invoice={id:'TEST-R-2026-0001',number:'TEST-R-2026-0001',locale:'de',test:true,receiptReady:true,documentReady:true};
+ const runtime:any={origin:'https://kraken.example',dashboard:{},store:{consumeRate:async()=>true},
+  invoices:{getDocumentSource:async(actor:any)=>{assert.equal(actor.locale,'en');assert.equal(actor.admin,true);return{invoice,communicationLocale:selected};}},
+  invoiceDocuments:{getForCommunication:async(_source:any,kind:string,locale:string)=>{calls.push({kind,locale});return{filename:`${invoice.number}-${kind}-${locale}.pdf`,bytes:Buffer.from('%PDF-1.4\nsynthetic authorized copy\n%%EOF')};}}};
+ const app=express();app.use(createDashboardHandler({getRuntime:async()=>runtime,getAuth:async()=>({verifyIdToken:async()=>({uid:'staff',email:'staff@example.test',email_verified:true,admin:true,locale:'en'})}),validCapture:()=>true}));
+ const server=app.listen(0,'127.0.0.1');await once(server,'listening');const address=server.address();assert.ok(address&&typeof address!=='string');
+ const base=`http://127.0.0.1:${address.port}/api/kraken-dashboard/invoices/${invoice.id}`;
+ const headers={Authorization:'Bearer staff-synthetic-token-0001','Accept-Language':'en-US,en;q=0.9'};
+ try{
+  for(const locale of ['de','en','es','pt','it','fr']){selected=locale;for(const kind of ['pdf','receipt']){
+   const response=await fetch(`${base}/${kind}?lang=en`,{headers});assert.equal(response.status,200);
+   assert.ok(response.headers.get('content-disposition')!.endsWith(`-${locale}.pdf"`));
+   assert.equal(calls.at(-1)!.locale,locale);assert.equal(calls.at(-1)!.kind,kind==='pdf'?'invoice':'receipt');
+  }}
+  const before=calls.length;selected=undefined;
+  assert.equal((await fetch(base+'/pdf',{headers})).status,503);assert.equal(calls.length,before);
  }finally{server.closeAllConnections();await new Promise<void>(resolve=>server.close(()=>resolve()));}
 });

@@ -483,7 +483,10 @@ export function createBookingService({store,tokenSecret,origin,mode='unconfigure
               const rendered=job.kind==='customer_access'?job.message:renderBookingEmail(record,job.kind,origin,token(record.bookingId));
               message={from:sender,to:job.email||record.customer.email,...rendered,idempotencyKey:`kraken-booking:${job.id}`};
             }
-            if(invoiceIntegration&&['payment_ready','receipt'].includes(job.kind))message={...message,invoiceAttachments:await invoiceIntegration.describe(record,job,message.to)};
+            if(invoiceIntegration&&['payment_ready','receipt'].includes(job.kind)){
+              const invoiceAttachmentLocale=normalizeEmailLanguage(message.language===undefined?record.language:message.language);
+              message={...message,invoiceAttachmentLocale,invoiceAttachments:await invoiceIntegration.describe(record,job,message.to,invoiceAttachmentLocale)};
+            }
             if(typeof store.prepareMail==='function')message=await store.prepareMail(job.id,message,clock(),job.expiresAt);
             else if(fullFinancial||emailCollectionEnabled||job.accessProvider==='firebase')throw Object.assign(new Error('EMAIL_PREPARATION_STORE_REQUIRED'),{definitelyNotSent:true});
             if(!message)continue;
@@ -494,7 +497,7 @@ export function createBookingService({store,tokenSecret,origin,mode='unconfigure
           let outgoing=message;
           if(message.invoiceAttachments){
             if(!invoiceIntegration)throw Object.assign(new Error('INVOICE_ATTACHMENTS_UNAVAILABLE'),{definitelyNotSent:true});
-            outgoing={...message,attachments:await invoiceIntegration.hydrate(record,message.to,message.invoiceAttachments)};
+            outgoing={...message,attachments:await invoiceIntegration.hydrate(record,message.to,message.invoiceAttachments,message.invoiceAttachmentLocale)};
           }
           // Hydration can perform private archive reads. Recheck the canonical
           // state after that I/O so a concurrent payment/cancellation/proposal

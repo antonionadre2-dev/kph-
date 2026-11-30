@@ -128,6 +128,8 @@ test('receipt refund versions and TEST/LIVE namespaces stay independent; hydrati
   const descriptor={documentId:live.id,sha256:live.sha256,filename:live.filename,test:false};
   const attachment=await documents.hydrate(descriptor,source().invoice.id);
   assert.equal(createHash('sha256').update(attachment.content).digest('hex'),live.sha256);
+  await assert.rejects(()=>documents.hydrate(descriptor,source().invoice.id,'es'),{code:'INVOICE_ATTACHMENT_INTEGRITY_MISMATCH'});
+  assert.deepEqual((await documents.hydrate({...descriptor,locale:'es'},source().invoice.id,'es')).content,attachment.content);
   await assert.rejects(()=>documents.hydrate({...descriptor,test:true}),{code:'INVOICE_ATTACHMENT_INTEGRITY_MISMATCH'});
   await assert.rejects(()=>documents.hydrate({...descriptor,sha256:'b'.repeat(64)}),{code:'INVOICE_ATTACHMENT_INTEGRITY_MISMATCH'});
   await assert.rejects(()=>documents.hydrate({...descriptor,filename:'../invoice.pdf'}),{code:'INVOICE_ATTACHMENT_DESCRIPTOR_INVALID'});
@@ -162,4 +164,64 @@ test('Resend receives validated PDF attachments as Base64 and retains its origin
   }
   const unknown=createResendEmailAdapter('TEST',async()=>{throw new Error('TEST timeout');});
   await assert.rejects(()=>unknown({...message,attachments:[{filename:'x.pdf',content:bytes}]}),{code:'EMAIL_OUTCOME_UNKNOWN'});
+});
+
+test('layout version 2 uses the unchanged original logo alone and localizes its invoice and receipt hierarchy',()=>{
+  const value={...source(true),brandingVersion:2 as const,issuanceSnapshot:{status:'open' as const,refundedCents:0}};
+  const labels={de:['Rechnung','Rechnung an','Leistungsort','Gesamtbetrag'],en:['Invoice','Billed to','Service address','Total amount'],es:['Factura','Facturado a','Direcci','Importe total'],pt:['Fatura','Faturado a','Morada do servi','Montante total'],it:['Fattura','Fatturato a','Indirizzo del servizio','Importo totale'],fr:['Facture','Factur','Adresse de la prestation','Montant total']};
+  for(const locale of locales){
+    const pdf=renderBookingInvoicePdf(value,'invoice',locale).toString('latin1');
+    assert.match(pdf,/\/Subtype \/Image/);assert.doesNotMatch(pdf,/Properties & Facilities Management/);
+    assert.match(pdf,/Kraken PFM TEST/);assert.match(pdf,/TEST-R-2026-0001/);
+    for(const label of labels[locale])assert.ok(pdf.includes(label),`${locale}: ${label}`);
+    const paid={...value,invoice:{...value.invoice,status:'paid' as const,paymentProof:{transactionId:'TEST-payment-v2',amountCents:40000,verifiedAt:'2026-11-30T12:00:00Z'}}};
+    const receipt=renderBookingInvoicePdf(paid,'receipt',locale).toString('latin1');
+    assert.match(receipt,/TEST-payment-v2/);assert.match(receipt,/\/Subtype \/Image/);assert.doesNotMatch(receipt,/Properties & Facilities Management/);
+  }
+  assert.match(renderBookingInvoicePdf(value,'invoice','es').toString('latin1'),/Misma direcci/);
+  const different={...value,invoice:{...value.invoice,serviceAddress:{...value.invoice.serviceAddress,street:'Different TEST street'}}};
+  assert.match(renderBookingInvoicePdf(different,'invoice','es').toString('latin1'),/Different TEST street/);
+  assert.doesNotMatch(renderBookingInvoicePdf(different,'invoice','es').toString('latin1'),/Misma direcci/);
+});
+
+test('version 2 long names and multi-page descriptions remain bounded, with totals after all line items in every locale',()=>{
+  const value=source(true),name='TEST fictitious customer with a seventy-character name for layout review';
+  const descriptions=translations('TEST v2sentinel long line description within the frozen agreed service. '.repeat(20));
+  const lines=Array.from({length:24},()=>({description:descriptions,quantity:1,unitCents:1000,totalCents:1000}));
+  const long={...value,brandingVersion:2 as const,invoice:{...value.invoice,customer:{...value.invoice.customer,name},serviceAddress:{...value.invoice.serviceAddress,name,street:'A different TEST service address'},lines,totalCents:24000}};
+  for(const locale of locales){
+    const pdf=renderBookingInvoicePdf(long,'invoice',locale),text=pdf.toString('latin1');
+    assert.ok((text.match(/\/Type \/Page\b/g)||[]).length>2);assert.ok(pdf.length<MAX_BOOKING_INVOICE_PDF_BYTES);
+    assert.equal((text.match(/v2sentinel/g)||[]).length,24*20);
+    assert.ok(text.lastIndexOf('v2sentinel')<text.lastIndexOf(locale==='es'?'Importe total':locale==='de'?'Gesamtbetrag':locale==='en'?'Total amount':locale==='pt'?'Montante total':locale==='it'?'Importo totale':'Montant total'));
+  }
+});
+
+test('language copies require an intact original and preserve archived bytes across payment, refunds and customer linkage',async()=>{
+  const archive=memoryArchive(),documents=createBookingInvoiceDocuments({archive}),value={...source(true),brandingVersion:2 as const,issuanceSnapshot:{status:'open' as const,refundedCents:0}};
+  const original=await documents.getOrCreate(value,'invoice');
+  const paid={...value,invoice:{...value.invoice,status:'paid' as const,paymentProof:{transactionId:'TEST-verified-language',amountCents:40000,verifiedAt:'2026-11-30T12:00:00Z'},bookingRevision:12,customerId:'TEST-linked-account'}};
+  const copy=await documents.getForCommunication(paid,'invoice','fr');
+  assert.match(copy.bytes.toString('latin1'),/Copie traduite/);assert.equal(copy.locale,'fr');
+  assert.equal(copy.translationCopy?.originalDocumentId,original.documentId);assert.equal(copy.translationCopy?.originalSha256,original.sha256);
+  assert.equal(copy.translationCopy?.paymentPart,false);
+  const refunded={...paid,invoice:{...paid.invoice,status:'partially_refunded' as const,refundedCents:10000,bookingRevision:90}};
+  assert.deepEqual((await documents.getForCommunication(refunded,'invoice','fr')).bytes,copy.bytes);
+  assert.deepEqual((await documents.getForCommunication(refunded,'invoice','es')).bytes,original.bytes);
+  const missing=createBookingInvoiceDocuments({archive:memoryArchive()});
+  await assert.rejects(()=>missing.getForCommunication(paid,'invoice','de'),{code:'ORIGINAL_INVOICE_DOCUMENT_NOT_ARCHIVED'});
+  archive.data.get(`true:${original.id}`)!.bytes[20]^=1;
+  await assert.rejects(()=>documents.getForCommunication(paid,'invoice','fr'),{code:'INVOICE_DOCUMENT_INTEGRITY_MISMATCH'});
+});
+
+test('new attachment descriptors bind the document to the frozen communication language while old descriptors remain compatible',async()=>{
+  const documents=createBookingInvoiceDocuments({archive:memoryArchive()}),document=await documents.getForCommunication({...source(true),brandingVersion:2},'invoice','fr');
+  const descriptor={documentId:document.id,sha256:document.sha256,filename:document.filename,test:true,locale:'fr' as const};
+  assert.equal((await documents.hydrate(descriptor,source(true).invoice.id,'fr')).filename,document.filename);
+  await assert.rejects(()=>documents.hydrate(descriptor,source(true).invoice.id,'de'),{code:'INVOICE_ATTACHMENT_INTEGRITY_MISMATCH'});
+  await assert.rejects(()=>documents.hydrate({...descriptor,locale:'es'},source(true).invoice.id,'es'),{code:'INVOICE_ATTACHMENT_INTEGRITY_MISMATCH'});
+  const {locale:_newMarker,...oldDescriptor}=descriptor;
+  // Only old envelopes with no language marker use the legacy contract.
+  assert.equal((await documents.hydrate(oldDescriptor,source(true).invoice.id)).filename,document.filename);
+  await assert.rejects(()=>documents.hydrate(oldDescriptor,source(true).invoice.id,'fr'),{code:'INVOICE_ATTACHMENT_INTEGRITY_MISMATCH'});
 });

@@ -88,3 +88,20 @@ test('canonical manual-payment receipts name the bank method and actual credit d
  const invoice=await createBookingInvoiceDocuments({archive:memory()}).getOrCreate(issuedPaid,'invoice');
  assert.doesNotMatch(invoice.bytes.toString('latin1'),/Payment part|Muster Krankenkasse/);
 });
+
+test('new version-2 language copies freeze their QR eligibility at creation and never reconstruct a missing original after payment',async()=>{
+ const source={...fixture(),brandingVersion:2 as const},documents=createBookingInvoiceDocuments({archive:memory()});
+ const original=await documents.getOrCreate(source,'invoice');
+ const openCopy=await documents.getForCommunication(source,'invoice','en');
+ assert.match(openCopy.bytes.toString('latin1'),/Translated copy/);assert.match(openCopy.bytes.toString('latin1'),/Payment part/);
+ assert.equal(openCopy.translationCopy?.paymentPart,true);
+ const paid={...source,invoice:{...source.invoice,status:'paid' as const,canCheckout:false,paymentProof:{transactionId:'TEST-verified-only',amountCents:45000,verifiedAt:'2026-11-30T12:00:00Z'}}};
+ assert.deepEqual((await documents.getForCommunication(paid,'invoice','en')).bytes,openCopy.bytes);
+ assert.deepEqual((await documents.getForCommunication(paid,'invoice','es')).bytes,original.bytes);
+ const newPaidCopy=await documents.getForCommunication(paid,'invoice','de');
+ assert.equal(newPaidCopy.translationCopy?.paymentPart,false);assert.doesNotMatch(newPaidCopy.bytes.toString('latin1'),/Zahlteil|Payment part|Muster Krankenkasse/);
+ const refunded={...paid,invoice:{...paid.invoice,status:'refunded' as const,refundedCents:45000,bookingRevision:99}};
+ assert.deepEqual((await documents.getForCommunication(refunded,'invoice','de')).bytes,newPaidCopy.bytes);
+ const missing=createBookingInvoiceDocuments({archive:memory()});
+ await assert.rejects(()=>missing.getForCommunication(paid,'invoice','fr'),{code:'ORIGINAL_INVOICE_DOCUMENT_NOT_ARCHIVED'});
+});
