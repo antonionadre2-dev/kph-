@@ -71,7 +71,7 @@ test('the public calculator introduction and private capability URLs have distin
 
 test('the sitemap contains unique reviewed canonical routes that agree with response metadata', () => {
   const urls = getSitemapUrls();
-  assert.equal(urls.length, 150);
+  assert.equal(urls.length, 162);
   assert.equal(new Set(urls).size, urls.length);
   assert.equal(urls.filter(url => toLegacyPath(url).startsWith('/services/')).length, 90);
   for (const url of urls) {
@@ -89,10 +89,11 @@ test('the sitemap contains unique reviewed canonical routes that agree with resp
   const xml = readFileSync(new URL('../public/sitemap.xml', import.meta.url), 'utf8');
   assert.equal(xml, renderSitemap());
   assert.deepEqual([...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => match[1]), urls);
-  assert.doesNotMatch(xml, /lastmod|priority|changefreq|\/quote-demo|\/services\/neuhausen\//);
+  assert.doesNotMatch(xml, /priority|changefreq|\/quote-demo|\/services\/neuhausen\//);
+  assert.equal((xml.match(/<lastmod>[0-9]{4}-[0-9]{2}-[0-9]{2}<\/lastmod>/g)||[]).length,162);
   assert.match(xml, /xmlns:xhtml="http:\/\/www.w3.org\/1999\/xhtml"/);
   const entries = [...xml.matchAll(/<url><loc>([^<]+)<\/loc>([\s\S]*?)<\/url>/g)];
-  assert.equal(entries.length, 150);
+  assert.equal(entries.length, 162);
   for (const [, url, body] of entries) {
     const links = [...body.matchAll(/<xhtml:link rel="alternate" hreflang="([^"]+)" href="([^"]+)"\/>/g)].map(([, lang, href]) => ({ lang, href }));
     assert.deepEqual(links, getPageSeo(url).hreflangs, url);

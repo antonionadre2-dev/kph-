@@ -14,6 +14,7 @@ import { getRegularMinimumHours, PRICING_LIMITS, pricingConfig, type BookingSele
 import { customerText, customerServiceLabels, customerExtraLabel, customerError, type CustomerTranslator } from './customerCopy';
 import { myKrakenName } from '../../src/account/brand';
 import { clearRegistrationDraft, readRegistrationDraft } from '../../src/account/registration-draft';
+import { onlineCheckoutOffered } from '../../src/config/payment-methods';
 const SERVICES: ServiceId[] = ['windows', 'regular', 'deep', 'moveout', 'construction', 'moving'];
 const LANGUAGES: Array<[
     Locale,
@@ -632,7 +633,7 @@ function BookingDetail({ booking, messages, capabilities, gateway, keys, onClose
         }
     }
     async function checkout() {
-        if (busy || booking.legacy || booking.isTest || !capabilities?.payments || !capabilities.paymentReady || !canPay(booking))
+        if (busy || booking.legacy || booking.isTest || !onlineCheckoutOffered('live') || !capabilities?.payments || !capabilities.paymentReady || !canPay(booking))
             return;
         setBusy('pay');
         setError('');
@@ -682,7 +683,7 @@ function BookingDetail({ booking, messages, capabilities, gateway, keys, onClose
     <div className="customer-detail-title"><span className="icon-tile mint"><Icon name={booking.service} size={27}/></span><div><h3>{SERVICE_LABELS[booking.service]}</h3><p>{booking.propertySnapshot.name} · {booking.propertySnapshot.city}</p></div>{booking.isTest && <span className="badge warning">TEST</span>}</div>
     {booking.legacy && <p className="info-note">{t('Este encargo anterior conserva sus condiciones originales. Contacta con Kraken para cualquier gestión.')}</p>}<div className="customer-single-status"><CustomerStatus booking={booking}/></div>
     {!booking.legacy && booking.requiresCustomerAcceptance && <section className="customer-proposal"><h3>{t("Revisa la propuesta de Kraken")}</h3><p>{t("La propuesta actualizada requiere tu aceptaci\u00F3n.")}{" " + t("Importe:") + " "}<strong><Money cents={selectedPrice.totalCents}/></strong>.</p><label className="customer-consent"><input type="checkbox" checked={acceptance} disabled={Boolean(busy) || !proposalReady} onChange={event => setAcceptance(event.target.checked)}/><span>{t("Acepto esta propuesta de fecha y alcance con el importe indicado.")}</span></label><button className="button" disabled={Boolean(busy) || !acceptance || !proposalReady} onClick={() => { void acceptProposal(); }}>{busy === 'accept' ? t("Aceptando\u2026") : t("Aceptar propuesta")}</button><p className="muted customer-small">{t("Aceptar no inicia un cobro.")}</p>{!proposalReady && <p className="info-note">{t("Kraken preparará una propuesta antes de que puedas pagar.")}</p>}</section>}
-    {!booking.legacy && !booking.isTest && capabilities?.payments && capabilities.paymentReady && canPay(booking) && <section className="customer-payment-action"><div><h3>{t("Pago disponible")}</h3><p>{t("Importe pendiente:") + " "}<strong><Money cents={due}/></strong></p></div><button className="button" disabled={Boolean(busy)} onClick={() => { void checkout(); }}><Icon name="card"/>{busy === 'pay' ? t("Preparando\u2026") : t("Continuar al pago")}</button></section>}
+    {!booking.legacy && !booking.isTest && onlineCheckoutOffered('live') && capabilities?.payments && capabilities.paymentReady && canPay(booking) && <section className="customer-payment-action"><div><h3>{t("Pago disponible")}</h3><p>{t("Importe pendiente:") + " "}<strong><Money cents={due}/></strong></p></div><button className="button" disabled={Boolean(busy)} onClick={() => { void checkout(); }}><Icon name="card"/>{busy === 'pay' ? t("Preparando\u2026") : t("Continuar al pago")}</button></section>}
     {!booking.legacy && !booking.isTest && canPay(booking) && (!capabilities?.payments || !capabilities.paymentReady) && <p className="info-note">{t('El pago online no está disponible ahora. Contacta con Kraken para revisar este encargo.')}</p>}
     {booking.paymentStatus === 'processing' && <p className="customer-history-note"><Icon name="clock" size={19}/>{t("El pago est\u00E1 en verificaci\u00F3n. Su estado se actualizar\u00E1 cuando el servidor reciba la confirmaci\u00F3n.")}</p>}
     {pastUnconfirmedBooking(booking)&&<section className="customer-next-step"><h3>{t('Fecha solicitada vencida')}</h3><p>{t('La fecha solicitada ya ha pasado sin confirmación. Puede pedir otra; Kraken debe aceptarla.')}</p>{!booking.legacy&&capabilities?.messages?<button className="button" disabled={!!busy} onClick={()=>setNewDateVisible(true)}>{t('Elegir una nueva fecha')}</button>:<a className="button" href="mailto:kai@krakenpfm.ch">{t('Contactar con Kraken')}</a>}</section>}

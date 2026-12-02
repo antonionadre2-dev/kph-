@@ -20,6 +20,7 @@ const ALIASES: Record<string, string> = {
   '/services': '/leistungen', '/contact': '/kontakt', '/contacto': '/kontakt', '/imprint': '/impressum',
   '/agb': '/terms', '/datenschutz': '/gdpr',
   '/reinigung/uhwiesen': '/reinigung/laufen-uhwiesen',
+  '/umzugsreinigung-zuerich': '/umzugsreinigung/zuerich',
 };
 
 function historicalRegion(slug: string): string | null {

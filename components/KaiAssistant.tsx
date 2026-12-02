@@ -12,6 +12,8 @@ import './KaiAssistant.css';
 import { responsiveImage } from '../src/media/images';
 import { shouldSubmitKaiMessage, kaiLauncherClearance, kaiCalculatorNavigationTarget } from '../src/kai/ui';
 import { waitForKaiTyping, kaiMessageScrollBehavior } from './kaiMotion';
+import { launcherIntersectsControls } from '../src/kai/launcher-visibility';
+import KaiMessageText from '../src/kai/KaiMessageText';
 
 const SESSION_KEY = 'kraken_kai_request_v1';
 const MAX_MESSAGE = 1200;
@@ -64,6 +66,7 @@ export default function KaiAssistant({ currentPage, onNavigate }: { currentPage:
   const [policy, setPolicy] = useState<'preserve' | 'replace'>('preserve');
   const [resetting, setResetting] = useState(false);
   const [launcherClearance, setLauncherClearance] = useState(16);
+  const [pageControlObscured, setPageControlObscured] = useState(false);
   const [quote, setQuote] = useState<KaiAssistantResponse['quote']>();
   const [contactCard, setContactCard] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -75,6 +78,48 @@ export default function KaiAssistant({ currentPage, onNavigate }: { currentPage:
   const request = useRef<AbortController | null>(null);
   const lastMessage = useRef('');
   const incomingMessages = useRef(new WeakSet<KaiMessage>());
+
+  useEffect(() => {
+    let frame = 0;
+    let width = window.innerWidth <= 760 ? 56 : 230, height = 56;
+    const update = () => {
+      frame = 0;
+      const button = launcher.current;
+      if (!button) return;
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && active.closest('form') && !active.closest('.kai-assistant')) {
+        setPageControlObscured(true); return;
+      }
+      const measured = button.getBoundingClientRect();
+      if (measured.width && measured.height) { width = measured.width; height = measured.height; }
+      // Retain the hypothetical box when hidden, so hiding cannot cause a
+      // measure/show/hide loop and a control stays available before its first tap.
+      const style = getComputedStyle(button);
+      const right = window.innerWidth - (parseFloat(style.right) || 12);
+      const bottom = window.innerHeight - (parseFloat(style.bottom) || launcherClearance);
+      const bounds = { left:right-width, right, top:bottom-height, bottom, width, height };
+      const controls = [...document.querySelectorAll<HTMLElement>('input:not([type="hidden"]), textarea, select, form button, a.button, a.kr-button, [role="button"]')]
+        .filter(control => !control.closest('.kai-assistant') && control !== button)
+        .map(control => control.getBoundingClientRect());
+      setPageControlObscured(launcherIntersectsControls(bounds, controls));
+    };
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
+    const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(schedule) : null;
+    resize?.observe(document.body);
+    document.addEventListener('focusin', schedule);
+    document.addEventListener('focusout', schedule);
+    document.addEventListener('scroll', schedule, { passive:true, capture:true });
+    window.addEventListener('resize', schedule);
+    schedule();
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      resize?.disconnect();
+      document.removeEventListener('focusin', schedule);
+      document.removeEventListener('focusout', schedule);
+      document.removeEventListener('scroll', schedule, true);
+      window.removeEventListener('resize', schedule);
+    };
+  }, [currentPage, launcherClearance, open]);
 
   useEffect(() => {
     // A visitor may speak a different language from the surrounding page.
@@ -275,7 +320,7 @@ export default function KaiAssistant({ currentPage, onNavigate }: { currentPage:
   </label>;
 
   return <>
-    <button className="kai-assistant-launcher" style={{ '--kai-launcher-clearance': `${launcherClearance}px` } as React.CSSProperties} ref={launcher} hidden={open} aria-label={kt('open')} aria-haspopup="dialog" aria-controls="kai-assistant" type="button"
+    <button className="kai-assistant-launcher" style={{ '--kai-launcher-clearance': `${launcherClearance}px` } as React.CSSProperties} ref={launcher} hidden={open || pageControlObscured} aria-label={kt('open')} aria-haspopup="dialog" aria-controls="kai-assistant" type="button"
       onClick={event => { opener.current = event.currentTarget; setOpen(true); }}>
       <img {...responsiveImage('/home-approved/assets/kai.webp','64px')} alt="" aria-hidden="true" width="48" height="48" /><span>{kt('open')}</span>
     </button>
@@ -296,7 +341,7 @@ export default function KaiAssistant({ currentPage, onNavigate }: { currentPage:
           onScroll={event => { const element = event.currentTarget; nearBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80; }}>
           <div className="kai-message kai-message-assistant"><p>{kt('welcome')}</p><p>{kt('helper')}</p></div>
           {messages.map((message, index) => <div className={`kai-message kai-message-${message.role}${!reducedMotion && incomingMessages.current.has(message) ? ' kai-message-new' : ''}`} key={index}
-            onAnimationEnd={event => { if (event.target === event.currentTarget) { incomingMessages.current.delete(message); refreshMessageAnimations(version => version + 1); } }}><span className="kai-message-author">{message.role === 'assistant' ? 'Kai' : '●'}</span><p>{message.text}</p></div>)}
+            onAnimationEnd={event => { if (event.target === event.currentTarget) { incomingMessages.current.delete(message); refreshMessageAnimations(version => version + 1); } }}><span className="kai-message-author">{message.role === 'assistant' ? 'Kai' : '●'}</span><p>{message.role === 'assistant' ? <KaiMessageText text={message.text}/> : message.text}</p></div>)}
           {contactCard && <section className="kai-contact-card" aria-label={kt('contact')}>
             <h3>{kt('contact')}</h3>
             <a href="tel:+41774505705">+41 77 450 57 05</a>

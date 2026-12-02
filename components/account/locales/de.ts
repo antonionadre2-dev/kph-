@@ -20,7 +20,7 @@ export default {
     "loading": "Ihr Bereich wird geladen…",
     "loadError": "Ihr Bereich konnte nicht geöffnet werden.",
     "retry": "Erneut versuchen",
-    "access": "Zum Zugang",
+    "access": "Anmelden",
     "restricted": "Zugang beschränkt",
     "forbidden": "Dieses Konto hat keine Verwaltungsrechte.",
     "logout": "Abmelden",

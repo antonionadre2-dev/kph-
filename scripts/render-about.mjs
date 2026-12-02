@@ -4,6 +4,21 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+/** Validate required content roles, including the single existing guarantee,
+ * while allowing the five native disclosures introduced for compact mobile UI. */
+export function assertCompleteWhyHtml(html) {
+  const details = [...html.matchAll(/<details\b[^>]*>/g)].map(match => match[0]);
+  const countClass = name => details.filter(tag => (tag.match(/\bclass="([^"]*)"/)?.[1] || '').split(/\s+/).includes(name)).length;
+  const required = ['id="warum-kraken"', 'id="why-title"', 'class="why-intro"', 'class="why-signature"', 'class="why-tax-comparison"', 'id="why-process-title"'];
+  if (required.some(fragment => !html.includes(fragment))
+    || details.length !== 6 || countClass('why-assurance') !== 1
+    || countClass('why-personal-details') !== 1 || countClass('why-compact-panel') !== 1 || countClass('why-compact-promise') !== 3
+    || !/href="(?:\/(?:en|es|pt|it|fr))?\/terms#agb-9"/.test(html)
+    || /Versicherungsnachweis|Versicherungsschutz|proof of insurance|justificante del seguro/i.test(html)) {
+    throw new Error('Incomplete Warum Kraken HTML.');
+  }
+}
+
 /** Pre-render approved content: no-JS chapters/disclosures remain readable. */
 export async function renderAboutHtml(root) {
   const manifest = JSON.parse(readFileSync(path.join(root, 'dist/.vite/manifest.json'), 'utf8'));
@@ -26,7 +41,7 @@ export async function renderAboutHtml(root) {
       if ((body.match(/<h1\b/g)||[]).length!==1 || !body.includes('id="kai-help"') || !body.includes('id="story-switzerland"')) throw new Error('Incomplete About HTML.');
       writeFileSync(path.join(root,`dist/about-content-${language}.html`),`${styles(about)}<div class="kraken-home kraken-about about-page" lang="${language==='de'?'de-CH':language}">${body}</div>`);
       const why=renderWhy(language);
-      if (!why.includes('id="warum-kraken"') || (why.match(/<details\b/g)||[]).length!==1 || /Versicherungsnachweis|Versicherungsschutz|proof of insurance|justificante del seguro/i.test(why)) throw new Error('Incomplete Warum Kraken HTML.');
+      assertCompleteWhyHtml(why);
       writeFileSync(path.join(root,`dist/why-content-${language}.html`),`${styles(home)}<div class="kraken-home" lang="${language==='de'?'de-CH':language}">${why}</div>`);
     }
   } finally {rmSync(temporary,{recursive:true,force:true});}

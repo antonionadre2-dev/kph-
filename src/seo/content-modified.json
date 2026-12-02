@@ -1,0 +1,1814 @@
+{
+  "version": 1,
+  "policy": "Explicit main-content modification dates. Never derived from the build date. History records the latest commit of named main-content sources; header/footer and build files are excluded.",
+  "sourceHistory": {
+    "components/services/ApprovedServices.tsx": {
+      "date": "2026-11-30",
+      "commit": "917ff12740e2b6549769b7f473046fcb722e00c9"
+    },
+    "components/services/servicesTranslations.ts": {
+      "date": "2026-11-27",
+      "commit": "f4c1a42823f533d6e10424b5cb7602059ffcd038"
+    },
+    "src/seo/local-metadata.ts": {
+      "date": "2026-11-28",
+      "commit": "7611455709c869c0af0c2f9f08f8b582c78a4001"
+    },
+    "components/home/MovingServicesPage.tsx": {
+      "date": "2026-11-28",
+      "commit": "783cf3564657d9c738eb02ea36d3fd3318f3225b"
+    },
+    "src/home/moving-copy.ts": {
+      "date": "2026-11-28",
+      "commit": "7611455709c869c0af0c2f9f08f8b582c78a4001"
+    },
+    "components/about/ApprovedAbout.tsx": {
+      "date": "2026-11-28",
+      "commit": "a0869dd7688b761713bfefdf84600142d8d7d054"
+    },
+    "components/about/aboutTranslations.ts": {
+      "date": "2026-11-27",
+      "commit": "f4c1a42823f533d6e10424b5cb7602059ffcd038"
+    },
+    "components/KontaktPage.tsx": {
+      "date": "2026-11-27",
+      "commit": "f4c1a42823f533d6e10424b5cb7602059ffcd038"
+    },
+    "src/contact/contact-copy.ts": {
+      "date": "2026-11-28",
+      "commit": "7611455709c869c0af0c2f9f08f8b582c78a4001"
+    },
+    "components/contact/ContactCoverageMap.tsx": {
+      "date": "2026-11-27",
+      "commit": "f4c1a42823f533d6e10424b5cb7602059ffcd038"
+    },
+    "components/ServiceCalculatorPage.tsx": {
+      "date": "2026-12-02",
+      "commit": "8ed2e7e388b32191ea8b51bdbc820be44bd6c3d2"
+    },
+    "src/booking/uiCopy.ts": {
+      "date": "2026-11-28",
+      "commit": "7611455709c869c0af0c2f9f08f8b582c78a4001"
+    },
+    "src/seo/regions/de.json": {
+      "date": "2026-11-28",
+      "commit": "a2299cded7e867b18c6c1e4fa1e00a4d91236889"
+    },
+    "src/seo/regional-metadata.ts": {
+      "date": "2026-11-28",
+      "commit": "a2299cded7e867b18c6c1e4fa1e00a4d91236889"
+    },
+    "src/seo/regions/en.json": {
+      "date": "2026-11-28",
+      "commit": "a2299cded7e867b18c6c1e4fa1e00a4d91236889"
+    },
+    "src/seo/regions/es.json": {
+      "date": "2026-11-28",
+      "commit": "a2299cded7e867b18c6c1e4fa1e00a4d91236889"
+    },
+    "src/seo/regions/pt.json": {
+      "date": "2026-11-28",
+      "commit": "a2299cded7e867b18c6c1e4fa1e00a4d91236889"
+    },
+    "src/seo/regions/it.json": {
+      "date": "2026-11-28",
+      "commit": "a2299cded7e867b18c6c1e4fa1e00a4d91236889"
+    },
+    "src/seo/regions/fr.json": {
+      "date": "2026-11-28",
+      "commit": "a2299cded7e867b18c6c1e4fa1e00a4d91236889"
+    },
+    "src/seo/local-content.ts": {
+      "date": "2026-11-27",
+      "commit": "f4c1a42823f533d6e10424b5cb7602059ffcd038"
+    },
+    "src/seo/local-translations.ts": {
+      "date": "2026-11-28",
+      "commit": "a2299cded7e867b18c6c1e4fa1e00a4d91236889"
+    },
+    "src/seo/cities/schaffhausen.json": {
+      "date": "2026-11-28",
+      "commit": "7611455709c869c0af0c2f9f08f8b582c78a4001"
+    },
+    "src/seo/cities/zuerich.json": {
+      "date": "2026-11-28",
+      "commit": "7611455709c869c0af0c2f9f08f8b582c78a4001"
+    },
+    "src/seo/cities/winterthur.json": {
+      "date": "2026-11-28",
+      "commit": "7611455709c869c0af0c2f9f08f8b582c78a4001"
+    }
+  },
+  "entries": [
+    {
+      "path": "/",
+      "locale": "de",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/home/ApprovedHome.tsx",
+        "components/home/homeTranslations.ts",
+        "src/seo/local-metadata.ts"
+      ]
+    },
+    {
+      "path": "/",
+      "locale": "en",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/home/ApprovedHome.tsx",
+        "components/home/homeTranslations.ts",
+        "src/seo/local-metadata.ts"
+      ]
+    },
+    {
+      "path": "/",
+      "locale": "es",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/home/ApprovedHome.tsx",
+        "components/home/homeTranslations.ts",
+        "src/seo/local-metadata.ts"
+      ]
+    },
+    {
+      "path": "/",
+      "locale": "pt",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/home/ApprovedHome.tsx",
+        "components/home/homeTranslations.ts",
+        "src/seo/local-metadata.ts"
+      ]
+    },
+    {
+      "path": "/",
+      "locale": "it",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/home/ApprovedHome.tsx",
+        "components/home/homeTranslations.ts",
+        "src/seo/local-metadata.ts"
+      ]
+    },
+    {
+      "path": "/",
+      "locale": "fr",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/home/ApprovedHome.tsx",
+        "components/home/homeTranslations.ts",
+        "src/seo/local-metadata.ts"
+      ]
+    },
+    {
+      "path": "/leistungen",
+      "locale": "de",
+      "date": "2026-11-30",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "components/services/ApprovedServices.tsx",
+        "components/services/servicesTranslations.ts",
+        "src/seo/local-metadata.ts"
+      ]
+    },
+    {
+      "path": "/leistungen",
+      "locale": "en",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/services/ApprovedServices.tsx",
+        "components/services/servicesTranslations.ts",
+        "src/seo/local-metadata.ts"
+      ]
+    },
+    {
+      "path": "/leistungen",
+      "locale": "es",
+      "date": "2026-11-30",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "components/services/ApprovedServices.tsx",
+        "components/services/servicesTranslations.ts",
+        "src/seo/local-metadata.ts"
+      ]
+    },
+    {
+      "path": "/leistungen",
+      "locale": "pt",
+      "date": "2026-11-30",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "components/services/ApprovedServices.tsx",
+        "components/services/servicesTranslations.ts",
+        "src/seo/local-metadata.ts"
+      ]
+    },
+    {
+      "path": "/leistungen",
+      "locale": "it",
+      "date": "2026-11-30",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "components/services/ApprovedServices.tsx",
+        "components/services/servicesTranslations.ts",
+        "src/seo/local-metadata.ts"
+      ]
+    },
+    {
+      "path": "/leistungen",
+      "locale": "fr",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/services/ApprovedServices.tsx",
+        "components/services/servicesTranslations.ts",
+        "src/seo/local-metadata.ts"
+      ]
+    },
+    {
+      "path": "/kleine-umzuege",
+      "locale": "de",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "components/home/MovingServicesPage.tsx",
+        "src/home/moving-copy.ts"
+      ]
+    },
+    {
+      "path": "/kleine-umzuege",
+      "locale": "en",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "components/home/MovingServicesPage.tsx",
+        "src/home/moving-copy.ts"
+      ]
+    },
+    {
+      "path": "/kleine-umzuege",
+      "locale": "es",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "components/home/MovingServicesPage.tsx",
+        "src/home/moving-copy.ts"
+      ]
+    },
+    {
+      "path": "/kleine-umzuege",
+      "locale": "pt",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "components/home/MovingServicesPage.tsx",
+        "src/home/moving-copy.ts"
+      ]
+    },
+    {
+      "path": "/kleine-umzuege",
+      "locale": "it",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "components/home/MovingServicesPage.tsx",
+        "src/home/moving-copy.ts"
+      ]
+    },
+    {
+      "path": "/kleine-umzuege",
+      "locale": "fr",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "components/home/MovingServicesPage.tsx",
+        "src/home/moving-copy.ts"
+      ]
+    },
+    {
+      "path": "/ueber-uns",
+      "locale": "de",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "components/about/ApprovedAbout.tsx",
+        "components/about/aboutTranslations.ts",
+        "src/seo/local-metadata.ts"
+      ]
+    },
+    {
+      "path": "/ueber-uns",
+      "locale": "en",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "components/about/ApprovedAbout.tsx",
+        "components/about/aboutTranslations.ts",
+        "src/seo/local-metadata.ts"
+      ]
+    },
+    {
+      "path": "/ueber-uns",
+      "locale": "es",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "components/about/ApprovedAbout.tsx",
+        "components/about/aboutTranslations.ts",
+        "src/seo/local-metadata.ts"
+      ]
+    },
+    {
+      "path": "/ueber-uns",
+      "locale": "pt",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "components/about/ApprovedAbout.tsx",
+        "components/about/aboutTranslations.ts",
+        "src/seo/local-metadata.ts"
+      ]
+    },
+    {
+      "path": "/ueber-uns",
+      "locale": "it",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "components/about/ApprovedAbout.tsx",
+        "components/about/aboutTranslations.ts",
+        "src/seo/local-metadata.ts"
+      ]
+    },
+    {
+      "path": "/ueber-uns",
+      "locale": "fr",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "components/about/ApprovedAbout.tsx",
+        "components/about/aboutTranslations.ts",
+        "src/seo/local-metadata.ts"
+      ]
+    },
+    {
+      "path": "/kontakt",
+      "locale": "de",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "components/KontaktPage.tsx",
+        "src/contact/contact-copy.ts",
+        "components/contact/ContactCoverageMap.tsx"
+      ]
+    },
+    {
+      "path": "/kontakt",
+      "locale": "en",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "components/KontaktPage.tsx",
+        "src/contact/contact-copy.ts",
+        "components/contact/ContactCoverageMap.tsx"
+      ]
+    },
+    {
+      "path": "/kontakt",
+      "locale": "es",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "components/KontaktPage.tsx",
+        "src/contact/contact-copy.ts",
+        "components/contact/ContactCoverageMap.tsx"
+      ]
+    },
+    {
+      "path": "/kontakt",
+      "locale": "pt",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "components/KontaktPage.tsx",
+        "src/contact/contact-copy.ts",
+        "components/contact/ContactCoverageMap.tsx"
+      ]
+    },
+    {
+      "path": "/kontakt",
+      "locale": "it",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "components/KontaktPage.tsx",
+        "src/contact/contact-copy.ts",
+        "components/contact/ContactCoverageMap.tsx"
+      ]
+    },
+    {
+      "path": "/kontakt",
+      "locale": "fr",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "components/KontaktPage.tsx",
+        "src/contact/contact-copy.ts",
+        "components/contact/ContactCoverageMap.tsx"
+      ]
+    },
+    {
+      "path": "/offerte",
+      "locale": "de",
+      "date": "2026-12-02",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "components/ServiceCalculatorPage.tsx",
+        "src/booking/uiCopy.ts"
+      ]
+    },
+    {
+      "path": "/offerte",
+      "locale": "en",
+      "date": "2026-12-02",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "components/ServiceCalculatorPage.tsx",
+        "src/booking/uiCopy.ts"
+      ]
+    },
+    {
+      "path": "/offerte",
+      "locale": "es",
+      "date": "2026-12-02",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "components/ServiceCalculatorPage.tsx",
+        "src/booking/uiCopy.ts"
+      ]
+    },
+    {
+      "path": "/offerte",
+      "locale": "pt",
+      "date": "2026-12-02",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "components/ServiceCalculatorPage.tsx",
+        "src/booking/uiCopy.ts"
+      ]
+    },
+    {
+      "path": "/offerte",
+      "locale": "it",
+      "date": "2026-12-02",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "components/ServiceCalculatorPage.tsx",
+        "src/booking/uiCopy.ts"
+      ]
+    },
+    {
+      "path": "/offerte",
+      "locale": "fr",
+      "date": "2026-12-02",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "components/ServiceCalculatorPage.tsx",
+        "src/booking/uiCopy.ts"
+      ]
+    },
+    {
+      "path": "/einsatzgebiete",
+      "locale": "de",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/regions/de.json",
+        "src/seo/regional-metadata.ts"
+      ]
+    },
+    {
+      "path": "/einsatzgebiete",
+      "locale": "en",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/regions/en.json",
+        "src/seo/regional-metadata.ts"
+      ]
+    },
+    {
+      "path": "/einsatzgebiete",
+      "locale": "es",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/regions/es.json",
+        "src/seo/regional-metadata.ts"
+      ]
+    },
+    {
+      "path": "/einsatzgebiete",
+      "locale": "pt",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/regions/pt.json",
+        "src/seo/regional-metadata.ts"
+      ]
+    },
+    {
+      "path": "/einsatzgebiete",
+      "locale": "it",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/regions/it.json",
+        "src/seo/regional-metadata.ts"
+      ]
+    },
+    {
+      "path": "/einsatzgebiete",
+      "locale": "fr",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "src/seo/regions/fr.json",
+        "src/seo/regional-metadata.ts"
+      ]
+    },
+    {
+      "path": "/umzugsreinigung",
+      "locale": "de",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/TenancyGuidePage.tsx",
+        "src/seo/tenancy-guide-copy.ts"
+      ]
+    },
+    {
+      "path": "/umzugsreinigung",
+      "locale": "en",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/TenancyGuidePage.tsx",
+        "src/seo/tenancy-guide-copy.ts"
+      ]
+    },
+    {
+      "path": "/umzugsreinigung",
+      "locale": "es",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/TenancyGuidePage.tsx",
+        "src/seo/tenancy-guide-copy.ts"
+      ]
+    },
+    {
+      "path": "/umzugsreinigung",
+      "locale": "pt",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/TenancyGuidePage.tsx",
+        "src/seo/tenancy-guide-copy.ts"
+      ]
+    },
+    {
+      "path": "/umzugsreinigung",
+      "locale": "it",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/TenancyGuidePage.tsx",
+        "src/seo/tenancy-guide-copy.ts"
+      ]
+    },
+    {
+      "path": "/umzugsreinigung",
+      "locale": "fr",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/TenancyGuidePage.tsx",
+        "src/seo/tenancy-guide-copy.ts"
+      ]
+    },
+    {
+      "path": "/ratgeber/wohnungsabgabe-zuerich-checkliste",
+      "locale": "de",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/TenancyGuidePage.tsx",
+        "src/seo/tenancy-guide-copy.ts"
+      ]
+    },
+    {
+      "path": "/ratgeber/wohnungsabgabe-zuerich-checkliste",
+      "locale": "en",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/TenancyGuidePage.tsx",
+        "src/seo/tenancy-guide-copy.ts"
+      ]
+    },
+    {
+      "path": "/ratgeber/wohnungsabgabe-zuerich-checkliste",
+      "locale": "es",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/TenancyGuidePage.tsx",
+        "src/seo/tenancy-guide-copy.ts"
+      ]
+    },
+    {
+      "path": "/ratgeber/wohnungsabgabe-zuerich-checkliste",
+      "locale": "pt",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/TenancyGuidePage.tsx",
+        "src/seo/tenancy-guide-copy.ts"
+      ]
+    },
+    {
+      "path": "/ratgeber/wohnungsabgabe-zuerich-checkliste",
+      "locale": "it",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/TenancyGuidePage.tsx",
+        "src/seo/tenancy-guide-copy.ts"
+      ]
+    },
+    {
+      "path": "/ratgeber/wohnungsabgabe-zuerich-checkliste",
+      "locale": "fr",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/TenancyGuidePage.tsx",
+        "src/seo/tenancy-guide-copy.ts"
+      ]
+    },
+    {
+      "path": "/reinigung/kanton-schaffhausen",
+      "locale": "de",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/regions/de.json",
+        "src/seo/regional-metadata.ts"
+      ]
+    },
+    {
+      "path": "/reinigung/kanton-schaffhausen",
+      "locale": "en",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/regions/en.json",
+        "src/seo/regional-metadata.ts"
+      ]
+    },
+    {
+      "path": "/reinigung/kanton-schaffhausen",
+      "locale": "es",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/regions/es.json",
+        "src/seo/regional-metadata.ts"
+      ]
+    },
+    {
+      "path": "/reinigung/kanton-schaffhausen",
+      "locale": "pt",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/regions/pt.json",
+        "src/seo/regional-metadata.ts"
+      ]
+    },
+    {
+      "path": "/reinigung/kanton-schaffhausen",
+      "locale": "it",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/regions/it.json",
+        "src/seo/regional-metadata.ts"
+      ]
+    },
+    {
+      "path": "/reinigung/kanton-schaffhausen",
+      "locale": "fr",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "src/seo/regions/fr.json",
+        "src/seo/regional-metadata.ts"
+      ]
+    },
+    {
+      "path": "/reinigung/region-winterthur",
+      "locale": "de",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/regions/de.json",
+        "src/seo/regional-metadata.ts"
+      ]
+    },
+    {
+      "path": "/reinigung/region-winterthur",
+      "locale": "en",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/regions/en.json",
+        "src/seo/regional-metadata.ts"
+      ]
+    },
+    {
+      "path": "/reinigung/region-winterthur",
+      "locale": "es",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/regions/es.json",
+        "src/seo/regional-metadata.ts"
+      ]
+    },
+    {
+      "path": "/reinigung/region-winterthur",
+      "locale": "pt",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/regions/pt.json",
+        "src/seo/regional-metadata.ts"
+      ]
+    },
+    {
+      "path": "/reinigung/region-winterthur",
+      "locale": "it",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/regions/it.json",
+        "src/seo/regional-metadata.ts"
+      ]
+    },
+    {
+      "path": "/reinigung/region-winterthur",
+      "locale": "fr",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/regions/fr.json",
+        "src/seo/regional-metadata.ts"
+      ]
+    },
+    {
+      "path": "/reinigung/region-zuerich",
+      "locale": "de",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/regions/de.json",
+        "src/seo/regional-metadata.ts"
+      ]
+    },
+    {
+      "path": "/reinigung/region-zuerich",
+      "locale": "en",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/regions/en.json",
+        "src/seo/regional-metadata.ts"
+      ]
+    },
+    {
+      "path": "/reinigung/region-zuerich",
+      "locale": "es",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/regions/es.json",
+        "src/seo/regional-metadata.ts"
+      ]
+    },
+    {
+      "path": "/reinigung/region-zuerich",
+      "locale": "pt",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/regions/pt.json",
+        "src/seo/regional-metadata.ts"
+      ]
+    },
+    {
+      "path": "/reinigung/region-zuerich",
+      "locale": "it",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/regions/it.json",
+        "src/seo/regional-metadata.ts"
+      ]
+    },
+    {
+      "path": "/reinigung/region-zuerich",
+      "locale": "fr",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "src/seo/regions/fr.json",
+        "src/seo/regional-metadata.ts"
+      ]
+    },
+    {
+      "path": "/umzugsreinigung/schaffhausen",
+      "locale": "de",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/EndOfTenancyLanding.tsx",
+        "src/seo/end-of-tenancy-copy.ts",
+        "src/seo/end-of-tenancy-metadata.ts"
+      ]
+    },
+    {
+      "path": "/umzugsreinigung/schaffhausen",
+      "locale": "en",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/EndOfTenancyLanding.tsx",
+        "src/seo/end-of-tenancy-copy.ts",
+        "src/seo/end-of-tenancy-metadata.ts"
+      ]
+    },
+    {
+      "path": "/umzugsreinigung/schaffhausen",
+      "locale": "es",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/EndOfTenancyLanding.tsx",
+        "src/seo/end-of-tenancy-copy.ts",
+        "src/seo/end-of-tenancy-metadata.ts"
+      ]
+    },
+    {
+      "path": "/umzugsreinigung/schaffhausen",
+      "locale": "pt",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/EndOfTenancyLanding.tsx",
+        "src/seo/end-of-tenancy-copy.ts",
+        "src/seo/end-of-tenancy-metadata.ts"
+      ]
+    },
+    {
+      "path": "/umzugsreinigung/schaffhausen",
+      "locale": "it",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/EndOfTenancyLanding.tsx",
+        "src/seo/end-of-tenancy-copy.ts",
+        "src/seo/end-of-tenancy-metadata.ts"
+      ]
+    },
+    {
+      "path": "/umzugsreinigung/schaffhausen",
+      "locale": "fr",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/EndOfTenancyLanding.tsx",
+        "src/seo/end-of-tenancy-copy.ts",
+        "src/seo/end-of-tenancy-metadata.ts"
+      ]
+    },
+    {
+      "path": "/wohnungsreinigung/schaffhausen",
+      "locale": "de",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/schaffhausen.json"
+      ]
+    },
+    {
+      "path": "/wohnungsreinigung/schaffhausen",
+      "locale": "en",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/schaffhausen.json"
+      ]
+    },
+    {
+      "path": "/wohnungsreinigung/schaffhausen",
+      "locale": "es",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/schaffhausen.json"
+      ]
+    },
+    {
+      "path": "/wohnungsreinigung/schaffhausen",
+      "locale": "pt",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/schaffhausen.json"
+      ]
+    },
+    {
+      "path": "/wohnungsreinigung/schaffhausen",
+      "locale": "it",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/schaffhausen.json"
+      ]
+    },
+    {
+      "path": "/wohnungsreinigung/schaffhausen",
+      "locale": "fr",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/schaffhausen.json"
+      ]
+    },
+    {
+      "path": "/grundreinigung/schaffhausen",
+      "locale": "de",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/schaffhausen.json"
+      ]
+    },
+    {
+      "path": "/grundreinigung/schaffhausen",
+      "locale": "en",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/schaffhausen.json"
+      ]
+    },
+    {
+      "path": "/grundreinigung/schaffhausen",
+      "locale": "es",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/schaffhausen.json"
+      ]
+    },
+    {
+      "path": "/grundreinigung/schaffhausen",
+      "locale": "pt",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/schaffhausen.json"
+      ]
+    },
+    {
+      "path": "/grundreinigung/schaffhausen",
+      "locale": "it",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/schaffhausen.json"
+      ]
+    },
+    {
+      "path": "/grundreinigung/schaffhausen",
+      "locale": "fr",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/schaffhausen.json"
+      ]
+    },
+    {
+      "path": "/kleinumzug/schaffhausen",
+      "locale": "de",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/LocalSeoContent.tsx",
+        "src/config/payment-methods.ts"
+      ]
+    },
+    {
+      "path": "/kleinumzug/schaffhausen",
+      "locale": "en",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/LocalSeoContent.tsx",
+        "src/config/payment-methods.ts"
+      ]
+    },
+    {
+      "path": "/kleinumzug/schaffhausen",
+      "locale": "es",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/LocalSeoContent.tsx",
+        "src/config/payment-methods.ts"
+      ]
+    },
+    {
+      "path": "/kleinumzug/schaffhausen",
+      "locale": "pt",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/LocalSeoContent.tsx",
+        "src/config/payment-methods.ts"
+      ]
+    },
+    {
+      "path": "/kleinumzug/schaffhausen",
+      "locale": "it",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/LocalSeoContent.tsx",
+        "src/config/payment-methods.ts"
+      ]
+    },
+    {
+      "path": "/kleinumzug/schaffhausen",
+      "locale": "fr",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/LocalSeoContent.tsx",
+        "src/config/payment-methods.ts"
+      ]
+    },
+    {
+      "path": "/fensterreinigung/schaffhausen",
+      "locale": "de",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/schaffhausen.json"
+      ]
+    },
+    {
+      "path": "/fensterreinigung/schaffhausen",
+      "locale": "en",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/schaffhausen.json"
+      ]
+    },
+    {
+      "path": "/fensterreinigung/schaffhausen",
+      "locale": "es",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/schaffhausen.json"
+      ]
+    },
+    {
+      "path": "/fensterreinigung/schaffhausen",
+      "locale": "pt",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/schaffhausen.json"
+      ]
+    },
+    {
+      "path": "/fensterreinigung/schaffhausen",
+      "locale": "it",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/schaffhausen.json"
+      ]
+    },
+    {
+      "path": "/fensterreinigung/schaffhausen",
+      "locale": "fr",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/schaffhausen.json"
+      ]
+    },
+    {
+      "path": "/umzugsreinigung/zuerich",
+      "locale": "de",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/ZurichTenancyLanding.tsx",
+        "src/seo/zurich-tenancy-copy.ts"
+      ]
+    },
+    {
+      "path": "/umzugsreinigung/zuerich",
+      "locale": "en",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/ZurichTenancyLanding.tsx",
+        "src/seo/zurich-tenancy-copy.ts"
+      ]
+    },
+    {
+      "path": "/umzugsreinigung/zuerich",
+      "locale": "es",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/ZurichTenancyLanding.tsx",
+        "src/seo/zurich-tenancy-copy.ts"
+      ]
+    },
+    {
+      "path": "/umzugsreinigung/zuerich",
+      "locale": "pt",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/ZurichTenancyLanding.tsx",
+        "src/seo/zurich-tenancy-copy.ts"
+      ]
+    },
+    {
+      "path": "/umzugsreinigung/zuerich",
+      "locale": "it",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/ZurichTenancyLanding.tsx",
+        "src/seo/zurich-tenancy-copy.ts"
+      ]
+    },
+    {
+      "path": "/umzugsreinigung/zuerich",
+      "locale": "fr",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/ZurichTenancyLanding.tsx",
+        "src/seo/zurich-tenancy-copy.ts"
+      ]
+    },
+    {
+      "path": "/wohnungsreinigung/zuerich",
+      "locale": "de",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/zuerich.json"
+      ]
+    },
+    {
+      "path": "/wohnungsreinigung/zuerich",
+      "locale": "en",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/zuerich.json"
+      ]
+    },
+    {
+      "path": "/wohnungsreinigung/zuerich",
+      "locale": "es",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/zuerich.json"
+      ]
+    },
+    {
+      "path": "/wohnungsreinigung/zuerich",
+      "locale": "pt",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/zuerich.json"
+      ]
+    },
+    {
+      "path": "/wohnungsreinigung/zuerich",
+      "locale": "it",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/zuerich.json"
+      ]
+    },
+    {
+      "path": "/wohnungsreinigung/zuerich",
+      "locale": "fr",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/zuerich.json"
+      ]
+    },
+    {
+      "path": "/grundreinigung/zuerich",
+      "locale": "de",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/zuerich.json"
+      ]
+    },
+    {
+      "path": "/grundreinigung/zuerich",
+      "locale": "en",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/zuerich.json"
+      ]
+    },
+    {
+      "path": "/grundreinigung/zuerich",
+      "locale": "es",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/zuerich.json"
+      ]
+    },
+    {
+      "path": "/grundreinigung/zuerich",
+      "locale": "pt",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/zuerich.json"
+      ]
+    },
+    {
+      "path": "/grundreinigung/zuerich",
+      "locale": "it",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/zuerich.json"
+      ]
+    },
+    {
+      "path": "/grundreinigung/zuerich",
+      "locale": "fr",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/zuerich.json"
+      ]
+    },
+    {
+      "path": "/kleinumzug/zuerich",
+      "locale": "de",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/LocalSeoContent.tsx",
+        "src/config/payment-methods.ts"
+      ]
+    },
+    {
+      "path": "/kleinumzug/zuerich",
+      "locale": "en",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/LocalSeoContent.tsx",
+        "src/config/payment-methods.ts"
+      ]
+    },
+    {
+      "path": "/kleinumzug/zuerich",
+      "locale": "es",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/LocalSeoContent.tsx",
+        "src/config/payment-methods.ts"
+      ]
+    },
+    {
+      "path": "/kleinumzug/zuerich",
+      "locale": "pt",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/LocalSeoContent.tsx",
+        "src/config/payment-methods.ts"
+      ]
+    },
+    {
+      "path": "/kleinumzug/zuerich",
+      "locale": "it",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/LocalSeoContent.tsx",
+        "src/config/payment-methods.ts"
+      ]
+    },
+    {
+      "path": "/kleinumzug/zuerich",
+      "locale": "fr",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/LocalSeoContent.tsx",
+        "src/config/payment-methods.ts"
+      ]
+    },
+    {
+      "path": "/fensterreinigung/zuerich",
+      "locale": "de",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/zuerich.json"
+      ]
+    },
+    {
+      "path": "/fensterreinigung/zuerich",
+      "locale": "en",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/zuerich.json"
+      ]
+    },
+    {
+      "path": "/fensterreinigung/zuerich",
+      "locale": "es",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/zuerich.json"
+      ]
+    },
+    {
+      "path": "/fensterreinigung/zuerich",
+      "locale": "pt",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/zuerich.json"
+      ]
+    },
+    {
+      "path": "/fensterreinigung/zuerich",
+      "locale": "it",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/zuerich.json"
+      ]
+    },
+    {
+      "path": "/fensterreinigung/zuerich",
+      "locale": "fr",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/zuerich.json"
+      ]
+    },
+    {
+      "path": "/umzugsreinigung/winterthur",
+      "locale": "de",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/EndOfTenancyLanding.tsx",
+        "src/seo/end-of-tenancy-copy.ts",
+        "src/seo/end-of-tenancy-metadata.ts"
+      ]
+    },
+    {
+      "path": "/umzugsreinigung/winterthur",
+      "locale": "en",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/EndOfTenancyLanding.tsx",
+        "src/seo/end-of-tenancy-copy.ts",
+        "src/seo/end-of-tenancy-metadata.ts"
+      ]
+    },
+    {
+      "path": "/umzugsreinigung/winterthur",
+      "locale": "es",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/EndOfTenancyLanding.tsx",
+        "src/seo/end-of-tenancy-copy.ts",
+        "src/seo/end-of-tenancy-metadata.ts"
+      ]
+    },
+    {
+      "path": "/umzugsreinigung/winterthur",
+      "locale": "pt",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/EndOfTenancyLanding.tsx",
+        "src/seo/end-of-tenancy-copy.ts",
+        "src/seo/end-of-tenancy-metadata.ts"
+      ]
+    },
+    {
+      "path": "/umzugsreinigung/winterthur",
+      "locale": "it",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/EndOfTenancyLanding.tsx",
+        "src/seo/end-of-tenancy-copy.ts",
+        "src/seo/end-of-tenancy-metadata.ts"
+      ]
+    },
+    {
+      "path": "/umzugsreinigung/winterthur",
+      "locale": "fr",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/EndOfTenancyLanding.tsx",
+        "src/seo/end-of-tenancy-copy.ts",
+        "src/seo/end-of-tenancy-metadata.ts"
+      ]
+    },
+    {
+      "path": "/wohnungsreinigung/winterthur",
+      "locale": "de",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/winterthur.json"
+      ]
+    },
+    {
+      "path": "/wohnungsreinigung/winterthur",
+      "locale": "en",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/winterthur.json"
+      ]
+    },
+    {
+      "path": "/wohnungsreinigung/winterthur",
+      "locale": "es",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/winterthur.json"
+      ]
+    },
+    {
+      "path": "/wohnungsreinigung/winterthur",
+      "locale": "pt",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/winterthur.json"
+      ]
+    },
+    {
+      "path": "/wohnungsreinigung/winterthur",
+      "locale": "it",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/winterthur.json"
+      ]
+    },
+    {
+      "path": "/wohnungsreinigung/winterthur",
+      "locale": "fr",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/winterthur.json"
+      ]
+    },
+    {
+      "path": "/grundreinigung/winterthur",
+      "locale": "de",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/winterthur.json"
+      ]
+    },
+    {
+      "path": "/grundreinigung/winterthur",
+      "locale": "en",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/winterthur.json"
+      ]
+    },
+    {
+      "path": "/grundreinigung/winterthur",
+      "locale": "es",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/winterthur.json"
+      ]
+    },
+    {
+      "path": "/grundreinigung/winterthur",
+      "locale": "pt",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/winterthur.json"
+      ]
+    },
+    {
+      "path": "/grundreinigung/winterthur",
+      "locale": "it",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/winterthur.json"
+      ]
+    },
+    {
+      "path": "/grundreinigung/winterthur",
+      "locale": "fr",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/winterthur.json"
+      ]
+    },
+    {
+      "path": "/kleinumzug/winterthur",
+      "locale": "de",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/LocalSeoContent.tsx",
+        "src/config/payment-methods.ts"
+      ]
+    },
+    {
+      "path": "/kleinumzug/winterthur",
+      "locale": "en",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/LocalSeoContent.tsx",
+        "src/config/payment-methods.ts"
+      ]
+    },
+    {
+      "path": "/kleinumzug/winterthur",
+      "locale": "es",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/LocalSeoContent.tsx",
+        "src/config/payment-methods.ts"
+      ]
+    },
+    {
+      "path": "/kleinumzug/winterthur",
+      "locale": "pt",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/LocalSeoContent.tsx",
+        "src/config/payment-methods.ts"
+      ]
+    },
+    {
+      "path": "/kleinumzug/winterthur",
+      "locale": "it",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/LocalSeoContent.tsx",
+        "src/config/payment-methods.ts"
+      ]
+    },
+    {
+      "path": "/kleinumzug/winterthur",
+      "locale": "fr",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "components/LocalSeoContent.tsx",
+        "src/config/payment-methods.ts"
+      ]
+    },
+    {
+      "path": "/fensterreinigung/winterthur",
+      "locale": "de",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/winterthur.json"
+      ]
+    },
+    {
+      "path": "/fensterreinigung/winterthur",
+      "locale": "en",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/winterthur.json"
+      ]
+    },
+    {
+      "path": "/fensterreinigung/winterthur",
+      "locale": "es",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/winterthur.json"
+      ]
+    },
+    {
+      "path": "/fensterreinigung/winterthur",
+      "locale": "pt",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/winterthur.json"
+      ]
+    },
+    {
+      "path": "/fensterreinigung/winterthur",
+      "locale": "it",
+      "date": "2026-11-28",
+      "basis": "git-content-history",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/winterthur.json"
+      ]
+    },
+    {
+      "path": "/fensterreinigung/winterthur",
+      "locale": "fr",
+      "date": "2026-12-02",
+      "basis": "editorial-change-2026-12-02",
+      "sourceFiles": [
+        "src/seo/local-content.ts",
+        "src/seo/local-translations.ts",
+        "src/seo/cities/winterthur.json"
+      ]
+    }
+  ]
+}

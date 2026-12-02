@@ -1,0 +1,19 @@
+.kr-tenancy-guide .kr-eot-hero h1{max-width:1050px;font-size:clamp(30px,4.4vw,58px);line-height:1.12;overflow-wrap:normal;hyphens:none}
+.kr-tenancy-guide .kr-eot-lead{max-width:850px}
+.kr-tenancy-guide a{display:inline-flex;align-items:center;min-height:44px;max-width:100%;overflow-wrap:anywhere}
+.kr-tenancy-guide .kr-eot-faqs summary{min-height:44px;padding-block:8px}
+.kr-tenancy-guide .kr-eot-faqs p{white-space:pre-line}
+.kr-tenancy-guarantee{margin-block:12px;border-block:1px solid #d7e4ee;padding-block:8px}
+.kr-tenancy-guarantee summary{min-height:44px;padding-block:10px}
+.kr-tenancy-guarantee blockquote{white-space:pre-line;margin:16px 0;line-height:1.8}
+.kr-tenancy-checklist{list-style:decimal;padding-left:24px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 40px}
+.kr-tenancy-checklist li{padding-left:8px;break-inside:avoid}
+.kr-tenancy-checklist h3{font-size:19px;line-height:1.35;margin:0 0 8px}
+.kr-tenancy-checklist p{margin:0;line-height:1.75}
+.kr-tenancy-links>div{display:flex;flex-wrap:wrap;gap:12px;margin:16px 0}
+.kr-tenancy-links a,.kr-tenancy-source-list a{display:inline-flex;align-items:center;min-height:44px;line-height:1.5;text-underline-offset:4px}
+.kr-tenancy-links>div a{border:1px solid #a2bccb;border-radius:16px;padding:10px 16px;gap:20px;text-decoration:none;color:#07395d;background:#f6fbfd}
+.kr-tenancy-links>div a:hover{background:#d8f5e8}
+.kr-tenancy-links a:focus-visible,.kr-tenancy-source-list a:focus-visible{outline:3px solid #08765e;outline-offset:3px}
+.kr-tenancy-source-list{padding-left:20px}
+@media(max-width:640px){.kr-tenancy-checklist{grid-template-columns:1fr;gap:22px}.kr-tenancy-guide .kr-eot-hero{padding-block:28px}.kr-tenancy-guide .kr-eot-section{padding-block:26px}.kr-tenancy-guide .kr-eot-actions{align-items:stretch}.kr-tenancy-guide .kr-eot-actions a{justify-content:center}}

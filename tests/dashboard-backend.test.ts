@@ -42,6 +42,14 @@ function fixture(options:any={}){
  return{...data,store,bookingStore,core,service,calls,key,property,request,confirm,paid,setTime:(v:number)=>{now=v;},setPaid:(v:boolean)=>{providerPaid=v;},verifyRefund:()=>{refundVerified=true;},unknownRefund:()=>{unknownRefund=true;},unknownCheckout:()=>{unknownCheckout=true;},get now(){return now;}};
 }
 
+test('dashboard creates unambiguous references while read DTOs preserve old reference values and stored snapshots',async()=>{
+ const f=fixture({mode:'test'}),{booking}=await f.request();
+ assert.match(booking.reference,/^K[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{12}$/);
+ const saved=await f.bookingStore.get(booking.id);saved.reference='K-2026-_TGJ-DPT';saved.dashboard.propertySnapshot.city='- Zürich';
+ const shown=bookingDTO(saved);assert.equal(shown.reference,'K-2026-_TGJ-DPT');assert.equal(shown.propertySnapshot.city,'Zürich');assert.equal(saved.dashboard.propertySnapshot.city,'- Zürich');
+ const property=(await f.service.property(a,f.key(),{...home,city:'- Zürich',postalCode:'8004'})).data;assert.equal(property.city,'Zürich');
+});
+
 test('real calculator quote, immutable property/scope/terms/language snapshots and canonical UID booking survive later edits',async()=>{
  const f=fixture(),{p,q,booking}=await f.request();assert.equal(q.price.totalCents,calculatePrice({...defaultSelection('endOfTenancy'),rooms:2.5,areaM2:65,bathrooms:1}).totalCents);assert.equal(q.requiresReview,false);const saved=await f.bookingStore.get(booking.id);assert.equal(saved.ownerUid,a.uid);assert.equal(saved.payment.model,'full_prepayment');assert.equal(saved.termsVersion,BOOKING_TERMS_VERSION);assert.equal(saved.dashboard.propertySnapshot.id,p.id);assert.equal(saved.termsAcceptance.language,'es');
  await f.service.property(a,f.key(),{...home,name:'Edited later',rooms:3.5},p.id,1);await f.service.profile(a,f.key(),{name:'Changed',phone:'+41771111111',locale:'de'});await f.service.property(a,f.key(),undefined,p.id,2,true);

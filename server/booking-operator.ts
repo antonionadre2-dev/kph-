@@ -2,6 +2,7 @@ import type { RequestHandler, Request } from 'express';
 import { isStaffIdentity } from '../src/auth/access.ts';
 import { BookingError, digest } from './booking-store.ts';
 import { operatorMailView } from './booking-mail-safety.ts';
+import { parseBookingReference } from '../src/booking/reference.ts';
 
 const base='/api/booking/operator/requests';
 const idPattern=/^[A-Za-z0-9_-]{1,128}$/;
@@ -37,8 +38,8 @@ export function createBookingOperatorHandler({getRuntime,getAuth,validCapture,cl
       if(req.path===base&&req.method==='GET')return res.json({bookings:(await runtime.store.listForOperator()).map(view),emailReady:runtime.emailReady,paymentReady:runtime.paymentReady,scheduledRemindersReady:await runtime.service.remindersReady()});
       if(req.path===base+'/search'&&req.method==='POST'){
         bodyOnly(req.body,['reference']);
-        const reference=typeof req.body.reference==='string'?req.body.reference.trim().toUpperCase():'';
-        if(!/^K-\d{4}-[A-Z0-9_-]{8}$/.test(reference))throw new BookingError('INVALID_REFERENCE');
+        const reference=parseBookingReference(req.body.reference);
+        if(!reference)throw new BookingError('INVALID_REFERENCE');
         return res.json({bookings:(await runtime.store.listForOperator(reference)).map(view),emailReady:runtime.emailReady,paymentReady:runtime.paymentReady,scheduledRemindersReady:await runtime.service.remindersReady()});
       }
       const match=new RegExp('^'+base+'/([A-Za-z0-9_-]{1,128})(/(?:confirm|quote/approve|work/settle|payment/extra|cancel|refund|email/retry))?$').exec(req.path);

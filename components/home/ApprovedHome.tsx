@@ -33,6 +33,9 @@ import './design-system.css';
 import './conversion-home.css';
 import HomeAccountShowcase from './HomeAccountShowcase';
 import {useOptionalAuth} from '../Auth';
+import './audit-mobile-home.css';
+import { useResponsiveDisclosures } from '../../src/ui/use-responsive-disclosures';
+import TrustEvidenceSection from './TrustEvidenceSection';
 
 // The approved illustration layers and accessible controls remain one React route.
 function ApprovedHome({ onNavigate }: { onNavigate: (page: string) => void }) {
@@ -49,6 +52,7 @@ function ApprovedHome({ onNavigate }: { onNavigate: (page: string) => void }) {
   const quoteHref = publicHref('/quote', language);
   const serviceHref = (service: HomeService) => publicHref('/quote?service=' + service, language);
   const rootRef = useRef<HTMLDivElement>(null);
+  useResponsiveDisclosures(rootRef);
   const [initialScene] = useState(initialSceneCalendar);
   const roomImage = heroImage(initialScene.phase === 'night' ? HERO_NIGHT : HERO_DAY);
   const navigateRef = useRef(onNavigate);
@@ -86,7 +90,7 @@ function ApprovedHome({ onNavigate }: { onNavigate: (page: string) => void }) {
   useEffect(() => {
     rootRef.current?.dispatchEvent(new CustomEvent('kraken:languagechange'));
   }, [homeLanguage]);
-  return <div className="kraken-home" lang={language === 'de-CH' ? 'de-CH' : homeLanguage} ref={rootRef}>
+  return <div className="kraken-home kr-audit-home" lang={language === 'de-CH' ? 'de-CH' : homeLanguage} ref={rootRef}>
 
   <svg className="icon-definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
     <symbol id="i-window" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="1"></rect><path d="M12 3v18M3 12h18"></path></symbol>
@@ -210,6 +214,7 @@ function ApprovedHome({ onNavigate }: { onNavigate: (page: string) => void }) {
 
       <div className="booking-dock" id="anfrage">
         <p className="sr-only" id="serviceGroupLabel">{t("Welche Unterstützung wünschen Sie?")}</p>
+        <details className="hero-service-selector" data-compact-disclosure><summary>{t('Welche Unterstützung wünschen Sie?')}</summary>
         <div className="service-picker" role="group" aria-labelledby="serviceGroupLabel" aria-describedby="serviceHint">
           <button className="service-option" type="button" data-service="end" aria-pressed="false"><KrakenServiceIcon name="endOfTenancy" className="icon brand-service-icon" size={38} /><span>{t("Umzugsreinigung")}</span></button>
           <button className="service-option" type="button" data-service="windows" aria-pressed="false"><KrakenServiceIcon name="windows" className="icon brand-service-icon" size={38} /><span>{t("Fensterreinigung")}</span></button>
@@ -219,6 +224,7 @@ function ApprovedHome({ onNavigate }: { onNavigate: (page: string) => void }) {
           <a className="service-option service-option-link" href={publicHref('/quote?service=construction',homeLanguage)}><KrakenServiceIcon name="construction" className="icon brand-service-icon" size={38} /><span>{t("Baureinigung")}</span></a>
         </div>
         <p className="service-hint" id="serviceHint" aria-live="polite">{t("Was dürfen wir Ihnen abnehmen? Wählen Sie Ihren Service.")}</p>
+        </details>
         <div className="booking-form calculator-entry">
           <div className="calculator-entry-copy"><strong>{t("Ihr Auftrag. Einfach geplant.")}</strong><span>{t("Die passenden Angaben machen Sie direkt im Rechner.")}</span></div>
           <a className="button button-mint booking-submit" href={serviceHref('end')} data-calculator="">{t("Offerte berechnen")}</a>
@@ -243,11 +249,12 @@ function ApprovedHome({ onNavigate }: { onNavigate: (page: string) => void }) {
     <WhyKrakenSection t={t} quoteHref={quoteHref} language={homeLanguage} />
 
     <CustomerReviews language={homeLanguage} />
+    <TrustEvidenceSection language={homeLanguage}/>
     <BeforeAfterComparison cases={beforeAfterCases} language={homeLanguage} />
 
-    <section className="faq-section section container" aria-labelledby="faq-title"><div className="faq-intro"><p className="eyebrow">{t("Gut zu wissen")}</p><h2 id="faq-title">{t("Fragen zu Reinigung und kleinen Umzügen")}</h2><p>{t("Wir sind auch persönlich für Sie da.")}</p><a href="mailto:kai@krakenpfm.ch" className="text-link">kai@krakenpfm.ch</a></div><div className="faq-list">
+    <section className="faq-section section container" aria-labelledby="faq-title"><div className="faq-intro"><p className="eyebrow">{t("Gut zu wissen")}</p><h2 id="faq-title">{t("Fragen zu Reinigung und kleinen Umzügen")}</h2><p>{t("Wir sind auch persönlich für Sie da.")}</p><a href="mailto:kai@krakenpfm.ch" className="text-link">kai@krakenpfm.ch</a></div><details className="faq-group" data-compact-disclosure><summary>{t('Fragen und Antworten')}</summary><div className="faq-list">
       {getHomeFaqs(homeLanguage).map(faq => <details key={faq.question}><summary>{faq.question}<svg className="icon" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p>{faq.answer}{faq.termsSection && <>{' '}<a href={publicHref(`/terms#agb-${faq.termsSection}`,homeLanguage)}>{t("AGB ansehen")}</a></>}{faq.calculator && <>{' '}<a href={quoteHref} data-calculator="">{t("Offerte berechnen")}</a></>}</p></details>)}
-    </div></section>
+    </div></details></section>
     <HomeAccountShowcase language={homeLanguage} session={accountSession?.user ? {name:accountSession.user.name}:null} onNavigate={onNavigate}/>
   </main>
 

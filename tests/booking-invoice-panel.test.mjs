@@ -27,12 +27,23 @@ test('customer invoice filters and empty state are clear without exposing the ow
  assert.equal(invoiceMatchesFilter('overdue','open',false),false);
 });
 
-test('real invoice view contains no TEST claims or unconfigured bank/QR options in six languages',()=>{
+test('real invoice view offers no new online checkout for the verified inactive LIVE catalog in six languages',()=>{
  for(const locale of ['de','en','es','pt','it','fr']){
   const html=render(live,{locale,paymentDetails:{[live.id]:{onlineAvailable:true,bankDetailsVerified:false}},actions:{checkout:noop,download:noop}});
   const visible=html.replace(/<[^>]*>/g,' ');
-  assert.doesNotMatch(visible,/\bTEST\b/);assert.ok(visible.includes(invoicePanelText(locale,'onlinePayLive')));
+  assert.doesNotMatch(visible,/\bTEST\b/);assert.ok(!visible.includes(invoicePanelText(locale,'onlinePayLive')));
+  assert.doesNotMatch(html,/iv-button-primary/);
   assert.ok(!visible.includes(invoicePanelText(locale,'notConfigured')));assert.ok(!visible.includes(invoicePanelText(locale,'qr')));assert.doesNotMatch(html,/IBAN|data:image/);
+ }
+});
+
+test('explicit TEST invoices retain their isolated online checkout action in all six languages',()=>{
+ const testInvoice={...live,test:true,number:'TEST-R-2026-0001'};
+ for(const locale of ['de','en','es','pt','it','fr']){
+  const html=render(testInvoice,{locale,paymentDetails:{[testInvoice.id]:{onlineAvailable:true}},actions:{checkout:noop}});
+  assert.ok(html.includes(invoicePanelText(locale,'onlinePay')));
+  assert.match(html,/iv-button-primary/);
+  assert.match(html,/TEST/);
  }
 });
 

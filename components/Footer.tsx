@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useRef } from 'react';
+import { useResponsiveDisclosures } from '../src/ui/use-responsive-disclosures';
 import { useTranslation } from '../i18n';
 import { normalizeSiteLanguage } from '../src/locale';
 import { footerInformationHref, serviceInformationLinks } from '../src/home/serviceInformation';
@@ -16,6 +17,7 @@ import './home/home-language.css';
 import './home/device-fixes.css';
 import './home/footer-enhancements.css';
 import './home/design-system.css';
+import './home/audit-mobile-home.css';
 
 interface FooterProps {
   onNavigate: (page: string) => void;
@@ -36,6 +38,8 @@ function FooterIcon({ name }: { name: 'phone' | 'mail' | 'instagram' | 'linkedin
 
 /** Shared body also used by server rendering; all destinations work without JavaScript. */
 export function FooterContent({ language, contactPage = false }: { language: string; contactPage?: boolean }) {
+  const footer = useRef<HTMLDivElement>(null);
+  useResponsiveDisclosures(footer);
   const locale = normalizeSiteLanguage(language) || 'de-CH';
   const homeLanguage = normalizeHomeLanguage(locale);
   const t = (source: string) => homeText(homeLanguage, source);
@@ -44,20 +48,20 @@ export function FooterContent({ language, contactPage = false }: { language: str
   const instagramUrl = siteConfig.instagramUrl as string | null;
   const year = new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: 'Europe/Zurich' }).format(new Date());
 
-  return <div className="kraken-home kraken-site-footer" lang={locale}>
+  return <div className="kraken-home kraken-site-footer" lang={locale} ref={footer}>
     <footer className="site-footer kraken-footer" id="kontakt">
       <div className="container">
         <div className="footer-invitation"><div><p className="eyebrow">{t('Einfach miteinander sprechen')}</p><h2>{t('Reinigung und kleine Umzüge für Ihr Zuhause')}</h2></div><div><p>{t('Erzählen Sie uns, wobei wir helfen dürfen.')}</p><a className="button button-mint kr-button kr-button--primary" href={href('/quote')}>{t('Offerte berechnen')}</a></div></div>
         <div className="footer-grid">
           <div className="footer-brand"><a className="kr-footer-brand-link" href={href('/')} aria-label={getBrandTranslation(language, 'header.logoAria')}><span className="logo logo-light"><img {...responsiveImage('/home-approved/assets/logo.webp','160px')} alt="Kraken" loading="lazy" /></span><BrandIdentity language={language} /></a><p>{t('Reinigung und kleine Umzüge.')}<br />{t('Für private Haushalte.')}<br />{t('Für ein leichteres Ankommen.')}</p><p className="footer-tax">{t('Es wird keine Mehrwertsteuer verrechnet.')}</p></div>
-          <div className="footer-contact"><h3>{t('Hier sind wir zu Hause')}</h3><address>Kraken PFM<br />Seewadelstrasse 3<br />{t('8203 Schaffhausen, Schweiz')}</address><p className="footer-hours">{ft('hours')}<span>{ft('localTime')}</span>{!contactPage && <span>{ft('visits')}</span>}</p><a className="footer-map" href="https://www.google.com/maps/search/?api=1&query=Seewadelstrasse%203%2C%208203%20Schaffhausen%2C%20Schweiz" target="_blank" rel="noopener noreferrer">{t('Adresse auf Google Maps')}</a><a className="footer-contact-link" href="tel:+41774505705"><FooterIcon name="phone" />+41 77 450 57 05</a><a className="footer-contact-link" href="mailto:kai@krakenpfm.ch"><FooterIcon name="mail" />kai@krakenpfm.ch</a></div>
-          <div className="footer-services"><h3>{t('So helfen wir Ihnen')}</h3><nav aria-label={t('Leistungen im Footer')}>
+          <details className="footer-contact footer-disclosure" data-compact-disclosure><summary><h3>{t('Hier sind wir zu Hause')}</h3></summary><address>Kraken PFM<br />Seewadelstrasse 3<br />{t('8203 Schaffhausen, Schweiz')}</address><p className="footer-hours">{ft('hours')}<span>{ft('localTime')}</span>{!contactPage && <span>{ft('visits')}</span>}</p><a className="footer-map" href="https://www.google.com/maps/search/?api=1&query=Seewadelstrasse%203%2C%208203%20Schaffhausen%2C%20Schweiz" target="_blank" rel="noopener noreferrer">{t('Adresse auf Google Maps')}</a><a className="footer-contact-link" href="tel:+41774505705"><FooterIcon name="phone" />+41 77 450 57 05</a><a className="footer-contact-link" href="mailto:kai@krakenpfm.ch"><FooterIcon name="mail" />kai@krakenpfm.ch</a></details>
+          <details className="footer-services footer-disclosure" data-compact-disclosure><summary><h3>{t('So helfen wir Ihnen')}</h3></summary><nav aria-label={t('Leistungen im Footer')}>
             {serviceInformationLinks.map(({service,section,label})=><a key={service} href={href('/leistungen#'+section)}>{t(label)}</a>)}
             <a href={href('/leistungen#baureinigung')}>{servicesText(language,'Baureinigung')}</a>
-          </nav></div>
-          <div className="footer-regions"><h3>{t('In Ihrer Nähe')}</h3><nav className="footer-region-links" aria-label={ft('regions')}><a href={href('/reinigung/region-zuerich')}>{t('Zürich')}</a><a href={href('/reinigung/kanton-schaffhausen')}>{t('Schaffhausen')}</a><a href={href('/reinigung/region-winterthur')}>{t('Winterthur')}</a></nav><h3 className="footer-social-heading">{t('Bleiben wir in Kontakt')}</h3><div className="social-links">{instagramUrl && <a className="social-instagram" data-instagram="" href={instagramUrl} target="_blank" rel="noopener noreferrer"><FooterIcon name="instagram" />Instagram</a>}<a href="https://www.linkedin.com/company/krakenpfm/" target="_blank" rel="noopener noreferrer"><FooterIcon name="linkedin" />LinkedIn</a><a href="https://wa.me/41774505705" target="_blank" rel="noopener noreferrer"><FooterIcon name="message" />WhatsApp</a></div></div>
+          </nav></details>
+          <details className="footer-regions footer-disclosure" data-compact-disclosure><summary><h3>{t('In Ihrer Nähe')}</h3></summary><nav className="footer-region-links" aria-label={ft('regions')}><a href={href('/reinigung/region-zuerich')}>{t('Zürich')}</a><a href={href('/reinigung/kanton-schaffhausen')}>{t('Schaffhausen')}</a><a href={href('/reinigung/region-winterthur')}>{t('Winterthur')}</a></nav><h3 className="footer-social-heading">{t('Bleiben wir in Kontakt')}</h3><div className="social-links">{instagramUrl && <a className="social-instagram" data-instagram="" href={instagramUrl} target="_blank" rel="noopener noreferrer"><FooterIcon name="instagram" />Instagram</a>}<a href="https://www.linkedin.com/company/krakenpfm/" target="_blank" rel="noopener noreferrer"><FooterIcon name="linkedin" />LinkedIn</a><a href="https://wa.me/41774505705" target="_blank" rel="noopener noreferrer"><FooterIcon name="message" />WhatsApp</a></div></details>
         </div>
-        <nav className="footer-page-links" aria-label={ft('discover')}><a href={href('/umzugsreinigung/zuerich')}>{t('Umzugsreinigung Zürich')}</a><a href={href('/leistungen')}>{ft('allServices')}</a><a href={href('/about')}>{t('Über Kraken')}</a><a href={href('/kontakt')}>{t('Kontakt')}</a><a href={href('/einsatzgebiete')}>{ft('allAreas')}</a><AccountEntryLink language={language} plain /></nav>
+        <details className="footer-page-navigation footer-disclosure" data-compact-disclosure><summary>{ft('discover')}</summary><nav className="footer-page-links" aria-label={ft('discover')}><a href={href('/umzugsreinigung/zuerich')}>{t('Umzugsreinigung Zürich')}</a><a href={href('/leistungen')}>{ft('allServices')}</a><a href={href('/about')}>{t('Über Kraken')}</a><a href={href('/kontakt')}>{t('Kontakt')}</a><a href={href('/einsatzgebiete')}>{ft('allAreas')}</a><AccountEntryLink language={language} plain /></nav></details>
         <div className="footer-bottom"><p>© <span>{year}</span> Kraken Properties and Facilities Management Gomes Mendes</p><nav aria-label={t('Rechtliches')}><a href={href('/impressum')} target="_blank" rel="noopener noreferrer">{t('Impressum')}</a><a href={href('/gdpr')} target="_blank" rel="noopener noreferrer">{t('Datenschutz')}</a><a href={href('/terms')} target="_blank" rel="noopener noreferrer">{t('AGB')}</a></nav></div>
         <p className="preview-note">{t('Die Bildwelten sind Illustrationen. Ihren Auftrag planen Sie im Service-Rechner.')}</p>
         <p className="footer-credit">{t('Website made by')}{' '}<a href="https://seociety.ch" target="_blank" rel="noopener noreferrer">seociety.ch</a></p>

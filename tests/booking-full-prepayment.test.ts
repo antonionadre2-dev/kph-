@@ -30,6 +30,14 @@ test('v3 pays 100% only after staff confirmation, has no new deposit fields and 
   await assert.rejects(f.checkout(b,{acceptedTotalDueCents:1}),{code:'PRICE_CHANGED'});await f.checkout(b);await f.checkout(b);assert.equal(f.calls.length,1);assert.equal(f.calls[0].amount,b.quote.totalCents);await f.paid(b);assert.equal(f.get(b).payment.outstandingCents,0);assert.equal(f.service.view(f.get(b)).canStart,true);
 });
 
+test('new guest references are unambiguous and locality separators never enter a new stored request',async()=>{
+ const f=fixture(),booking=await f.create(defaultSelection('windows'),'2026-12-10','10:00',{postalCode:'8004',city:'- Zürich'});
+ assert.match(booking.reference,/^K[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{12}$/);
+ assert.equal(f.get(booking).customer.city,'Zürich');
+ const legacy=f.get(booking);legacy.reference='K-2026-_TGJ-DPT';legacy.customer.city='- Zürich';
+ const view=f.service.view(legacy);assert.equal(view.reference,'K-2026-_TGJ-DPT');assert.equal(view.customer.city,'Zürich');assert.equal(legacy.customer.city,'- Zürich','Displaying the old record does not mutate saved data');
+});
+
 test('Zurich three-calendar-day deadline respects DST, start minus48h and same-day immediate payment',async()=>{
   assert.equal(fullPaymentDeadline(Date.parse('2027-03-26T20:00:00Z'),Date.parse('2027-04-10T08:00:00Z')),Date.parse('2027-03-29T19:00:00Z'));
   assert.equal(fullPaymentDeadline(Date.parse('2027-10-29T20:00:00Z'),Date.parse('2027-11-10T09:00:00Z')),Date.parse('2027-11-01T21:00:00Z'));

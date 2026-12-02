@@ -50,6 +50,8 @@ const rows = [
   ['Kundenbewertungen', 'Customer reviews', 'Opiniones de clientes', 'Avaliações de clientes', 'Recensioni dei clienti', 'Avis des clients'],
   ['Originalbewertung lesen', 'Read the original review', 'Leer la opinión original', 'Ler a avaliação original', 'Leggere la recensione originale', 'Lire l’avis original'],
   ['Anmelden', 'Sign in', 'Iniciar sesión', 'Iniciar sessão', 'Accedere', 'Se connecter'],
+  ['Konto erstellen', 'Create account', 'Crear cuenta', 'Criar conta', 'Creare un account', 'Créer un compte'],
+  ['Fragen und Antworten', 'Questions and answers', 'Preguntas y respuestas', 'Perguntas e respostas', 'Domande e risposte', 'Questions et réponses'],
   ['Mein Konto', 'My account', 'Mi cuenta', 'A minha conta', 'Il mio account', 'Mon compte'],
   ['Abmelden', 'Sign out', 'Cerrar sesión', 'Terminar sessão', 'Uscire', 'Se déconnecter'],
   ['Abmelden nicht möglich. Bitte versuchen Sie es erneut.', 'Unable to sign out. Please try again.', 'No se ha podido cerrar la sesión. Inténtelo de nuevo.', 'Não foi possível terminar a sessão. Tente novamente.', 'Impossibile uscire. La preghiamo di riprovare.', 'Impossible de vous déconnecter. Veuillez réessayer.'],

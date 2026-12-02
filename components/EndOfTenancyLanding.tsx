@@ -13,10 +13,12 @@ import './end-of-tenancy-landing.css';
 import { responsiveImage } from '../src/media/images';
 import { calculatorCta } from '../src/home/cta';
 import CityServicePlanning from './CityServicePlanning';
+import ZurichTenancyLanding from './ZurichTenancyLanding';
 
 /** The same semantic article is rendered at build/server time and after navigation. */
 export const EndOfTenancyLanding: React.FC<{ cityId: string; language: string }> = ({ cityId, language }) => {
   const locale = normalizeHomeLanguage(language);
+  if (endOfTenancyCityId(cityId) === 'zuerich') return <ZurichTenancyLanding language={language} />;
   const city = endOfTenancyCityId(cityId);
   if (!city) return null;
   const metadata = getEndOfTenancyMetadata(city, locale)!;

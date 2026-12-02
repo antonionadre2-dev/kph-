@@ -42,6 +42,7 @@ export async function renderSeoHtml(root) {
         import {getContactCopy} from './src/contact/contact-copy.ts';
         import {loadAccountLocale} from './components/account/account-locale.ts';
         import MovingServicesPage from './components/home/MovingServicesPage.tsx';
+        import {TenancyGuideContent} from './components/TenancyGuidePage.tsx';
         export const preloadLocale=loadAccountLocale;
         export const routes=[...INDEXABLE_PATHS,...LEGAL_DOCUMENT_PATHS]; export const filename=seoFragmentName;
         const noop=()=>{};
@@ -55,6 +56,7 @@ export async function renderSeoHtml(root) {
           return HOME_APP_SSR_MARKER+preload+renderToString(<Application initialLanguage={language==='de'?'de-CH':language}/>);
         };
         export const local=(pathname,language)=>wrap(language,<><div className="kraken-home"><ApprovedHeader onNavigate={noop} page="local"/></div><LocalSeoContent route={resolveLocalSeoRoute(pathname)} language={language}/><Footer onNavigate={noop}/></>);
+        export const guide=(pathname,language)=>wrap(language,<><div className="kraken-home"><ApprovedHeader onNavigate={noop} page="local"/></div><TenancyGuideContent guide={pathname.startsWith('/ratgeber/')} language={language}/><Footer onNavigate={noop}/></>);
         export const legal=(pathname,language)=>wrap(language,<><div className="kraken-home"><ApprovedHeader onNavigate={noop} page={pathname==='/terms'?'legal':'local'}/></div>{pathname==='/impressum'?<ImpressumPage onNavigate={noop}/>:pathname==='/gdpr'?<GDPRPage/>:<TermsPage onNavigate={noop}/>}<Footer onNavigate={noop}/></>);
         export const quote=language=>{const t=key=>bookingText(language,key);return wrap(language,<>
           <div className="kraken-home"><ApprovedHeader onNavigate={noop} page="calculator"/></div>
@@ -82,7 +84,11 @@ export async function renderSeoHtml(root) {
           const extra = fragment.match(/<link rel="stylesheet" href="[^"]+">/g) || [];
           styles += extra.join(''); body = (pathname === '/kontakt' ? render.header(language,'contact') : header) + fragment.replace(/<link rel="stylesheet" href="[^"]+">/g, '') + (pathname === '/kontakt' ? render.footer(language,true) : footer);
         } else if (pathname === '/offerte') {
-          styles += stylesFor('components/calculator/CalculatorRoute.tsx'); body = render.quote(language);
+          const calculator=manifest['components/calculator/CalculatorRoute.tsx'];
+          if(!calculator?.file)throw new Error('Calculator route chunk is missing.');
+          styles += stylesFor('components/calculator/CalculatorRoute.tsx')+`<link rel="modulepreload" href="/${calculator.file}" crossorigin data-kraken-priority-route>`; body = render.quote(language);
+        } else if (['/umzugsreinigung','/ratgeber/wohnungsabgabe-zuerich-checkliste'].includes(pathname)) {
+          styles += stylesFor('components/TenancyGuidePage.tsx');body=render.guide(pathname,language);
         } else if (['/impressum','/gdpr','/terms'].includes(pathname)) {
           // The existing legal documents must be readable before JavaScript too.
           // Rendering them does not change their indexing policy or legal copy.

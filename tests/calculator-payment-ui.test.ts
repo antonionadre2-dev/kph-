@@ -59,11 +59,12 @@ test('all six languages explain the next payment step and distinguish expiry fro
       assert.ok(value && value !== key, `${language}:${key}`);
       if (language !== 'de') assert.notEqual(value, bookingText('de', key));
     }
-    assert.ok(bookingText(language, 'paymentNextStep').includes(bookingText(language, 'refresh')));
+    assert.ok(!bookingText(language, 'paymentNextStep').includes(bookingText(language, 'refresh')), 'Confirmation must describe the emailed payment link rather than requiring a manual status refresh');
     assert.match(bookingText(language, 'paymentReadyStep'), /Payrexx/);
     assert.notEqual(bookingText(language, 'paymentUnavailable'), bookingText(language, 'priceChanged'));
   }
   assert.match(bookingText('es', 'paymentReviewRequired'), /No inicie otro pago/);
+  assert.equal(bookingText('de','paymentNextStep'),'So geht es weiter: Wir prüfen Ihren Wunschtermin und melden uns per E-Mail. Mit der Bestätigung erhalten Sie den Zahlungslink. Heute bezahlen Sie nichts.');
 });
 
 test('full prepayment uses service-start checkout availability, independently of an earlier payment due date',()=>{

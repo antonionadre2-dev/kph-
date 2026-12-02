@@ -1,9 +1,9 @@
 {
   "de": {
-    "sha256": "2103bb5c304f33e1393c4b58c9d6b8ceb06c18697896edb3cdaf1640942d7eee",
+    "sha256": "65e3560fdb84e9428a1d026661cf12853fae16ff8c076b49baa1bf390ec745a4",
     "namespaces": {
       "account": {
-        "sha256": "c66e6405623ce04f015d67e97f96f181c061bdfec35300e4ace6d51ef83e4ead",
+        "sha256": "8635dced560f2dd85082f3445f6b397d79671519e6c3064bd645686c770cb96c",
         "keys": 73
       },
       "customer": {
@@ -11,8 +11,8 @@
         "keys": 331
       },
       "auth": {
-        "sha256": "eb55624e7176b7365986e4b4a5579fd9007ff3ed9cc0cdb0b188f8f34986262e",
-        "keys": 55
+        "sha256": "fb3210facf5c9914a8801b6089ce336fe4d4e56531238ea7148c673c0d9465e5",
+        "keys": 61
       },
       "onboarding": {
         "sha256": "dafae536e8124ac8b0d849482679346664cb1eff012c61a3893ac55586652471",
@@ -53,7 +53,7 @@
     }
   },
   "en": {
-    "sha256": "c5301d7d7b2433d057668e59cb72f2613af913b7b6a1abc258ae448158719678",
+    "sha256": "7cadfd454e851b3d1e1ec02fff5ded7b4336d7d64279724144cfd18c7f900887",
     "namespaces": {
       "account": {
         "sha256": "81248d5171494f00ed2938fc833a9c065fa54246efc61abdda2f89a918defc79",
@@ -64,8 +64,8 @@
         "keys": 331
       },
       "auth": {
-        "sha256": "830d55ca03b5efe223028621d75a63f6ff53acb18a95f655ee71fef765f31736",
-        "keys": 55
+        "sha256": "4c0a18f9a21456e11f9fac26e6819fa5cc6758124e9d90a17577e1a2bda4d066",
+        "keys": 61
       },
       "onboarding": {
         "sha256": "247409b56a938ab9ff3c418bbe6abae7ae732fff4174d49ac9a869e1ab7e1fe2",
@@ -106,7 +106,7 @@
     }
   },
   "es": {
-    "sha256": "2994e329c4982ee641b7e1309d5ccba72ce12c27dbfaaba52a121c1c9fc1c64f",
+    "sha256": "8188ff02083a2f19b8c2b131cf230be51c8b40748cc276baf19e97995298cc1a",
     "namespaces": {
       "account": {
         "sha256": "18a0be49b2c08287cb33910503692ba0ea1255a94ea96f887a6ad64fac11cc75",
@@ -117,8 +117,8 @@
         "keys": 331
       },
       "auth": {
-        "sha256": "881853b4898e16d73076045a09cc0fda73029efa24edc66357e7d7f067c12894",
-        "keys": 55
+        "sha256": "0677f9f0a5113e251da7ec36fa43ced0135764e1ebbd8e1f5c0417a3ca43eb7a",
+        "keys": 61
       },
       "onboarding": {
         "sha256": "deb8b3c23f9d8d5e04769cd7e487d861c4eb5055163c56c8e440a44d444b2d56",
@@ -159,7 +159,7 @@
     }
   },
   "pt": {
-    "sha256": "2c51c28d22a50a974ab4f886dedc25bf38e42664396921e296b52e86d1bbf80e",
+    "sha256": "d2607d991f7108f27a3b0404b9dd565e947516b03e2ebdb3775ea573ed50ae5c",
     "namespaces": {
       "account": {
         "sha256": "827251a24ba2f34a6d242107d8c184427cbdb99d43a98dc76bac1958c77ca4cf",
@@ -170,8 +170,8 @@
         "keys": 331
       },
       "auth": {
-        "sha256": "f56857d2761ba34f3358490c8502b38a6a214f806fb79b471624eeec32a300e1",
-        "keys": 55
+        "sha256": "e43ccc6b801610f7c7cfb11ec85c77b213457d458b290f26360490f2c2380916",
+        "keys": 61
       },
       "onboarding": {
         "sha256": "d85e7fd769d1474082182df4c6826347592672dd812a97be2b8b89fbf48571f5",
@@ -212,7 +212,7 @@
     }
   },
   "it": {
-    "sha256": "d46b93bee730f021479ef07a9683d29013bcad7aa2ebe096b00c5498c350f231",
+    "sha256": "0d5899a4104e0bfa7db4ddb90aeb61343820dbf62b695ce46457ab84ba23d326",
     "namespaces": {
       "account": {
         "sha256": "2c18a276eb3cd52f472a606aa340c5e3099848372cbc344889e0a7d50eec5016",
@@ -223,8 +223,8 @@
         "keys": 331
       },
       "auth": {
-        "sha256": "c56cc090f43a4e7785d486c9bbb573cd7f717df4ccf798a16f39d790a159a3b1",
-        "keys": 55
+        "sha256": "fa641d20072865b8eb9d0ca6c939c0c6d5d04b53c2c81b6c1e66dba4acc41ca5",
+        "keys": 61
       },
       "onboarding": {
         "sha256": "bad974be237106b241d749067a89c327b8b568d9197d65f1b319bfe7b9b889bd",
@@ -265,7 +265,7 @@
     }
   },
   "fr": {
-    "sha256": "4ebbf1d0426c4f36e85fa48c975ebceeb7faa8a773c618b1be0ebc666240f351",
+    "sha256": "7bb5b1474b5556acfcc522b2696e06c8c9990124e74b7ca299fa626eeb957a46",
     "namespaces": {
       "account": {
         "sha256": "ca484a1be1e72db0b89e8aaf2fbf4f1e9e32d8505ced2b4e41b0b2e4cb6e7fa7",
@@ -276,8 +276,8 @@
         "keys": 331
       },
       "auth": {
-        "sha256": "bb39d3c7c89ac951385ed47c0f8e2ebd39eeffdaed266a5f0ff5470f01ae4d67",
-        "keys": 55
+        "sha256": "edb41da8f515841dbd3a8ef4e6d7389393d666603ef9d4848d0e096454cc2fd1",
+        "keys": 61
       },
       "onboarding": {
         "sha256": "6209838ee9f2c7180335d8058cb21ac81d1885166ca9f808648e6206ff32ff1f",

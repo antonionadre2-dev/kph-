@@ -3,6 +3,7 @@ import {getKaiFaqs} from '../kai/facts.ts';
 import { publicEndPriceRules, publicPriceText } from '../booking/publicPricingCopy.ts';
 import { normalizeHomeLanguage } from '../../components/home/homeTranslations.ts';
 import { calculatePrice, defaultSelection, END_OF_TENANCY_TIERS } from '../booking/pricing.ts';
+import { concisePublicMetadata } from './editorial-metadata.ts';
 
 type Row = readonly [string, string, string, string, string, string];
 const index = { de: 0, en: 1, es: 2, pt: 3, it: 4, fr: 5 };
@@ -67,7 +68,11 @@ export function getEndOfTenancyMetadata(city: string, language: string) {
   const name = endOfTenancyCityName(id, language);
   const first = END_OF_TENANCY_TIERS[0];
   const description = publicPriceText(language, 'endMeta', { city: name, price: 'CHF ' + (first.priceCents / 100), vat: publicPriceText(language, 'vat') });
-  return { title: text(PRICE_TITLES, language).replace('{city}', name), description, h1: text(PRICE_HEADINGS, language).replace('{city}', name), faqs: [...CITY_FAQS[id], ...COMMON_FAQS].map(faq => ({ question: text(faq.question, language), answer: typeof faq.answer === 'function' ? faq.answer(language) : text(faq.answer, language), termsSection: typeof faq.answer==='function'?(faq.answer===publicEndPriceRules?3:9):6 })).concat(getKaiFaqs(language,['payment','cancellation','preparation']).map(({question,answer,termsSection})=>({question,answer,termsSection}))) };
+  const concise = concisePublicMetadata(`/umzugsreinigung/${id}`,language,{title:text(PRICE_TITLES, language).replace('{city}', name),description});
+  if(!concise.description.includes(String(first.priceCents/100)))concise.description=publicPriceText(language,'from',{price:'CHF '+first.priceCents/100})+'. '+concise.description;
+  const faqs = [...CITY_FAQS[id], ...COMMON_FAQS].map(faq => ({ question: text(faq.question, language), answer: typeof faq.answer === 'function' ? faq.answer(language) : text(faq.answer, language), termsSection: typeof faq.answer==='function'?(faq.answer===publicEndPriceRules?3:9):6 }));
+  if(id!=='zuerich')faqs.push(...getKaiFaqs(language,['payment','cancellation','preparation']).map(({question,answer,termsSection})=>({question,answer,termsSection})));
+  return { ...concise, h1: text(PRICE_HEADINGS, language).replace('{city}', name), faqs };
 }
 
 /** The calculator is the only monetary source. No independently maintained tariff. */

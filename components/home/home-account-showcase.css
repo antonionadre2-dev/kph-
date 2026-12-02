@@ -105,6 +105,11 @@
 .home-account-showcase .kraken-showcase__button{transition:none}
 }
 /* The live route already provides Manrope and its responsive container. */
+.home-account-showcase .kraken-showcase__preview{min-width:0;align-self:center}
+.home-account-showcase .kraken-showcase__preview>summary{min-height:44px;padding:10px 0;font-size:14px;font-weight:700;color:#153c55;cursor:pointer}
+.home-account-showcase .kraken-showcase__preview>summary:focus-visible{outline:3px solid #16734f;outline-offset:3px}
+@media(min-width:761px){.home-account-showcase .kraken-showcase__preview[open]>summary{display:none}}
+@media(max-width:760px){.home-account-showcase .kraken-showcase__preview{order:2;width:100%}}
 .kraken-home .home-account-showcase.container{margin-bottom:44px}
 .home-account-showcase .kraken-showcase :is(p,h2,h3,figure){margin-bottom:0}
 .home-account-showcase .kraken-showcase svg{display:block;flex-shrink:0}

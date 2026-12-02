@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import sharp from 'sharp';
+import { optimizeAuditMedia } from './optimize-audit-media.mjs';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const publicRoot=path.join(root,'public');
@@ -74,6 +75,8 @@ for(const [season,[left,top]] of Object.entries({spring:[0,0],summer:[quarter,0]
   manifest.assets[`/home-approved/assets/seasons-window-${season}.webp`]={width:quarter,height:quarter,hasAlpha:false,kind:'image',derivedFrom:seasonOriginal,crop:{left,top,width:quarter,height:quarter},originalBytes:0,variants};
 }
 await fs.writeFile(path.join(manifestDirectory,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
+// Keep the current small seasonal layers and the mobile service hero reproducible.
+await optimizeAuditMedia(root);
 const assets=Object.entries(manifest.assets);
 const originals=assets.filter(([,asset])=>!asset.derivedFrom);
 const originalBytes=originals.reduce((sum,[,asset])=>sum+asset.originalBytes,0);

@@ -85,7 +85,6 @@ export function AccountButton({ locale, status, name, loginHref, registerHref,
         {status === 'unresolved' ? <>
           <a className="ka-account-primary" href={loginHref}>{copy.signIn}</a>
           <a href={registerHref}>{copy.register}</a>
-          <a href={dashboardHref}>{myKrakenName(locale)}</a>
         </> : status === 'guest' ? <>
           <a className="ka-account-primary" href={loginHref}>{copy.signIn}</a>
           <a href={registerHref}>{copy.register}</a>

@@ -76,6 +76,12 @@
       "originalBytes": 296292,
       "variants": [
         {
+          "src": "/media/holiday-decor-888-f1d697e89d69.webp",
+          "width": 888,
+          "height": 444,
+          "bytes": 66400
+        },
+        {
           "src": "/media/holiday-decor-1774-5d95f8538ba4.webp",
           "width": 1774,
           "height": 887,
@@ -487,6 +493,12 @@
           "width": 320,
           "height": 320,
           "bytes": 9986
+        },
+        {
+          "src": "/media/services-hero-v5-480-f655564d443d.webp",
+          "width": 480,
+          "height": 480,
+          "bytes": 16254
         },
         {
           "src": "/media/services-hero-v5-640-f93d1c23aa32.webp",
@@ -1121,6 +1133,12 @@
           "width": 320,
           "height": 320,
           "bytes": 29896
+        },
+        {
+          "src": "/media/season-winter-480-c9f31d0ebe46.webp",
+          "width": 480,
+          "height": 480,
+          "bytes": 53590
         },
         {
           "src": "/media/season-winter-627-2befde5090e5.webp",

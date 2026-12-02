@@ -65,9 +65,9 @@ test('Google and verification operations appear only when a real operation is su
 test('public account entry stays neutral without an auth provider and displays real loading separately', () => {
   for (const locale of locales) {
     const neutral = render(AccountEntryLink, locale, { language: locale });
-    assert.match(neutral, /data-account-state="unresolved"/);
+    assert.match(neutral, /<a class="kr-account-entry"/);
     assert.ok(neutral.includes(myKrakenName(locale)));
-    assert.doesNotMatch(neutral, /data-account-state="guest"|aria-busy="true"/);
+    assert.doesNotMatch(neutral, /data-account-state=|aria-busy="true"/);
     const loading = render(AccountButton, locale, { locale, status: 'loading', loginHref: '/login', registerHref: '/register', dashboardHref: '/dashboard' });
     assert.match(loading, /data-account-state="loading"/);
     assert.match(loading, /aria-busy="true"/);
@@ -77,7 +77,7 @@ test('public account entry stays neutral without an auth provider and displays r
     assert.ok(personal.includes(myKrakenName(locale)));
     assert.match(personal, /data-account-state="authenticated"/);
     const plain = render(AccountEntryLink, locale, { language: locale, plain: true });
-    assert.match(plain, new RegExp(`href="${locale === 'de' ? '' : '/' + locale}/dashboard"`));
+    assert.match(plain, new RegExp(`href="${locale === 'de' ? '' : '/' + locale}/login"`));
   }
 });
 

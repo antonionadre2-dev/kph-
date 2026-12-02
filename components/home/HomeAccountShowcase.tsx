@@ -1,4 +1,5 @@
-import { useId, type MouseEvent } from 'react';
+import { useId, useRef, type MouseEvent } from 'react';
+import { useResponsiveDisclosures } from '../../src/ui/use-responsive-disclosures';
 import { CalendarDays, Check, Globe2, Home, LayoutGrid, Mail, MapPin, MessageCircle, ReceiptText, UserRound } from 'lucide-react';
 import { publicHref, routeLanguage } from '../../src/routing/site-paths';
 import { HOME_ACCOUNT_ASSETS } from './home-account-assets';
@@ -55,7 +56,10 @@ export function HomeAccountScreens({ language }: { language: string }) {
 /** Compact homepage section adapted from the supplied ZIP. The active site
  * language and the already resolved session are the only application inputs. */
 export default function HomeAccountShowcase({ language, session = null, onNavigate }: HomeAccountShowcaseProps) {
+  const section = useRef<HTMLElement>(null);
+  useResponsiveDisclosures(section);
   const locale = routeLanguage(language) || 'de', copy = getHomeAccountCopy(locale), titleId = useId();
+  const previewLabel = { de:'Vorschau des Kundenbereichs', en:'Preview the customer area', es:'Vista previa del área de cliente', pt:'Pré-visualização da área de cliente', it:'Anteprima dell’area clienti', fr:'Aperçu de l’espace client' }[locale];
   const candidate = session?.name?.trim().split(/\s+/)[0]?.slice(0, 64) || '';
   const firstName = candidate.includes('@') ? '' : candidate;
   const title = session ? firstName ? copy.welcome.replace('{name}', firstName) : copy.welcomeUnnamed : copy.title;
@@ -65,7 +69,7 @@ export default function HomeAccountShowcase({ language, session = null, onNaviga
   }
   const features = [[Home, copy.featureHomes], [CalendarDays, copy.featureOrders], [ReceiptText, copy.featureInvoices], [MessageCircle, copy.featureMessages]] as const;
   return <div className="home-account-showcase container">
-    <section className="kraken-showcase" id="mi-kraken" aria-labelledby={titleId} lang={locale} data-account-showcase={session ? 'authenticated' : 'guest'}>
+    <section className="kraken-showcase" id="mi-kraken" aria-labelledby={titleId} lang={locale} data-account-showcase={session ? 'authenticated' : 'guest'} ref={section}>
       <ul className="kraken-showcase__features" aria-label={copy.featuresLabel}>{features.map(([Icon, text]) => <li key={text}><Icon strokeWidth={1.6} aria-hidden="true"/><span>{text}</span></li>)}</ul>
       <div className="kraken-showcase__copy">
         <p className="kraken-showcase__eyebrow"><span className="kraken-showcase__mark" aria-hidden="true"><LayoutGrid strokeWidth={1.5}/></span><span>{copy.eyebrow}</span></p>
@@ -77,7 +81,7 @@ export default function HomeAccountShowcase({ language, session = null, onNaviga
         </div>
         {!session && <p className="kraken-showcase__optional">{copy.optionalNote}</p>}
       </div>
-      <HomeAccountScreens language={locale}/>
+      <details className="kraken-showcase__preview" data-compact-disclosure><summary>{previewLabel}</summary><HomeAccountScreens language={locale}/></details>
     </section>
   </div>;
 }

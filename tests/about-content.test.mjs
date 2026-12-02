@@ -8,6 +8,7 @@ import {fileURLToPath} from 'node:url';
 import {aboutTranslationRows,aboutText} from '../components/about/aboutTranslations.ts';
 import {whyTranslationRows,whyTranslations} from '../components/home/whyTranslations.ts';
 import {publicHref} from '../src/routing/site-paths.ts';
+import {assertCompleteWhyHtml} from '../scripts/render-about.mjs';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const languages=['de','en','es','pt','it','fr'];
@@ -56,7 +57,8 @@ test('Warum explains confirmation and scope without a hypothetical tax saving',(
   assert.match(text,/Vor der Bestätigung kennen Sie den vereinbarten Umfang, den Preis und den Termin/);
   assert.match(text,/Ihr Wunschtermin ist noch keine bestätigte Buchung/);
   assert.doesNotMatch(why,/7,5|7,49|8,1|Betriebshaftpflichtversichert/);
-  assert.equal((why.match(/<details\b/g)||[]).length,1);
+  assertCompleteWhyHtml(why);
+  assert.equal((why.match(/<details\b[^>]*class="why-assurance"/g)||[]).length,1);
   assert.doesNotMatch(why,/Versicherungsschutz|Versicherungsnachweis/);
   assert.match(why,/\/terms#agb-9/);
   assert.equal((why.match(/id="warum-kraken"/g)||[]).length,1);

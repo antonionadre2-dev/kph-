@@ -78,6 +78,23 @@ test('customer view shows only authorized bank facts; admin receipt recording re
   assert.ok(!legacyFlag.includes(bankSnapshot.bank.iban));
 });
 
+test('inactive LIVE online methods hide the Payrexx action while authorized bank transfer and payable QR remain usable', () => {
+  const source = { documentVersion: 1, agreementHash: 'a'.repeat(64), issuerSnapshot: { companyName: 'LOCAL TEST ISSUER', owner: 'LOCAL TEST OWNER', address: 'Teststrasse 1, 8203 Schaffhausen', uid: 'CHE-TEST', email: 'fixture@example.invalid', phone: '+41 00 000 00 00', updatedAt: '2026-11-30' }, invoice, bankSnapshot };
+  const checked = checkedBookingInvoicePaymentDetails(bookingInvoicePaymentDetails(source, 'es'), invoice);
+  const presentation = { ...invoicePaymentPresentation(checked), onlineAvailable: true };
+  for (const locale of locales) {
+    const html = render({ locale, paymentDetails: { [invoice.id]: presentation }, actions: { checkout: noop } });
+    assert.ok(html.includes(bankSnapshot.bank.iban));
+    assert.ok(html.includes(bankSnapshot.bank.name));
+    assert.ok(html.includes(invoicePanelText(locale, 'bank')));
+    assert.ok(html.includes(invoicePanelText(locale, 'qr')));
+    assert.match(html, /class="iv-qr"/);
+    assert.match(html, /data:image\/svg\+xml/);
+    assert.ok(!html.includes(invoicePanelText(locale, 'onlinePayLive')));
+    assert.doesNotMatch(html, /iv-button-primary|Payrexx TEST/);
+  }
+});
+
 test('manual confirmation starts unchecked, explains no money movement and fixes amount/reference with bounded evidence notes', () => {
   for (const locale of locales) {
     const html = renderToStaticMarkup(React.createElement(ManualPaymentDialog, { invoice, environment: 'account', reference: details.paymentReference, locale, busy: false, error: false, onClose() {}, onFallbackFocus() {}, onSubmit: noop }));

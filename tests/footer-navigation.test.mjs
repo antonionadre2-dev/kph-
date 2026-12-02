@@ -30,7 +30,7 @@ test('all footer service links are native information destinations with real ser
   for (const language of languages) {
     const html = renderFooter(language);
     const servicesHtml = renderServices(language);
-    const nav = html.match(/<div class="footer-services">([\s\S]*?)<\/nav>/)?.[1];
+    const nav = html.match(/<details class="footer-services\b[^"]*"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
     assert.ok(nav);
     const links = [...nav.matchAll(/<a([^>]*)href="([^"]+)"([^>]*)>([\s\S]*?)<\/a>/g)];
     assert.equal(links.length, 6);

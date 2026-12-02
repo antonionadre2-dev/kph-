@@ -1,0 +1,4 @@
+.kr-account-legal-footer { border-top:1px solid #d8e4ec; padding:12px 20px; background:#fff; color:#294d66; font-family:Manrope,Arial,sans-serif; }
+.kr-account-legal-footer nav { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:0 16px; }
+.kr-account-legal-footer a { display:inline-flex; align-items:center; min-height:44px; font-size:13px; line-height:1.35; color:inherit; text-decoration:underline; text-underline-offset:3px; }
+.kr-account-legal-footer a:focus-visible { outline:3px solid #16734f; outline-offset:3px; }

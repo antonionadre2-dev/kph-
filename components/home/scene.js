@@ -58,7 +58,7 @@ export function initApartmentScene(homeRoot, { t = source => source, getLocale =
         onReady: () => {
             mediaReady = true;
             createPrecipitation();
-            canvas.style.setProperty('--kh-holiday-decor', `url("${mediaAsset('/home-approved/assets/holiday-decor.webp')}")`);
+            canvas.style.setProperty('--kh-holiday-decor', `url("${mediaAsset('/home-approved/assets/holiday-decor.webp', 888)}")`);
             updateScene();
             syncMotion();
             // The base room has decoded and painted; climate never delays that first image.
@@ -161,7 +161,7 @@ export function initApartmentScene(homeRoot, { t = source => source, getLocale =
             kai.dataset.task = kaiState.task;
         }
         prepareKaiSprite();
-        if (mediaReady) landscape.setAttribute('href', mediaAsset(`/home-approved/assets/seasons-window-${season}.webp`));
+        if (mediaReady) landscape.setAttribute('href', mediaAsset(`/home-approved/assets/seasons-window-${season}.webp`, season === 'winter' ? 480 : undefined));
         const clock = timeFormatter.format(now);
         const temperature = observation && Number.isFinite(observation.temperatureC)
             ? `${Math.round(observation.temperatureC)} °C` : null;

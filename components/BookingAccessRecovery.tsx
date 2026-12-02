@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { accessRecoveryText } from '../src/booking/accessRecoveryCopy.ts';
 import { bookingLanguage } from '../src/booking/uiCopy.ts';
+import { BOOKING_REFERENCE_PATTERN } from '../src/booking/reference.ts';
 
 type Access = { id: string; token: string };
 type Props = { language: string; bookingId?: string; onRecovered: (access: Access) => void };
@@ -85,7 +86,7 @@ export default function BookingAccessRecovery({ language, bookingId, onRecovered
     <details open={Boolean(bookingId)}>
       <summary>{text('emailOption')}</summary>
       <form onSubmit={event => void request(event)}>
-        <div className="kr-calc-field"><label htmlFor={`${id}-reference`}>{text('reference')}</label><input id={`${id}-reference`} name="reference" required maxLength={15} pattern="K-[0-9]{4}-[A-Za-z0-9_-]{8}" autoCapitalize="characters" autoComplete="off" spellCheck={false} value={reference} onChange={event => setReference(event.target.value.toUpperCase())} placeholder="K-2026-XXXXXXXX" /></div>
+        <div className="kr-calc-field"><label htmlFor={`${id}-reference`}>{text('reference')}</label><input id={`${id}-reference`} name="reference" required maxLength={15} pattern={BOOKING_REFERENCE_PATTERN} autoCapitalize="characters" autoComplete="off" spellCheck={false} value={reference} onChange={event => setReference(event.target.value.toUpperCase())} placeholder="K23456789ABCD" /></div>
         <div className="kr-calc-field"><label htmlFor={`${id}-email`}>{text('email')}</label><input id={`${id}-email`} name="email" type="email" required maxLength={254} autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} /></div>
         <button className="kr-calc-primary" type="submit" disabled={state === 'sending' || state === 'checking' || state === 'accepted'}>{text(state === 'sending' ? 'sending' : 'send')}</button>
       </form>

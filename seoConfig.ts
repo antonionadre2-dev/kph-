@@ -10,6 +10,7 @@ import { customerAccessText } from "./src/booking/customerAccessCopy.ts";
 import { getLocalSeoDescriptor } from "./src/seo/local-content.ts";
 import { getApprovedPageMetadata } from "./src/seo/local-metadata.ts";
 import { getContactCopy } from "./src/contact/contact-copy.ts";
+import { getTenancyGuideMetadata } from './src/seo/tenancy-guide-copy.ts';
 
 export type Language = "de" | "en" | "fr" | "it" | "es" | "pt";
 
@@ -45,6 +46,8 @@ export const PAGE_TO_PATH_MAP: Record<string, string> = {
   "commercial-quote": "/commercial-quote",
   "review-invite": "/reviews",
   "coverage-hub": "/einsatzgebiete",
+  "tenancy-hub": "/umzugsreinigung",
+  "tenancy-checklist": "/ratgeber/wohnungsabgabe-zuerich-checkliste",
 };
 
 export const VALID_CITIES = ["schaffhausen", "zurich", "winterthur", "neuhausen", "stein-am-rhein"];
@@ -168,6 +171,8 @@ function getBaseMetadataForPath(
 } {
   const cleanPath = toLegacyPath(pathname);
   const localLanguage = normalizeHomeLanguage(langParam || pathLanguage(pathname) || 'de');
+  const guide = getTenancyGuideMetadata(toPublicPath(pathname),localLanguage);
+  if(guide) return {...guide,canonical:BASE_URL+toPublicPath(pathname),hreflangs:[],pageType:parsePath(pathname).page,h2:BRAND,bodyText:guide.description,ogImage:DEFAULT_OG_IMAGE,ogImageWidth:OG_IMAGE_WIDTH,ogImageHeight:OG_IMAGE_HEIGHT,ogImageType:OG_IMAGE_TYPE};
   const local = isRouteValid(cleanPath) ? getLocalSeoDescriptor(cleanPath, localLanguage) : null;
   if (local) {
     return {

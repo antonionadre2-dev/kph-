@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 're
 import { useAuth } from '../Auth';
 import { useTranslation } from '../../i18n';
 import { publicHref } from '../../src/routing/site-paths';
+import {LOCALE_LOCATION_EVENT} from '../../src/locale';
 import { createConnectedDashboardGateway } from '../../src/dashboard/connected';
 import { configureAccountPersistence } from '../../src/auth/account-persistence';
 import { requestAccountEmailVerification, requestAccountPasswordReset, signInErrorKey, signInHelpText } from '../../src/auth/sign-in-help';
@@ -48,7 +49,7 @@ export default function AccountAuthPage({ mode, onNavigate, returnTo }: Props) {
   useEffect(() => { if (mode !== 'register') return; const draft = readRegistrationDraft(); if (draft) { setName(draft.name); setEmail(draft.email); } }, [mode]);
   const [locale, setLocale] = useState<Locale>(() => accountLocale(language)), [localeEdited, setLocaleEdited] = useState(false);
   const [busy, setBusy] = useState(false), [errorKey, setErrorKey] = useState<AccountKey | null>(null), [noticeKey, setNoticeKey] = useState<AccountKey | null>(null);
-  const [passwordReset, setPasswordReset] = useState(false), [resetSent, setResetSent] = useState(false);
+  const [passwordReset, setPasswordReset] = useState(() => mode === 'login' && typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('reset') === '1'), [resetSent, setResetSent] = useState(false);
   const [authFailure, setAuthFailure] = useState<ReturnType<typeof signInErrorKey> | 'googleCancelled' | null>(null);
   const [googlePreparation, setGooglePreparation] = useState<'loading' | 'ready' | 'failed'>(dedicatedGoogleLogin ? 'loading' : 'ready');
   const [googleProof, setGoogleProof] = useState<GooglePreviewProof | null>(null);
@@ -64,6 +65,19 @@ export default function AccountAuthPage({ mode, onNavigate, returnTo }: Props) {
   const href = (path: string) => publicHref(path, language);
   const currentLanguage = useRef(language); currentLanguage.current = language;
   const navigateReturn = createAccountReturnNavigation(currentLanguage, onNavigate);
+
+  useEffect(() => {
+    const sync = () => { if (!operationPending.current) setPasswordReset(mode === 'login' && new URLSearchParams(window.location.search).get('reset') === '1'); };
+    window.addEventListener('popstate', sync); window.addEventListener(LOCALE_LOCATION_EVENT, sync);
+    return () => { window.removeEventListener('popstate', sync); window.removeEventListener(LOCALE_LOCATION_EVENT, sync); };
+  }, [mode]);
+  const changePasswordReset = (value: boolean) => {
+    if (busy || operationPending.current) return;
+    const url = new URL(window.location.href);
+    if (value) url.searchParams.set('reset', '1'); else url.searchParams.delete('reset');
+    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+    setPasswordReset(value); setPassword('');
+  };
 
   useEffect(() => {
     alive.current = true;
@@ -241,7 +255,7 @@ export default function AccountAuthPage({ mode, onNavigate, returnTo }: Props) {
     finally { operationPending.current = false; if (alive.current) setBusy(false); }
   }
   const visibleProof = googleProof && mode === 'login' && currentGooglePreviewProofAllowed() && googleProofSession.current?.matches() && googleProofSession.current.uid === currentSessionUser?.uid && googleProof.emailVerified === currentSessionUser.emailVerified ? googleProof : null;
-  return <AccountAuthView mode={mode} onNavigate={onNavigate} name={name} email={email} password={password} locale={locale} busy={busy} loading={loading} googlePreparing={googlePreparation === 'loading'} googlePrepareFailed={googlePreparation === 'failed'} googlePreviewProof={visibleProof} checkingAccess={checkingAccess} accessEnabled={accessEnabled} hasAccessLink={hasAccessLink} passwordReset={passwordReset} resetSent={resetSent} onPasswordResetChange={value => { if (!busy && !operationPending.current) { setPasswordReset(value); setPassword(''); } }} error={authFailure === 'googleCancelled' ? authCopy[accountLocale(language)].googleCancelled : authFailure ? signInHelpText(language, authFailure) : errorKey ? t(errorKey) : ''} notice={resetSent ? signInHelpText(language, 'resetNotice') : noticeKey ? t(noticeKey) : ''} onNameChange={setName} onEmailChange={setEmail} onPasswordChange={setPassword} onLocaleChange={value => { setLocaleEdited(true); setLocale(value); }} onSubmit={submit} onGoogleLogin={googleLogin}/>;
+  return <AccountAuthView mode={mode} onNavigate={onNavigate} name={name} email={email} password={password} locale={locale} busy={busy} loading={loading} googlePreparing={googlePreparation === 'loading'} googlePrepareFailed={googlePreparation === 'failed'} googlePreviewProof={visibleProof} checkingAccess={checkingAccess} accessEnabled={accessEnabled} hasAccessLink={hasAccessLink} passwordReset={passwordReset} resetSent={resetSent} onPasswordResetChange={changePasswordReset} error={authFailure === 'googleCancelled' ? authCopy[accountLocale(language)].googleCancelled : authFailure ? signInHelpText(language, authFailure) : errorKey ? t(errorKey) : ''} notice={resetSent ? signInHelpText(language, 'resetNotice') : noticeKey ? t(noticeKey) : ''} onNameChange={setName} onEmailChange={setEmail} onPasswordChange={setPassword} onLocaleChange={value => { setLocaleEdited(true); setLocale(value); }} onSubmit={submit} onGoogleLogin={googleLogin}/>;
 }
 
 export type AccountAuthViewProps = {

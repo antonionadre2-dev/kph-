@@ -2,6 +2,7 @@ import { normalizeHomeLanguage } from '../../components/home/homeTranslations.ts
 import { getRegionalPageMetadata } from './regional-metadata.ts';
 import { getContactCopy } from '../contact/contact-copy.ts';
 import { getMovingPageCopy } from '../home/moving-copy.ts';
+import { concisePublicMetadata } from './editorial-metadata.ts';
 
 type Copy = { title: string; description: string; h1?: string };
 type Language = 'de' | 'en' | 'es' | 'pt' | 'it' | 'fr';
@@ -73,6 +74,7 @@ export function getApprovedPageMetadata(pathname: string, language: string) {
   if (!copy || !image) return null;
   return {
     ...copy,
+    ...concisePublicMetadata(path,locale,copy),
     ogImage: 'https://krakenpfm.ch' + image.path,
     ogImageWidth: image.width,
     ogImageHeight: image.height,

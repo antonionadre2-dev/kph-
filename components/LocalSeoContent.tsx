@@ -13,6 +13,7 @@ import { SelectedServicePrice } from './SelectedServicePrice';
 import CityServicePlanning from './CityServicePlanning';
 import { calculatorCta } from '../src/home/cta';
 import { businessHoursLongLabel } from '../src/config/business-hours.mjs';
+import {paymentMethodsSentence} from '../src/config/payment-methods';
 import './local-seo.css';
 
 interface LocalSeoContentProps {
@@ -119,6 +120,7 @@ function LegacyLocalSeoContent({ route, language }: LocalSeoContentProps) {
         </section>
 
         {isConfirmedService && <SelectedServicePrice service={service.calculatorService as 'regular' | 'windows' | 'end' | 'deep' | 'moving'} language={language} />}
+        {isConfirmedService && service.calculatorService==='moving' && <p className="local-seo-payment-methods">{paymentMethodsSentence(language)}</p>}
         {isConfirmedService && <CityServicePlanning cityId={city.id} serviceId={service.id} language={language} />}
 
         <section className="local-seo-section local-seo-price-plan" aria-labelledby="local-price-plan-title">

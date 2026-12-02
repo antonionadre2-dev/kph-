@@ -11,6 +11,7 @@ import { calculatePrice, defaultSelection } from '../src/booking/pricing.ts';
 import { pricingUiText } from '../src/booking/pricingUiCopy.ts';
 import { publicHref } from '../src/routing/site-paths.ts';
 import { accessRecoveryText } from '../src/booking/accessRecoveryCopy.ts';
+import { paymentMethodsSentence } from '../src/config/payment-methods.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const bundle = await build({
@@ -100,7 +101,7 @@ test('moving renders an unchanged hourly estimate with full payment after confir
     assert.match(html,/id="kr-calc-team"/);assert.match(html,/id="kr-calc-estimatedHours"/);
     assert.ok(html.includes(escaped(pricingUiText(language,'estimate'))));
     assert.ok(html.includes(escaped(pricingUiText(language,'finalPrice'))));
-    assert.ok(html.includes(escaped(bookingText(language,'paymentBeforeService'))));
+    assert.ok(html.includes(escaped(paymentMethodsSentence(language))));
     assert.doesNotMatch(html,/Anzahlung|deposit|anticipo|sinal|acconto|acompte/i);
     assert.doesNotMatch(html,/id="kr-calc-distanceKm"|kr-calc-vat-card|vatComparison/);
     const description=html.match(/<textarea[^>]*id="kr-calc-moving-details"[^>]*>/)?.[0];
@@ -119,7 +120,7 @@ test('hourly cleaning shows an unchanged estimate and full prepayment without pr
     const quote=calculatePrice(selected);
     assert.equal(quote.priceType,'estimate');
     assert.equal(quote.minimumChargeCents,Math.round(amount/0.15));assert.equal('depositBasisCents' in quote,false);
-    assert.ok(html.includes(escaped(bookingText(language,'paymentBeforeService'))),`${language}/${service}`);
+    assert.ok(html.includes(escaped(paymentMethodsSentence(language))),`${language}/${service}`);
     assert.ok(html.includes(escaped(pricingUiText(language,'estimate'))));
     assert.doesNotMatch(html,/kr-calc-deposit-preview|Anzahlung|anticipo|Restbetrag/);
     if(service==='end')assert.equal(html.split(escaped(bookingText(language,'notice.hourly_no_handover_guarantee'))).length-1,1);
@@ -185,5 +186,20 @@ test('a recurring cleaning quote is explicitly per visit until Kraken confirms t
   assert.ok(html.includes(escaped(bookingText(language,'perVisitPrice'))));
   assert.ok(html.includes(escaped(bookingText(language,'monthlyPaymentNote'))));
   assert.ok(!html.includes(escaped(bookingText(language,'monthlyTotal'))),'An unconfirmed monthly total must not be invented');
+ }
+});
+
+test('review exposes room/area/bathroom quantities, expanded extras and only nonempty customer notes in six languages',()=>{
+ const draft={choice:'endOfTenancy',selection:{...defaultSelection('endOfTenancy'),guestWcs:1,slatBlinds:2},wizardStep:2,customer:{name:'TEST QA',email:'test@example.invalid',phone:'+41790000000',address:'Testweg 1',postalCode:'8004',city:'- Zürich'},requestedDate:new Date(Date.now()+7*86400000).toISOString().slice(0,10),requestedTime:'10:15',notes:'TEST customer note\nSecond line'};
+ for(const language of ['de','en','es','fr','it','pt']){
+  const html=render(language,'end',draft);
+  assert.match(html,/class="kr-calc-review-facts"/);
+  for(const label of ['rooms','area','bathrooms'])assert.ok(html.includes(`<dt>${escaped(bookingText(language,label))}</dt>`));
+  assert.match(html,/65 m²/);assert.match(html,/<details class="kr-calc-review-price-lines" open=""/);
+  assert.ok(!html.includes(`<dt>${escaped(bookingText(language,'hours'))}</dt>`),'An unused hourly default must not become a promised duration for a fixed package');
+  assert.match(html,/class="kr-calc-review-customer-note"/);assert.match(html,/TEST customer note\nSecond line/);
+  assert.match(html,/8004 Zürich/);assert.doesNotMatch(html,/8004 - Zürich/);
+  assert.ok(html.indexOf('class="kr-calc-access-tools"')>html.indexOf('</form>'),'Recovery belongs after the calculator');
+  const empty=render(language,'end',{...draft,notes:'   '});assert.doesNotMatch(empty,/class="kr-calc-review-customer-note"/);
  }
 });

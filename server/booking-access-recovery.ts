@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { BookingError } from './booking-store.ts';
 import { createCustomerNotification, prepareCustomerEnvelope, selectedEmailSnapshot } from './customer-notifications.ts';
 import { publicHref } from '../src/routing/site-paths.ts';
+import { parseBookingReference } from '../src/booking/reference.ts';
 
 export const BOOKING_BROWSER_COOKIE = '__Secure-kraken_booking_access';
 export const BOOKING_BROWSER_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -78,7 +79,7 @@ export function createBookingAccessRecovery({ secret, origin, store, resolveBook
   return {
     async requestAccess(input: unknown, { rateKey }: { rateKey: string }): Promise<{ status: 'accepted' }> {
       const value = input as Record<string, unknown>;
-      if (!value || typeof value !== 'object' || Array.isArray(value) || typeof value.reference !== 'string' || !/^K-\d{4}-[A-Za-z0-9_-]{8}$/.test(value.reference.trim()) || typeof value.email !== 'string' || value.email.length > 254 || !/^[^\s@<>(),;]+@[^\s@<>(),;]+\.[^\s@<>(),;]+$/.test(value.email.trim()) || typeof value.language !== 'string' || !locales.has(value.language) || typeof value.idempotencyKey !== 'string' || !/^[A-Za-z0-9_-]{16,128}$/.test(value.idempotencyKey) || typeof rateKey !== 'string' || rateKey.length < 8 || rateKey.length > 512) throw new BookingError('INVALID_ACCESS_REQUEST', 400);
+      if (!value || typeof value !== 'object' || Array.isArray(value) || typeof value.reference !== 'string' || !parseBookingReference(value.reference) || typeof value.email !== 'string' || value.email.length > 254 || !/^[^\s@<>(),;]+@[^\s@<>(),;]+\.[^\s@<>(),;]+$/.test(value.email.trim()) || typeof value.language !== 'string' || !locales.has(value.language) || typeof value.idempotencyKey !== 'string' || !/^[A-Za-z0-9_-]{16,128}$/.test(value.idempotencyKey) || typeof rateKey !== 'string' || rateKey.length < 8 || rateKey.length > 512) throw new BookingError('INVALID_ACCESS_REQUEST', 400);
       const reference = value.reference.trim().toUpperCase(), email = value.email.trim().toLowerCase(), now = clock();
       // Every bucket is consumed before lookup, even for an unknown or suppressed recipient.
       const permitted = await Promise.all([

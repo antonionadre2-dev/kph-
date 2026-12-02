@@ -1,4 +1,6 @@
 import { ArrowRight, Info } from 'lucide-react';
+import { useRef } from 'react';
+import { useResponsiveDisclosures } from '../../src/ui/use-responsive-disclosures';
 import KrakenServiceIcon, { serviceIconNames } from '../KrakenServiceIcon';
 import { normalizeHomeLanguage } from './homeTranslations';
 import { publicHref } from '../../src/routing/site-paths';
@@ -11,6 +13,7 @@ import { getHomePricingCards, type HomePricingCard } from './home-pricing.data';
 const NUMBER_LOCALES: Record<ReturnType<typeof normalizeHomeLanguage>, string> = {
   de: 'de-CH', es: 'es-CH', en: 'en-CH', fr: 'fr-CH', it: 'it-CH', pt: 'pt-CH',
 };
+const DETAIL_LABELS = { de:'Leistungsdetails', en:'Service details', es:'Detalles del servicio', pt:'Detalhes do serviço', it:'Dettagli del servizio', fr:'Détails de la prestation' };
 
 function interpolate(template: string, values: Record<string, string>): string {
   return template.replace(/\{([a-zA-Z]+)\}/g, (match, name: string) => values[name] ?? match);
@@ -18,6 +21,8 @@ function interpolate(template: string, values: Record<string, string>): string {
 
 export function KrakenHomePricing({ language, id = 'home-prices' }: { language: string; id?: string }) {
   const locale = normalizeHomeLanguage(language);
+  const section = useRef<HTMLElement>(null);
+  useResponsiveDisclosures(section);
   const copy = HOME_PRICING_COPY[locale];
   const cards = getHomePricingCards();
   const headingId = `${id}-title`;
@@ -47,7 +52,7 @@ export function KrakenHomePricing({ language, id = 'home-prices' }: { language: 
   }
 
   return (
-    <section id={id} className="kraken-home-pricing" lang={locale} aria-labelledby={headingId}>
+    <section id={id} className="kraken-home-pricing" lang={locale} aria-labelledby={headingId} ref={section}>
       <div className="kh-shell">
         <header className="kh-header">
           <p className="kh-eyebrow">{copy.eyebrow}</p>
@@ -66,7 +71,7 @@ export function KrakenHomePricing({ language, id = 'home-prices' }: { language: 
                 <p className="kh-amount"><span>{amount(card.priceCents)}</span><small>CHF{card.unit === 'hour' ? '/h' : ''}</small></p>
                 <p className="kh-basis">{interpolate(text.basis, values)}</p>
                 <p className="kh-minimum"><strong>{interpolate(text.highlightTitle, values)}</strong><span>{interpolate(text.highlightDetail, values)}</span></p>
-                <p className="kh-copy">{text.important ? <><strong>{interpolate(text.important, values)}</strong>{' '}</> : null}{interpolate(text.description, values)}</p>
+                <details className="kh-description" data-compact-disclosure><summary>{DETAIL_LABELS[locale]}</summary><p className="kh-copy">{text.important ? <><strong>{interpolate(text.important, values)}</strong>{' '}</> : null}{interpolate(text.description, values)}</p></details>
                 <a className="kh-action" href={publicHref(`/quote?service=${card.service}`, locale)} aria-label={interpolate(copy.calculateAria, { service: text.title })}>
                   <span>{copy.calculate}</span><ArrowRight size={18} strokeWidth={1.8} aria-hidden="true" />
                 </a>

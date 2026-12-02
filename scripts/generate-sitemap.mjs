@@ -5,6 +5,7 @@ import { BASE_URL, isRouteValid } from '../seoConfig.ts';
 import { getPageSeo, SEO_LANGUAGES } from '../src/seo/metadata.ts';
 import { publicHref, toPublicPath } from '../src/routing/site-paths.ts';
 import { INDEXABLE_PATHS, isPrivatePath, renderRobotsTxt } from '../src/seo/crawl-policy.ts';
+import { contentLastModified } from '../src/seo/content-modified.ts';
 
 // Promote a route only after its public content and canonical have been reviewed.
 // A routable legacy location/service combination is not automatically a useful page.
@@ -44,7 +45,7 @@ export function renderSitemap(paths = SITEMAP_PATHS) {
     ...getSitemapUrls(paths).map(url => {
       const metadata = getPageSeo(url);
       const links = metadata.hreflangs.map(({ lang, href }) => `    <xhtml:link rel="alternate" hreflang="${escapeXml(lang)}" href="${escapeXml(href)}"/>`);
-      return [`  <url><loc>${escapeXml(url)}</loc>`, ...links, '  </url>'].join('\n');
+      return [`  <url><loc>${escapeXml(url)}</loc>`, `    <lastmod>${contentLastModified(url)}</lastmod>`, ...links, '  </url>'].join('\n');
     }),
     '</urlset>',
     '',

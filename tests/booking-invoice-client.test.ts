@@ -57,8 +57,12 @@ test('DTO validation distinguishes TEST and LIVE without inventing method/date a
 });
 
 test('checkout is bound to current booking revision, mode, amount and the existing provider allowlist',()=>{
- assert.equal(invoiceCanUseBookingCheckout(invoice,booking,capabilities),true);
- for(const changed of [{...booking,revision:4},{...booking,isTest:true},{...booking,paidCents:45000,paymentStatus:'paid'},{...booking,confirmedPrice:{...booking.confirmedPrice,totalCents:1}},{...booking,requiresCustomerAcceptance:true}] as Booking[])assert.equal(invoiceCanUseBookingCheckout(invoice,changed,capabilities),false);
+ assert.equal(invoiceCanUseBookingCheckout(invoice,booking,capabilities),false,'Technically ready LIVE checkout is not offered without a verified active method');
+ const testInvoice={...invoice,test:true,number:'TEST-R-2026-0001'},testBooking={...booking,isTest:true};
+ assert.equal(invoiceCanUseBookingCheckout(testInvoice,testBooking,capabilities),true);
+ for(const changed of [{...testBooking,revision:4},{...testBooking,isTest:false},{...testBooking,paidCents:45000,paymentStatus:'paid'},{...testBooking,confirmedPrice:{...testBooking.confirmedPrice,totalCents:1}},{...testBooking,requiresCustomerAcceptance:true}] as Booking[])assert.equal(invoiceCanUseBookingCheckout(testInvoice,changed,capabilities),false);
+ assert.equal(invoiceCanUseBookingCheckout(testInvoice,testBooking,{...capabilities,paymentReady:false}),false);
+ assert.equal(invoiceCanUseBookingCheckout(testInvoice,testBooking,{...capabilities,payments:false}),false);
  assert.equal(invoiceCanUseBookingCheckout(invoice,booking,{...capabilities,payments:false}),false);
  const result={url:'https://krakenpfm.payrexx.com/?payment=fixture',isTest:false,message:'ready'};
  assert.equal(checkedInvoiceCheckoutUrl(invoice,result,capabilities.allowedCheckoutOrigins),result.url);

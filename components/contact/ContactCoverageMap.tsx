@@ -22,6 +22,18 @@ export type ContactCoverageMapProps = {
  */
 export function ContactCoverageMap({ language, labels }: ContactCoverageMapProps) {
   const headingId = React.useId();
+  const mapRef = React.useRef<HTMLDivElement>(null);
+  const [mapVisible, setMapVisible] = React.useState(false);
+  React.useEffect(() => {
+    const element = mapRef.current;
+    if (!element) return;
+    if (typeof IntersectionObserver === 'undefined') { setMapVisible(true); return; }
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) { setMapVisible(true); observer.disconnect(); }
+    }, { rootMargin: '0px', threshold: .01 });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
   return (
     <section className="kr-contact-coverage" aria-labelledby={headingId}>
       <header className="kr-contact-coverage-heading">
@@ -30,18 +42,22 @@ export function ContactCoverageMap({ language, labels }: ContactCoverageMapProps
         <p className="kr-contact-coverage-subtitle">{labels.subtitle}</p>
       </header>
       <figure className="kr-contact-coverage-figure">
-        <div className="kr-contact-coverage-map" style={{ '--coverage-map-aspect': `${COVERAGE_MAP.width} / ${COVERAGE_MAP.height}`, '--coverage-mobile-aspect': `${COVERAGE_MOBILE_VIEW.width} / ${COVERAGE_MOBILE_VIEW.height}` } as React.CSSProperties}>
+        <div ref={mapRef} className="kr-contact-coverage-map" style={{ '--coverage-map-aspect': `${COVERAGE_MAP.width} / ${COVERAGE_MAP.height}`, '--coverage-mobile-aspect': `${COVERAGE_MOBILE_VIEW.width} / ${COVERAGE_MOBILE_VIEW.height}` } as React.CSSProperties}>
           <picture>
-            <source media="(max-width:600px)" srcSet="/kraken-contact/assets/coverage-region-mobile.svg" width={COVERAGE_MOBILE_VIEW.width} height={COVERAGE_MOBILE_VIEW.height} />
+            <source media="(max-width:600px)" srcSet={mapVisible ? '/kraken-contact/assets/coverage-region-mobile.svg' : undefined} width={COVERAGE_MOBILE_VIEW.width} height={COVERAGE_MOBILE_VIEW.height} />
             <img
-              src="/kraken-contact/assets/coverage-region.svg"
-              alt={labels.accessibleLabel}
+              src={mapVisible ? '/kraken-contact/assets/coverage-region.svg' : '/kraken-contact/assets/coverage-placeholder.svg'}
+              alt={mapVisible ? labels.accessibleLabel : ''}
               width={COVERAGE_MAP.width}
               height={COVERAGE_MAP.height}
               loading="lazy"
               decoding="async"
             />
           </picture>
+          <noscript><picture className="kr-contact-coverage-fallback">
+            <source media="(max-width:600px)" srcSet="/kraken-contact/assets/coverage-region-mobile.svg" />
+            <img src="/kraken-contact/assets/coverage-region.svg" alt={labels.accessibleLabel} width={COVERAGE_MAP.width} height={COVERAGE_MAP.height} loading="lazy" decoding="async" />
+          </picture></noscript>
           {COVERAGE_REGIONS.map(region => {
             const point = projectCoverageCoordinate(region.coordinates);
             return (

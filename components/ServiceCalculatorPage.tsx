@@ -36,7 +36,8 @@ import { monthlyBillingPeriod, isMonthlySelection } from '../src/booking/fullPre
 import { priceSummaryPeriod, type PriceSummaryBilling } from '../src/booking/priceSummary';
 import { operatorCopy } from '../src/booking/operatorCopy';
 import { safeOperatorPaymentLink } from '../src/booking/operatorUi';
-import type { ResolvedPostcodeLocality } from '../src/booking/postcodeLocation';
+import { normalizeLocalityLabel, type ResolvedPostcodeLocality } from '../src/booking/postcodeLocation';
+import { onlineCheckoutOffered, paymentMethodsSentence } from '../src/config/payment-methods';
 import CalculatorPostcodeCheck from './CalculatorPostcodeCheck';
 import CustomerReviews from './home/CustomerReviews';
 import { checkoutErrorKey, paymentUiState } from '../src/booking/paymentUi';
@@ -282,6 +283,7 @@ function PriceSummary({ quote, text, language, money, hasSelection = false, bill
     </CalculatorPriceSurface>
     {period.scope === 'month' && period.visits && typeof period.perVisitCents === 'number' && <p className="kr-calc-price-note">{text('monthlyPriceBasis',{visits:period.visits,price:money(period.perVisitCents)})}</p>}
     {quote && <p className="kr-calc-final-price">{pricingUiText(language, 'finalPrice')}</p>}
+    {quote && <p className="kr-calc-payment-method-note">{paymentMethodsSentence(language)}</p>}
     {!quote && <p className="kr-calc-empty"><ClipboardList aria-hidden="true" />{text(hasSelection ? 'checkRequired' : 'selectToStart')}</p>}
     {quote && <p className="kr-calc-price-note"><Info aria-hidden="true" />{from ? pricingUiText(language, 'fromHint') : estimated ? pricingUiText(language, 'estimateHint') : text(manual ? 'manualPrice' : 'fixedForScope')}</p>}
     {!!quote?.lines.length && <details className="kr-calc-summary-details" open={breakdownOpen} onToggle={event => setBreakdownOpen(event.currentTarget.open)}><summary>{text(breakdownOpen ? 'hideBreakdown' : 'showBreakdown')}<ChevronDown aria-hidden="true" /></summary><ul className="kr-calc-lines" aria-label={text('selectedExtras')}>
@@ -321,7 +323,7 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
   const [unsupportedIntent, setUnsupportedIntent] = useState(Boolean(entry.raw && !entry.service));
   const intentHandled = useRef(Boolean(restoredDraft) || entry.source !== 'none');
   const legacyCart = Array.isArray(cart) ? cart : [];
-  const [customer, setCustomer] = useState<Customer>(() => ({ ...emptyCustomer, ...restoredDraft?.customer }));
+  const [customer, setCustomer] = useState<Customer>(() => ({ ...emptyCustomer, ...restoredDraft?.customer, city: normalizeLocalityLabel(restoredDraft?.customer?.city || '') }));
   const [requestedDate, setRequestedDate] = useState(restoredDraft?.requestedDate || '');
   const [requestedTime, setRequestedTime] = useState(restoredDraft?.requestedTime || BUSINESS_HOURS.opens);
   const [notes, setNotes] = useState(restoredDraft?.notes || '');
@@ -493,7 +495,8 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [preview, recoveryAccess, selection, wizardStep, booking, bookingAccess, guidePreferences]);
   const manualReview = Boolean(quote && (quote.totalCents === null || quote.manualReviewReasons.length));
-  const { checkoutHasExpired, holdHasExpired, canOpenCheckout, nextUpdateAt } = paymentUiState(booking, paymentClock);
+  const { checkoutHasExpired, holdHasExpired, canOpenCheckout: technicallyCanOpenCheckout, nextUpdateAt } = paymentUiState(booking, paymentClock);
+  const canOpenCheckout = technicallyCanOpenCheckout && (preview || onlineCheckoutOffered(config?.mode));
 
   useEffect(() => {
     const now = Date.now();
@@ -642,7 +645,7 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
     setKaiSummary(Object.keys(applied.remainingFields).length ? { ...transfer.draft, fields:applied.remainingFields } : null);
     touchedSelection.current = new Set(applied.touchedSelection || []);
     intentHandled.current = true;
-    setChoice(applied.choice); setSelection(applied.selection); setCustomer(applied.customer);
+    setChoice(applied.choice); setSelection(applied.selection); setCustomer({ ...applied.customer, city: normalizeLocalityLabel(applied.customer.city) });
     setRequestedDate(applied.requestedDate); setNotes(applied.notes); setKaiConflicts(applied.conflicts);
     setWizardStep(0); setLegacyImported(false); setUnsupportedIntent(false); setTermsAccepted(false); setError(''); setFieldErrors({});
     // Bring the populated controls and their existing live price summary into view.
@@ -686,7 +689,7 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
     setCustomer(current => {
       if (current.postalCode !== place.postalCode || current.city.trim() && current.city !== previousAuto?.locality) return current;
       autofilledLocality.current = place;
-      return { ...current, city: place.locality };
+      return { ...current, city: normalizeLocalityLabel(place.locality) };
     });
     setTermsAccepted(false);
   };
@@ -977,7 +980,7 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
       </>;
       case 'endOfTenancy': return <>
         <div className="kr-calc-fields">
-          <div className="kr-calc-field"><label htmlFor="kr-calc-mode">{text('billingMode')}</label>
+          <div className="kr-calc-field kr-calc-billing-field"><label htmlFor="kr-calc-mode">{text('billingMode')}</label>
             <select id="kr-calc-mode" value={selection.mode} onChange={event => updateSelection({ mode: event.target.value })}><option value="fixed">{text('fixed')}</option><option value="hourly">{text('hourly')} · {money(pricingConfig.endOfTenancy.hourly.rateCents)}/h</option></select>
           </div>
           <div className="kr-calc-field"><label htmlFor="kr-calc-property-type">{text('propertyType')}</label><select id="kr-calc-property-type" value={selection.propertyType} onChange={event => updateSelection({ propertyType: event.target.value })}><option value="apartment">{text('apartment')}</option><option value="house">{text('house')}</option></select></div>
@@ -1077,6 +1080,13 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
     return <MovingGuide language={locale} preview={preview} service={service} customer={booking?.customer || customer} requestedDate={booking?.scheduling.date || requestedDate} appointmentConfirmed={booking?.scheduling.status==='confirmed'} initialPreferences={guidePreferences} onPreferencesChange={setGuidePreferences} presentation={presentation} />;
   };
 
+  const reviewSelection = (selection?.service === 'moving' && selection.cleaning ? selection.cleaning : selection) as unknown as Record<string, unknown> | null;
+  const reviewFacts = [['rooms', 'rooms', ''], ['areaM2', 'area', 'm²'], ['bathrooms', 'bathrooms', ''], ['hours', 'hours', 'h']]
+    .filter(([key]) => key !== 'hours' || reviewSelection?.service === 'regular' || reviewSelection?.mode === 'hourly')
+    .filter(([key]) => key !== 'areaM2' || reviewSelection?.service !== 'construction' || reviewSelection?.mode !== 'hourly')
+    .filter(([key]) => typeof reviewSelection?.[key] === 'number' && Number.isFinite(reviewSelection[key]))
+    .map(([key, label, unit]) => ({ key, label: text(label), value: `${Number(reviewSelection![key]).toLocaleString(locale)}${unit ? ` ${unit}` : ''}` }));
+
   return <main id="main" className="kr-service-calculator" lang={language}>
     <div className="kr-calc-shell">
       <header className="kr-calc-intro">
@@ -1103,7 +1113,6 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
         {communicationPreferenceDiffers(locale,booking?.language || recoveryEmailLanguage) && <><p>{communicationCopy[locale].note}</p><button type="button" className="kr-calc-secondary" disabled={changingEmailLanguage} onClick={()=>void changeCommunicationLanguage()}>{changingEmailLanguage?<LoaderCircle className="kr-calc-spin" aria-hidden="true"/>:null}{communicationCopy[locale].use}</button></>}
         {emailLanguageNotice && <p role={emailLanguageNotice==='error'?'alert':'status'}>{communicationCopy[locale][emailLanguageNotice]}</p>}
       </section>}
-      {!preview && !bookingAccess && !booking && !bookingEntryPending && !returnMissing && !recoveryLoading && <details className="kr-calc-access-tools" style={{ marginBottom:24 }}><summary className="kr-calc-text-button" style={{ minHeight:44 }}>{accessRecoveryText(locale,'title')}</summary><BookingAccessRecovery language={locale} onRecovered={recoverBookingAccess} /></details>}
       {!bookingAccess && !booking && !bookingEntryPending && !returnMissing && !recoveryLoading && <>
         {unsupportedIntent && <p className="kr-calc-alert" role="status">{text('unsupportedIntent')}</p>}
         {wizardStep === 0 && legacyCart.length > 0 && <section className="kr-calc-card" style={{ marginBottom: 24 }} aria-labelledby="kr-calc-legacy-title"><h2 id="kr-calc-legacy-title" className="kr-calc-subtitle" style={{ marginTop: 0 }}>{text('previousBasket', { count: legacyCart.length })}</h2><p className="kr-calc-section-hint" style={{ marginTop: 0 }}>{text('previousBasketHint')}</p>
@@ -1138,7 +1147,7 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
               <div className="kr-calc-section-title"><CalendarDays aria-hidden="true" /><h3>{text(needsReschedule ? 'appointmentReschedule' : holdHasExpired ? 'holdExpiredTitle' : booking.scheduling.status === 'confirmed' ? 'appointmentConfirmed' : held ? 'appointmentHeld' : 'appointmentRequested')}</h3></div>
               {!needsReschedule && <div className="kr-calc-appointment"><strong>{booking.scheduling.date ? new Intl.DateTimeFormat(locale === 'de' ? 'de-CH' : locale, { dateStyle: 'full', timeZone: BUSINESS_HOURS.timeZone }).format(new Date(`${booking.scheduling.date}T12:00:00Z`)) : '—'}</strong><span>{booking.scheduling.time || '—'}{booking.scheduling.endTime ? `–${booking.scheduling.endTime}` : ''} · {text('swissTime')}</span></div>}
               {booking.scopeNotes && <div className="kr-calc-scope-notes"><h4>{text('selectedExtras')}</h4><p>{booking.scopeNotes}</p></div>}
-              {(booking.customer || customer.address) && <div className="kr-calc-address"><MapPin aria-hidden="true" /><div><h4>{text('serviceAddress')}</h4><p>{booking.customer?.address || customer.address}<br />{booking.customer?.postalCode || customer.postalCode} {booking.customer?.city || customer.city}</p></div></div>}
+              {(booking.customer || customer.address) && <div className="kr-calc-address"><MapPin aria-hidden="true" /><div><h4>{text('serviceAddress')}</h4><p>{booking.customer?.address || customer.address}<br />{booking.customer?.postalCode || customer.postalCode} {normalizeLocalityLabel(booking.customer?.city || customer.city)}</p></div></div>}
               {emailStatusKey && <p className="kr-calc-email-state" role="status"><Mail aria-hidden="true" />{text(emailStatusKey)}</p>}
               {!preview && <button type="button" className="kr-calc-secondary" onClick={() => { void refreshStatus(); }} disabled={loadingStatus}>{loadingStatus && <LoaderCircle className="kr-calc-spin" aria-hidden="true" />}{text('refresh')}</button>}
             </section>
@@ -1195,7 +1204,7 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
                   <div className="kr-calc-fields">
                     <div className="kr-calc-field kr-calc-wide"><label htmlFor="kr-calc-address">{text('address')}</label><input id="kr-calc-address" {...fieldAttributes('kr-calc-address')} name="street-address" autoComplete="street-address" required minLength={3} maxLength={180} value={customer.address} onChange={event => updateCustomer('address', event.target.value)} />{inlineFieldError('kr-calc-address')}</div>
                     <div className="kr-calc-field"><label htmlFor="kr-calc-postal">{text('postalCode')}</label><input id="kr-calc-postal" {...fieldAttributes('kr-calc-postal')} name="postal-code" autoComplete="postal-code" inputMode="numeric" pattern="[0-9]{4}" required maxLength={4} value={customer.postalCode} onChange={event => updateCustomer('postalCode', event.target.value)} />{inlineFieldError('kr-calc-postal')}</div>
-                    <div className="kr-calc-field"><label htmlFor="kr-calc-city">{text('city')}</label><input id="kr-calc-city" {...fieldAttributes('kr-calc-city')} name="address-level2" autoComplete="address-level2" required minLength={2} maxLength={100} value={customer.city} onChange={event => updateCustomer('city', event.target.value)} />{inlineFieldError('kr-calc-city')}</div>
+                    <div className="kr-calc-field"><label htmlFor="kr-calc-city">{text('city')}</label><input id="kr-calc-city" {...fieldAttributes('kr-calc-city')} name="address-level2" autoComplete="address-level2" required minLength={2} maxLength={100} value={customer.city} onChange={event => updateCustomer('city', event.target.value)} onBlur={event => { const normalized = normalizeLocalityLabel(event.currentTarget.value); if (normalized !== customer.city) updateCustomer('city', normalized); }} />{inlineFieldError('kr-calc-city')}</div>
                     <div className="kr-calc-field"><label htmlFor="kr-calc-date">{text('requestedDate')}</label><input id="kr-calc-date" {...fieldAttributes('kr-calc-date')} name="requestedDate" type="date" required min={today} max={localToday(new Date(Date.now() + 366 * 86400000))} value={requestedDate} onChange={event => { setRequestedDate(event.target.value); setTermsAccepted(false); setError(''); }} />{inlineFieldError('kr-calc-date')}</div>
                     <div className="kr-calc-field"><label htmlFor="kr-calc-time">{text('requestedTime')}</label><input id="kr-calc-time" {...fieldAttributes('kr-calc-time')} name="requestedTime" type="time" required min={BUSINESS_HOURS.opens} max={BUSINESS_HOURS.closes} step={900} value={requestedTime} onChange={event => { setRequestedTime(event.target.value); setTermsAccepted(false); setError(''); }} />{inlineFieldError('kr-calc-time')}</div>
                   </div>{areaReviewPanel}<p className="kr-calc-inline-note"><CalendarDays aria-hidden="true" />{text('dateHint')}</p>
@@ -1213,14 +1222,15 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
                 <div className="kr-calc-review-summary-grid">
                 <article className="kr-calc-review-block"><header><h3><KrakenServiceIcon name={choice || 'regular'} size={36} />{text('summaryService')}</h3><button type="button" className="kr-calc-text-button kr-calc-edit-button" aria-label={`${text('editSelection')}: ${text('summaryService')}`} onClick={() => navigateStep(0)}><Pencil aria-hidden="true" /><span className="kr-calc-sr-only">{text('editSelection')}</span></button></header>
                   <p className="kr-calc-review-service">{choice ? text(choice) : ''}{selection?.service === 'regular' && <span> · {text(selection.frequency)}</span>}</p>
-                  <details className="kr-calc-review-price-lines"><summary>{text('showBreakdown')}</summary><ul className="kr-calc-review-lines">{quote?.lines.map(line => <li key={line.id}><span>{bookingLineLabel(locale, line)}<small>{line.quantity.toLocaleString(locale)} {line.unit === 'hour' ? 'h' : line.unit === 'm2' ? 'm²' : line.unit === 'm3' ? 'm³' : '×'}</small></span><strong>{money(line.totalCents)}</strong></li>)}</ul>
+                  {!!reviewFacts.length && <dl className="kr-calc-review-facts">{reviewFacts.map(fact => <div key={fact.key}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>)}</dl>}
+                  <details className="kr-calc-review-price-lines" open><summary>{text('selectedExtras')}</summary><ul className="kr-calc-review-lines">{quote?.lines.map(line => <li key={line.id}><span>{bookingLineLabel(locale, line)}<small>{line.quantity.toLocaleString(locale)} {line.unit === 'hour' ? 'h' : line.unit === 'm2' ? 'm²' : line.unit === 'm3' ? 'm³' : '×'}</small></span><strong>{money(line.totalCents)}</strong></li>)}</ul>
                   {selection?.service === 'moving' && selection.details && <p className="kr-calc-review-notes">{selection.details}</p>}
                   {quote?.notices.map(notice => <p key={notice.code} className="kr-calc-hint">{text(`notice.${notice.code}`)}</p>)}
                   {quote?.manualReviewReasons.map(notice => <p key={notice.code} className="kr-calc-hint">{text(`notice.${notice.code}`)}</p>)}
                   <p className="kr-calc-hint">{quote?.priceType === 'estimate' ? pricingText('estimateHint') : quote?.priceType === 'from' ? pricingText('fromHint') : text(manualReview ? 'manualPrice' : 'scopeFixed')}</p></details>
                 </article>
-                <article className="kr-calc-review-block"><header><h3><MapPin aria-hidden="true" />{text('reviewAppointment')}</h3><button type="button" className="kr-calc-text-button kr-calc-edit-button" aria-label={`${text('editSelection')}: ${text('reviewAppointment')}`} onClick={() => navigateStep(1)}><Pencil aria-hidden="true" /><span className="kr-calc-sr-only">{text('editSelection')}</span></button></header><p>{customer.address}<br />{customer.postalCode} {customer.city}</p><p><strong>{reviewDate}</strong><br />{requestedTime} · {text('swissTime')}</p><span className="kr-calc-review-status">{text('appointmentRequested')}</span></article>
-                <article className="kr-calc-review-block"><header><h3><Mail aria-hidden="true" />{text('reviewContact')}</h3><button type="button" className="kr-calc-text-button kr-calc-edit-button" aria-label={`${text('editSelection')}: ${text('reviewContact')}`} onClick={() => navigateStep(1)}><Pencil aria-hidden="true" /><span className="kr-calc-sr-only">{text('editSelection')}</span></button></header><p><strong>{customer.name}</strong><br />{customer.email}<br />{customer.phone}</p>{notes.trim() && <details><summary>{text('notes')}</summary><p className="kr-calc-review-notes">{notes}</p></details>}</article>
+                <article className="kr-calc-review-block"><header><h3><MapPin aria-hidden="true" />{text('reviewAppointment')}</h3><button type="button" className="kr-calc-text-button kr-calc-edit-button" aria-label={`${text('editSelection')}: ${text('reviewAppointment')}`} onClick={() => navigateStep(1)}><Pencil aria-hidden="true" /><span className="kr-calc-sr-only">{text('editSelection')}</span></button></header><p>{customer.address}<br />{customer.postalCode} {normalizeLocalityLabel(customer.city)}</p><p><strong>{reviewDate}</strong><br />{requestedTime} · {text('swissTime')}</p><span className="kr-calc-review-status">{text('appointmentRequested')}</span></article>
+                <article className="kr-calc-review-block"><header><h3><Mail aria-hidden="true" />{text('reviewContact')}</h3><button type="button" className="kr-calc-text-button kr-calc-edit-button" aria-label={`${text('editSelection')}: ${text('reviewContact')}`} onClick={() => navigateStep(1)}><Pencil aria-hidden="true" /><span className="kr-calc-sr-only">{text('editSelection')}</span></button></header><p><strong>{customer.name}</strong><br />{customer.email}<br />{customer.phone}</p>{notes.trim() && <div className="kr-calc-review-customer-note"><h4>{text('notes')}</h4><p className="kr-calc-review-notes">{notes}</p></div>}</article>
                 </div>
                 {areaReviewPanel}
                 <BookingTermsSummary language={locale} selection={selection} quote={quote || undefined} compact />
@@ -1242,7 +1252,6 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
               {choice && <div className="kr-calc-summary-selection"><KrakenServiceIcon name={choice || 'regular'} size={36} /><span>{text(choice)}</span></div>}
               <PriceSummary quote={quote} text={text} language={locale} money={money} hasSelection={Boolean(selection)} billing={isMonthlySelection(selection) ? {mode:'monthly'} : undefined} />
               <CustomerReviews language={locale} />
-              {quote && <p className="kr-calc-payment-method-note">{text('paymentBeforeService')}</p>}
               {selection?.service === 'regular' && selection.cleaningKind !== 'deep' && selection.frequency !== 'once' && <p className="kr-calc-payment-method-note">{text('monthlyPaymentNote')}</p>}
               <button type="button" className="kr-calc-secondary kr-calc-inline-kai" aria-haspopup="dialog" aria-controls="kai-assistant" onClick={event => requestKaiOpen(choice === 'endOfTenancy' ? 'end' : choice === 'construction' ? null : choice, event.currentTarget)}>{text('askKai')}</button>
               {CONFIRMATION_WINDOW_COPY[locale] && <p className="kr-calc-request-note">{CONFIRMATION_WINDOW_COPY[locale]}</p>}
@@ -1257,6 +1266,7 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
           </div>
           <div className="kr-calc-mobile-bar"><CalculatorPriceSurface className="kr-calc-mobile-price" amount={liveAmount}><span>{quote?.priceType === 'estimate' ? pricingText('estimate') : quote?.priceType === 'from' ? pricingText('fromLabel') : text('currentTotal')}</span><strong>{liveTotal}</strong><small>{pricingText('finalPrice')}</small></CalculatorPriceSurface><button type="button" className="kr-calc-primary" disabled={submitting || (wizardStep === 0 && !selection)} aria-controls={wizardStep === 2 ? 'kr-calc-final-consent' : 'kr-calc-step-title'} onClick={wizardStep === 2 ? focusConsent : nextStep}>{text(wizardStep === 2 ? 'stepReview' : 'nextStep')}</button></div>
         </form>
+      {!preview && !bookingAccess && !booking && !bookingEntryPending && !returnMissing && !recoveryLoading && <details className="kr-calc-access-tools" style={{ marginTop:24 }}><summary className="kr-calc-text-button" style={{ minHeight:44 }}>{accessRecoveryText(locale,'title')}</summary><BookingAccessRecovery language={locale} onRecovered={recoverBookingAccess} /></details>}
       </>}
     </div>
     <KrakenJourney phase={journeyPhase} language={locale} demo={preview} booking={booking} onClose={()=>setJourneyPhase(null)} onEmail={preview?()=>{setJourneyPhase(null);setJourneyEmail('receipt');}:undefined}>{journeyPhase==='success'&&guide('button')}</KrakenJourney>

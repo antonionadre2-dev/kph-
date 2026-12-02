@@ -285,12 +285,12 @@ const copy: Record<string, CopyRow> = {
   receivedBody: ['Wir prüfen Ihren Wunschtermin und melden uns persönlich. Bezahlt ist noch nichts.', 'We’ll check your preferred appointment and get back to you personally. Nothing has been paid yet.', "Revisaremos la fecha que prefiere y le responderemos personalmente. Todavía no ha pagado nada.", 'Nous vérifions le créneau souhaité et vous répondons personnellement. Rien n’a encore été payé.', 'Verifichiamo la data desiderata e le rispondiamo personalmente. Non è stato ancora pagato nulla.', 'Vamos verificar a data pretendida e responder-lhe pessoalmente. Ainda não foi pago nada.'],
   heldTitle: ['Ihr Termin ist vorbereitet.', 'Your appointment is ready.', "Su cita está preparada.", 'Votre rendez-vous est prêt.', "Il suo appuntamento è pronto.", 'A sua data está preparada.'],
   paymentNextStep: [
-    'Sobald Kraken den Umfang und die Terminverfügbarkeit persönlich bestätigt hat, öffnen Sie diese Übersicht erneut und wählen Sie «Status aktualisieren». Wenn die Zahlung freigegeben ist, erscheint hier der Zahlungsbereich.',
-    'Once Kraken has personally confirmed the scope and appointment availability, return to this summary and select “Refresh status”. The payment section will appear here when payment is available.',
-    'Cuando Kraken le confirme personalmente el servicio y la disponibilidad de la cita, vuelva a este resumen y pulse «Actualizar estado». Si el pago está habilitado, aquí aparecerá la sección de pago.',
-    'Lorsque Kraken vous aura confirmé personnellement les prestations et la disponibilité du rendez-vous, revenez à ce récapitulatif et choisissez « Actualiser le statut ». La section de paiement apparaîtra ici lorsque le paiement sera disponible.',
-    'Dopo che Kraken le avrà confermato personalmente i servizi e la disponibilità della data, torni a questo riepilogo e selezioni «Aggiorni lo stato». Quando il pagamento sarà disponibile, la relativa sezione apparirà qui.',
-    'Depois de a Kraken confirmar pessoalmente o serviço e a disponibilidade da data, volte a este resumo e selecione «Atualizar estado». A secção de pagamento aparecerá aqui quando o pagamento estiver disponível.',
+    'So geht es weiter: Wir prüfen Ihren Wunschtermin und melden uns per E-Mail. Mit der Bestätigung erhalten Sie den Zahlungslink. Heute bezahlen Sie nichts.',
+    'What happens next: We check your preferred appointment and contact you by email. Your confirmation includes the payment link. You pay nothing today.',
+    'Próximos pasos: Revisamos la fecha que prefiere y le respondemos por correo electrónico. Con la confirmación recibirá el enlace de pago. Hoy no paga nada.',
+    'La suite : nous vérifions le créneau souhaité et vous répondons par e-mail. La confirmation contient le lien de paiement. Vous ne payez rien aujourd’hui.',
+    'I prossimi passi: verifichiamo la data desiderata e le rispondiamo via email. Con la conferma riceverà il link di pagamento. Oggi non paga nulla.',
+    'Próximos passos: verificamos a data pretendida e respondemos por email. Com a confirmação receberá a ligação de pagamento. Hoje não paga nada.',
   ],
   paymentReadyStep: [
     'Prüfen Sie die Beträge und die Angaben zu Ihrem Auftrag. Bestätigen Sie dann die AGB mit dem Kontrollkästchen und wählen Sie den Zahlungsbutton. Sie werden zu Payrexx weitergeleitet.',

@@ -12,6 +12,7 @@ import {accountPrivateMetadata,loadAccountLocale,type AccountPrivateRoute} from 
 import {syncAccountHead} from '../src/account/private-head';
 import { LOCALE_LOCATION_EVENT, languageFromSearch, localizedNavigationUrl, type SiteLanguage } from '../src/locale';
 import Footer from './Footer';
+import MinimalAccountFooter from './account/MinimalAccountFooter';
 import { useAuth } from './Auth';
 import NotFoundPage from './NotFoundPage';
 
@@ -47,6 +48,7 @@ const SeoServiceCityPage = lazyWithRetry(() => import('./SeoServiceCityPage'));
 const AboutPage = lazyWithRetry(() => import('./about/ApprovedAbout'));
 const ApprovedServices = lazyWithRetry(() => import('./services/ApprovedServices'));
 const MovingServicesPage = lazyWithRetry(() => import('./home/MovingServicesPage'));
+const TenancyGuidePage = lazyWithRetry(() => import('./TenancyGuidePage'));
 const LoginPage = lazyWithRetry(() => import('./LoginPage'));
 const RegisterPage = lazyWithRetry(() => import('./RegisterPage'));
 const KrakenAuthActionPage = lazyWithRetry(() => import('./account/KrakenAuthActionPage'));
@@ -193,6 +195,8 @@ const PAGE_TO_PATH_MAP: Record<string, string> = {
   'dashboard': '/dashboard',
   'admin': '/admin',
   'review-invite': '/reviews',
+  'tenancy-hub': '/umzugsreinigung',
+  'tenancy-checklist': '/ratgeber/wohnungsabgabe-zuerich-checkliste',
 };
 
 
@@ -341,6 +345,10 @@ const App: React.FC = () => {
               return <ApprovedServices onNavigate={handleNavigate} />;
             case 'moving-services':
               return <MovingServicesPage onNavigate={handleNavigate} />;
+            case 'tenancy-hub':
+              return <TenancyGuidePage />;
+            case 'tenancy-checklist':
+              return <TenancyGuidePage guide />;
             case 'review-invite':
               return <ReviewInvitePage onNavigate={handleNavigate} />;
             case 'redirecting':
@@ -404,7 +412,7 @@ const App: React.FC = () => {
   const isReviewPage = page === 'review-invite';
   const isEmailActionPage = page === 'auth-action';
   const isAccountPage = ['login','register','dashboard','admin','customer-access','auth-action'].includes(page);
-  const isLocalSeo = ['region-hub', 'municipality-page', 'coverage-hub', 'seo-landing'].includes(page);
+  const isLocalSeo = ['region-hub', 'municipality-page', 'coverage-hub', 'seo-landing','tenancy-hub','tenancy-checklist'].includes(page);
   const isApprovedHome = isLocalSeo || ['home', 'approved-services', 'moving-services', 'about', 'kontakt', 'consultation', 'calculator-demo', 'customer-access'].includes(page);
 
   return (
@@ -418,7 +426,7 @@ const App: React.FC = () => {
       {!isReviewPage && !isApprovedHome && !isAccountPage && <Header onNavigate={handleNavigate} currentPage={page as any} />}
       {isLocalSeo && <div className="kraken-home"><ApprovedHeader onNavigate={handleNavigate} page="local" /></div>}
       {isAccountPage ? <AccountLocaleBoundary language={language}>{renderPage()}</AccountLocaleBoundary> : renderPage()}
-      {!isEmailActionPage && (page!=='dashboard'||dashboardReady) && <Footer onNavigate={handleNavigate} contactPage={page === 'kontakt'} />}
+      {page==='login'||page==='register' ? <MinimalAccountFooter/> : !isEmailActionPage && (page!=='dashboard'||dashboardReady) && <Footer onNavigate={handleNavigate} contactPage={page === 'kontakt'} />}
       {mounted && !isReviewPage && !isEmailActionPage && (
         <Suspense fallback={null}>
           <CookieConsent onNavigate={handleNavigate} />

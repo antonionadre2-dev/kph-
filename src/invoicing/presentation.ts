@@ -2,6 +2,7 @@ import type { BookingInvoice, BookingInvoicePaymentDetails } from './types';
 import type { Booking, Checkout, DashboardData } from '../dashboard/types';
 import { canPay } from '../dashboard/domain';
 import { BookingInvoiceClientError } from './client';
+import { onlineCheckoutOffered } from '../config/payment-methods';
 
 /** A stale bank/QR response must disappear after a change to its invoice or payment state. */
 export function invoicePaymentFingerprint(invoice: BookingInvoice): string {
@@ -14,7 +15,7 @@ export function invoicePaymentPresentation(details: BookingInvoicePaymentDetails
 }
 
 export function invoiceCanUseBookingCheckout(invoice: BookingInvoice, booking: Booking | undefined, capabilities: DashboardData['capabilities']): boolean {
-  return Boolean(booking && invoice.canCheckout && capabilities?.payments === true && capabilities.paymentReady === true
+  return Boolean(booking && invoice.canCheckout && onlineCheckoutOffered(invoice.test ? 'test' : 'live') && capabilities?.payments === true && capabilities.paymentReady === true
     && invoice.bookingId === booking.id && invoice.customerId === booking.customerId && invoice.bookingRevision === booking.revision
     && invoice.test === booking.isTest && invoice.totalCents === booking.confirmedPrice?.totalCents
     && !invoice.payment && !invoice.paymentProof && !invoice.paymentReviewCode && ['open', 'overdue'].includes(invoice.status) && !booking.legacy && canPay(booking));

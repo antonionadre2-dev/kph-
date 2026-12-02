@@ -7,6 +7,7 @@ import { initDeferredHomeMedia } from './deferred-media';
 import { homeText, normalizeHomeLanguage } from './homeTranslations';
 import { publicHref } from '../../src/routing/site-paths';
 import { getMovingPageCopy } from '../../src/home/moving-copy';
+import {paymentMethodsSentence} from '../../src/config/payment-methods';
 import './approved-home.css';
 import './responsive-fixes.css';
 import './home-language.css';
@@ -34,6 +35,7 @@ export default function MovingServicesPage({ onNavigate }: { onNavigate: (path: 
         <p className="eyebrow">{t('Kleine Umzüge')}</p>
         <h1 id="moving-page-title">{copy.h1}</h1>
         <p>{copy.intro}</p>
+        <p className="moving-payment-note">{paymentMethodsSentence(locale)}</p>
         <a className="button button-navy kr-button kr-button--primary" href={quoteHref}>{t('Umzug berechnen')}</a>
       </section>
       <svg className="icon-definitions" aria-hidden="true"><defs>

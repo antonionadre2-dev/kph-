@@ -7,6 +7,7 @@ import { normalizeHomeLanguage } from '../../components/home/homeTranslations.ts
 import { localText } from './local-translations.ts';
 import { getApprovedPageMetadata } from './local-metadata.ts';
 import { getEndOfTenancyMetadata } from './end-of-tenancy-metadata.ts';
+import { concisePublicMetadata } from './editorial-metadata.ts';
 
 export const LOCAL_CITIES = [
   { id: 'schaffhausen', municipalitySlug: 'schaffhausen', regionId: 'schaffhausen', name: 'Schaffhausen', regionPath: '/reinigung/kanton-schaffhausen' },
@@ -111,5 +112,5 @@ export function getLocalSeoDescriptor(pathname: string, language: string = 'de')
         : 'Reinigung oder kleinen Umzug für Ihre Adresse in {city} anfragen. Senden Sie Aufgabe und Wunschdatum; Verfügbarkeit und Umfang werden persönlich geprüft.';
   const moving = getPublicPriceOffers().find(offer => offer.service === 'moving')!;
   const description = service?.calculatorService === 'moving' ? publicPriceText(language, 'movingMeta', { city: name, price: 'CHF ' + (moving.hourlyRateCents! / 100), hours: String(moving.minimumHours), travel: 'CHF ' + (pricingConfig.moving.travelCents / 100), vat: publicPriceText(language, 'vat') }) : t(descriptionSource).replace('{city}', name);
-  return { title: `${h1} | Kraken PFM`, h1, description, indexable, route };
+  return { ...concisePublicMetadata(pathname,language,{title:`${h1} | Kraken PFM`,description}), h1, indexable, route };
 }

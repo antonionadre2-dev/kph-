@@ -1,0 +1,49 @@
+/* The complete menu folds before translated labels or the account entry clip. */
+:root .kraken-home .site-header.kr-audit-header .header-inner { display:flex; align-items:center; justify-content:space-between; gap:16px; width:calc(100% - 48px); max-width:1440px; min-height:76px; padding-block:8px; }
+:root .kraken-home .site-header.kr-audit-header .brand-lockup { width:auto; flex:0 1 auto; min-width:0; flex-direction:row; align-items:center; }
+:root .kraken-home .site-header.kr-audit-header .header-actions { display:flex; flex:none; width:auto; align-items:center; gap:12px; margin:0; }
+:root .kraken-home .site-header.kr-audit-header .kr-account-entry-menu { min-width:164px; max-width:none; width:auto; margin:0; }
+:root .kraken-home .site-header.kr-audit-header .ka-account-label,
+:root .kraken-home .site-header.kr-audit-header .kr-account-entry-label { max-inline-size:none; overflow:visible; text-overflow:clip; white-space:nowrap; }
+:root .kraken-home .site-header.kr-audit-header .desktop-nav { gap:16px; flex:none; }
+:root .kraken-home .site-header.kr-audit-header .desktop-nav a { white-space:nowrap; min-height:44px; display:inline-flex; align-items:center; }
+:root .kraken-home .site-header.kr-audit-header .mobile-nav a,
+:root .kraken-home .site-header.kr-audit-header .mobile-nav button { display:flex; align-items:center; min-height:44px; }
+.kr-audit-header .mobile-account-links,.kr-audit-header .mobile-direct-contact { border-top:1px solid #d8e4ec; margin-top:10px; padding-top:10px; }
+.kr-audit-header .mobile-direct-contact { display:flex; flex-wrap:wrap; gap:4px 20px; }
+@media(min-width:761px) {
+  :root .kraken-home .site-header.kr-audit-header .header-actions>:is(.kr-account-entry,.kr-account-entry-menu) { inline-size:184px; min-inline-size:184px; max-inline-size:184px; block-size:46px; min-block-size:46px; }
+  :root .kraken-home .site-header.kr-audit-header .header-actions .ka-account-trigger { block-size:46px; min-block-size:46px; }
+}
+@media(max-width:1599px) {
+  :root .kraken-home .site-header.kr-audit-header .desktop-nav { display:none; }
+  :root .kraken-home .site-header.kr-audit-header .menu-toggle { display:grid; place-items:center; width:44px; height:44px; min-width:44px; }
+  :root .kraken-home .site-header.kr-audit-header .mobile-nav:not([hidden]) { display:block; }
+}
+@media(min-width:1600px) {
+  :root .kraken-home .site-header.kr-audit-header .desktop-nav { display:flex; }
+  :root .kraken-home .site-header.kr-audit-header .menu-toggle,
+  :root .kraken-home .site-header.kr-audit-header .mobile-nav { display:none; }
+}
+@media(max-width:760px), (max-height:500px) and (max-width:980px) {
+  :root .kraken-home .site-header.kr-audit-header { --home-header-height:64px; min-height:64px; }
+  :root .kraken-home .site-header.kr-audit-header .header-contact-bar { display:none; }
+  :root .kraken-home .site-header.kr-audit-header .header-inner { display:flex; flex-wrap:nowrap; width:calc(100% - 24px); min-height:64px; gap:8px; padding-block:10px; }
+  :root .kraken-home .site-header.kr-audit-header .brand-lockup { flex:1 1 auto; width:auto; gap:0; }
+  :root .kraken-home .site-header.kr-audit-header .brand-logo { flex:none; width:96px; height:42px; }
+  :root .kraken-home .site-header.kr-audit-header .brand-logo img { width:96px; height:96px; top:-27px; }
+  :root .kraken-home .site-header.kr-audit-header .kr-brand-identity,
+  :root .kraken-home .site-header.kr-audit-header .kr-terms-header-company { display:none; }
+  :root .kraken-home .site-header.kr-audit-header .header-actions { gap:6px; }
+  :root .kraken-home .site-header.kr-audit-header .header-actions>:is(.kr-account-entry,.kr-account-entry-menu) { inline-size:44px; min-inline-size:44px; max-inline-size:44px; block-size:44px; min-block-size:44px; }
+  :root .kraken-home .site-header.kr-audit-header .header-actions .ka-account-trigger { block-size:44px; min-block-size:44px; }
+  :root .kraken-home .site-header.kr-audit-header .kr-account-entry-menu { min-width:44px; width:44px; }
+  :root .kraken-home .site-header.kr-audit-header .kr-account-entry,
+  :root .kraken-home .site-header.kr-audit-header .ka-account-trigger { display:grid; place-items:center; min-width:44px; width:44px; height:44px; min-height:44px; padding:5px; }
+  :root .kraken-home .site-header.kr-audit-header .header-actions :is(.ka-account-label,.kr-account-entry-label) { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+  :root .kraken-home .site-header.kr-audit-header .ka-chevron { display:none; }
+  :root .kraken-home .site-header.kr-audit-header .header-actions .kraken-account { min-inline-size:0; }
+  :root .kraken-home .site-header.kr-audit-header .ka-account-popover { inset-inline-start:auto; inset-inline-end:0; max-width:calc(100vw - 24px); }
+  :root .kraken-home .site-header.kr-audit-header .home-language-trigger { min-width:72px; min-height:44px; padding:8px; }
+  :root .kraken-home .site-header.kr-audit-header .mobile-nav { max-height:calc(100dvh - 64px); overflow:auto; }
+}

@@ -51,9 +51,9 @@ test('historical sitemap and router inventory has no unhandled URL or redirect c
   }
 });
 
-test('150 current URLs are 200 canonical, language-prefixed, reciprocal and free of legacy parameters', () => {
-  assert.equal(PUBLIC_BASE_PATHS.length, 25);
-  const urls = getSitemapUrls(); assert.equal(urls.length, 150);
+test('162 current URLs are 200 canonical, language-prefixed, reciprocal and free of legacy parameters', () => {
+  assert.equal(PUBLIC_BASE_PATHS.length, 27);
+  const urls = getSitemapUrls(); assert.equal(urls.length, 162);
   for (const url of urls) {
     assert.equal(new URL(url).search, '');
     assert.equal(getRouteDisposition(url).status, 200, url);
@@ -71,7 +71,7 @@ test('service offers use calculator amounts and genuine visible FAQs, excluding 
     const service = meta.structuredData.find(item => item['@type'] === 'Service')!;
     const faq = meta.structuredData.find(item => item['@type'] === 'FAQPage')!;
     assert.equal((service.offers as unknown[]).length, 5);
-    assert.equal((faq.mainEntity as unknown[]).length, 7);
+    assert.equal((faq.mainEntity as unknown[]).length, city==='zuerich'?4:7);
     assert.doesNotMatch(JSON.stringify(meta.structuredData), /AggregateRating|Review|ratingValue/);
     const windows = getPageSeo(publicHref('/fensterreinigung/' + city, language)).structuredData.find(item => item['@type'] === 'Service')!;
     assert.equal((windows.offers as {price: string}).price, (getPublicPriceOffers().find(offer => offer.service === 'windows')!.minimumCents! / 100).toFixed(2));

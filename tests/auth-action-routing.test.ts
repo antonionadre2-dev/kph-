@@ -64,7 +64,7 @@ test('action metadata is localized and private without publishing capabilities o
 
 test('authentication actions stay out of public sitemaps and canonical-language crawl paths', () => {
   const urls = getSitemapUrls(), robots = readFileSync(new URL('../public/robots.txt', import.meta.url), 'utf8');
-  assert.equal(urls.length, 150, 'Adding an account action does not create another public landing page');
+  assert.equal(urls.length, 162, 'Only the two reviewed public guides expand the public inventory; account actions stay excluded');
   assert.ok(urls.every(url => !new URL(url).pathname.includes('/auth')));
   for (const language of languages) {
     const prefix = language === 'de' ? '' : '/' + language;

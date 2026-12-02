@@ -11,6 +11,7 @@ import { calculateKaiQuote } from './kaiPricing.ts';
 import { kaiReplies } from './kaiReplies.ts';
 import { createGeminiProvider } from './kaiGemini.ts';
 import { businessHoursSentence } from '../src/config/business-hours.mjs';
+import {customerHelpTopic, customerHelpAnswer} from './kaiCustomerHelp.ts';
 
 export const KAI_DEFAULT_MODEL = 'gemini-3.5-flash-lite';
 const LANGUAGES = ['de', 'en', 'es', 'pt', 'it', 'fr'];
@@ -94,7 +95,7 @@ export function parseKaiRequest(input: unknown): KaiAssistantRequest {
   return { message: input.message.trim(), messages, draft, language: draft.language };
 }
 
-const priceQuestion = /\b(?:price|how much|cost|preis|kosten|kostet|prix|tarif|combien|precio|cuanto|cuesta|presupuesto|preco|quanto|custa|orcamento|prezzo|costo|costa|preventivo)\b/;
+const priceQuestion = /\b(?:price|how much|wie viel|wie teuer|cost|preis|kosten|kostet|prix|tarif|combien|precio|cuanto|cuesta|presupuesto|preco|quanto|custa|orcamento|prezzo|costo|costa|preventivo)\b/;
 const deferredPattern = /dont know|don't know|do not know|not sure|not yet|later|no date yet|noch nicht|weiss.{0,8}nicht|spater|no lo se|no se|todavia no|no tengo fecha|despues|nao sei|ainda nao|mais tarde|non lo so|piu tardi|je ne sais|pas encore|plus tard/;
 const required: Record<KaiService, KaiField[]> = {
   windows: ['city', 'windowsCount', 'windowType', 'windowAccess', 'date'],
@@ -142,14 +143,18 @@ const businessHoursQuestion = (text: string) => businessHoursQuestions.some(patt
 function guidedResponse(request: KaiAssistantRequest, draft: KaiDraft): KaiAssistantResponse {
   const copy = kaiCopy(request.language), replies = kaiReplies[request.language], text = fold(request.message);
   const missing = missingKaiFields(draft);
-  const topic = factTopic(text);
-  if (!topic && businessHoursQuestion(text)) return { message: businessHoursSentence(request.language), draft, missing, suggestions: [], actions: ['contact'], mode: 'guided', contactCard: true };
+  const detectedTopic = factTopic(text);
+  const topic = detectedTopic === 'payment' && priceQuestion.test(text) ? undefined : detectedTopic;
+  const helpTopic=['cancellation','insurance','guarantee'].includes(topic||'')?undefined:customerHelpTopic(request.message);
+  const explicitHuman=/(?:want|need|talk|speak|mit|mochte|bitte|quiero|hablar|quero|falar|vorrei|parlare|souhaite|parler).{0,35}(?:human|person|mitarbeiter|menschen|humano|pessoa|operador|operatore|quelqu.un)|(?:human|person|mitarbeiter|menschen|humano|pessoa|operador|operatore|quelqu.un).{0,25}(?:sprech|speak|hablar|falar|parlar|parler)/.test(text);
   const immediate = /baureinigung|post.?construction|fin de obra|pos.?obra|fine cantiere|fin de chantier/.test(text) ? replies.human
     : complaintKai(request.message) ? replies.apology
-    : humanKai(request.message) ? replies.human
+    : explicitHuman || humanKai(request.message) && !helpTopic ? replies.human
     : commercialKai(request.message) ? replies.privateOnly
     : outsideKaiArea(request.message) ? replies.outside : '';
   if (immediate) return { message: immediate, draft, missing, suggestions: [], actions: ['contact'], mode:'guided', contactCard:true };
+  if (!topic && businessHoursQuestion(text)) return { message: businessHoursSentence(request.language), draft, missing, suggestions: [], actions: ['contact'], mode: 'guided', contactCard: true };
+  if(helpTopic)return{...customerHelpAnswer(helpTopic,request.language,draft),draft,missing,suggestions:[],actions:helpTopic==='contact'?['contact']:[],mode:'guided'};
   const fact = topic ? getKaiFact(topic, request.language, draft.service) : undefined;
   if (fact && ['payment', 'cancellation', 'insurance'].includes(topic!)) return {
     message: fact.answer, draft, missing, suggestions: [],
@@ -257,7 +262,7 @@ export async function respondKai(input: unknown, options: KaiAssistantOptions = 
   // Prices, facts, scope and escalations are authoritative server answers, never model guesses.
   const newPricingFacts = ['rooms','area','hours','bathrooms','priorities'].some(key => extracted.fields[key as KaiField] !== request.draft.fields[key as KaiField]);
   if (fallback.quote && newPricingFacts || !extracted.service && /ziehe|ausziehen|moving out|me mudo/.test(fold(request.message))) return fallback;
-  if (fallback.contactCard || factTopic(fold(request.message)) || priceQuestion.test(fold(request.message)) || hasMonetaryContent(request.message) || discountKai(request.message)
+  if (fallback.contactCard || customerHelpTopic(request.message) || factTopic(fold(request.message)) || priceQuestion.test(fold(request.message)) || hasMonetaryContent(request.message) || discountKai(request.message)
     || /wetter|weather|clima|politic|bitcoin|competitor|konkurrent|competidor|concorrent|concurrent|better than|besser als|mejor que|melhor que|meglio di|meilleur que/.test(fold(request.message))) return fallback;
   const apiKey = options.apiKey ?? process.env.GEMINI_API_KEY;
   const provider = options.provider || (apiKey ? createGeminiProvider(apiKey, options.model || process.env.GEMINI_MODEL || KAI_DEFAULT_MODEL, KAI_RESPONSE_SCHEMA) : null);

@@ -1,4 +1,5 @@
 import {DashboardError,bookingDTO} from './dashboard-domain.ts';
+import {normalizeLocalityLabel} from '../src/booking/postcodeLocation.ts';
 import {DASHBOARD_COLLECTIONS as C,type DashboardStore} from './dashboard-store.ts';
 import {dashboardOnboarding} from './dashboard-onboarding.ts';
 import {catalogs} from '../integrations/email-collection/index.mjs';
@@ -77,6 +78,6 @@ export async function loadCustomerDashboard({actor,store,mode,capabilities,clock
   const accountPreferences:{onboarding?:DashboardOnboarding;contactEnquiries?:ContactEnquiry[]}={onboarding:dashboardOnboarding(profile?.onboarding)};
   return{session:{uid:actor.uid,role:'customer',name:profile?.name||actor.name,email:actor.email,locale:selectedLocale},
     customers:[{id:actor.uid,name:profile?.name||actor.name,email:actor.email,phone:profile?.phone||'',locale:selectedLocale,isTest:mode==='test'}],
-    properties:properties.filter(row=>row.ownerId===actor.uid),bookings:records.map(bookingDTO),messages:shownMessages,
+    properties:properties.filter(row=>row.ownerId===actor.uid).map(row=>({...row,city:normalizeLocalityLabel(row.city||'')})),bookings:records.map(bookingDTO),messages:shownMessages,
     audit:events.filter(row=>permitted.has(row.bookingId)),capabilities,...accountPreferences};
 }

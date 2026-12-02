@@ -1,0 +1,100 @@
+.kraken-site-footer .footer-disclosure>summary { min-height:44px; padding:0 0 12px; cursor:pointer; }
+.kraken-site-footer .footer-disclosure>summary h3 { display:inline; margin:0; }
+.kraken-site-footer .footer-disclosure>summary:focus-visible { outline:3px solid #a4f5d1; outline-offset:3px; }
+@media(min-width:761px) { .kraken-site-footer .footer-disclosure[open]>summary { list-style:none; } .kraken-site-footer .footer-disclosure[open]>summary::-webkit-details-marker { display:none; } }
+:root .kraken-home .why-section .why-compact-promise { display:block; }
+.kraken-home .why-compact-promise>summary { display:flex; align-items:center; gap:14px; min-height:44px; cursor:pointer; list-style:none; }
+.kraken-home .why-compact-promise>summary::-webkit-details-marker { display:none; }
+.kraken-home .why-compact-promise>summary h3 { margin:0; }
+.kraken-home .why-compact-promise>summary::after { content:'+'; margin-left:auto; font-size:22px; line-height:1; color:#315b70; }
+.kraken-home .why-compact-promise[open]>summary::after { content:'−'; }
+.kraken-home .why-compact-promise>summary:focus-visible { outline:3px solid #16734f; outline-offset:4px; }
+.kraken-home .faq-group { padding:0; border:0; min-width:0; }
+.kraken-home .faq-group>summary { min-height:44px; padding:12px 0; font-size:15px; font-weight:700; cursor:pointer; }
+.kraken-home .faq-group>summary:focus-visible { outline:3px solid #16734f; outline-offset:4px; }
+.kraken-home .hero-service-selector { border:0; margin:0; padding:0; }
+.kraken-home .hero-service-selector>summary { min-height:44px; padding:10px 0; color:inherit; font-size:14px; font-weight:700; cursor:pointer; }
+.kraken-home .hero-service-selector>summary:focus-visible { outline:3px solid #a4f5d1; outline-offset:3px; }
+.kraken-home .why-personal-details>summary { min-height:44px; padding:10px 0; font-size:14px; font-weight:700; color:#193b56; cursor:pointer; }
+.kraken-home .why-personal-details>summary:focus-visible,.kraken-home .why-compact-panel>summary:focus-visible { outline:3px solid #16734f; outline-offset:3px; }
+.kraken-home .why-compact-panel>summary { min-height:44px; cursor:pointer; }
+.kraken-home .why-compact-panel>summary .why-panel-label { display:block; }
+.kraken-home .hero-guarantee a { display:inline-flex; align-items:center; min-height:44px; }
+@media(min-width:761px) { .kraken-home .faq-group[open]>summary,.kraken-home .hero-service-selector[open]>summary { display:none; } }
+@media(min-width:761px) {
+  .kraken-home .why-personal-details[open]>summary,.kraken-site-footer .footer-page-navigation[open]>summary { display:none; }
+  .kraken-home .why-compact-panel[open]>summary { list-style:none; padding-block:0; }
+  .kraken-home .why-compact-panel[open]>summary::-webkit-details-marker { display:none; }
+}
+@media(max-width:760px) {
+  :root .kr-audit-home :is(.why-section,.faq-section) { content-visibility:visible; contain-intrinsic-size:none; }
+  :root .kr-audit-home .section { padding-top:22px; padding-bottom:22px; }
+  :root .kr-audit-home .hero-stage { padding-top:18px; }
+  :root .kr-audit-home .hero-copy .eyebrow { margin-bottom:8px; }
+  :root .kr-audit-home .hero-description { line-height:1.45; }
+  :root .kr-audit-home .hero-guarantee { margin-top:8px; font-size:13px; line-height:1.45; }
+  :root .kr-audit-home .hero-scene-controls { gap:6px; margin-top:2px; }
+  :root .kr-audit-home .booking-dock { padding:17px 16px; margin-top:0; }
+  :root .kr-audit-home .service-picker { gap:7px; }
+  :root .kr-audit-home .service-option { min-height:62px; padding:8px 6px; }
+  :root .kr-audit-home .calculator-entry { gap:8px; }
+  :root .kr-audit-home .service-hint { margin:10px 0; }
+  :root .kr-audit-home .trust-strip { display:flex; flex-wrap:wrap; justify-content:flex-start; gap:6px 18px; padding-block:18px; min-width:0; }
+  :root .kr-audit-home .trust-strip>span { display:flex; align-items:center; gap:7px; min-width:0; max-width:100%; white-space:normal; font-size:13px; line-height:1.5; overflow-wrap:normal; }
+  :root .kr-audit-home .trust-strip .icon { flex:none; }
+  :root .kr-audit-home .section-heading { gap:12px; margin-bottom:18px; }
+  :root .kr-audit-home .section-heading p { margin:0; font-size:14px; line-height:1.5; }
+  :root .kr-audit-home .service-cards { gap:14px; }
+  :root .kr-audit-home .service-card { min-height:330px; }
+  :root .kr-audit-home .service-card .card-content { padding:22px; }
+  :root .kr-audit-home .service-card h3 { font-size:30px; line-height:1.15; }
+  :root .kr-audit-home .service-card p { font-size:14px; line-height:1.5; }
+  :root .kr-audit-home .service-note { margin-top:18px; padding:14px; font-size:14px; line-height:1.6; }
+  :root .kr-audit-home .kraken-home-pricing { margin-top:26px; }
+  :root .kr-audit-home .kraken-home-pricing .kh-header { margin-bottom:16px; }
+  :root .kr-audit-home .kraken-home-pricing .kh-intro { font-size:14px; line-height:1.5; }
+  :root .kr-audit-home .kraken-home-pricing .kh-footnote { padding:12px; font-size:13px; line-height:1.5; }
+  :root .kr-audit-home .why-section { padding:22px 0; }
+  :root .kr-audit-home .why-section .why-container { padding-inline:20px; }
+  :root .kr-audit-home .why-section .why-editorial { gap:20px; }
+  :root .kr-audit-home .why-section .why-intro { font-size:15px; line-height:1.6; }
+  :root .kr-audit-home .why-section .why-private-benefit { margin-block:16px; padding:14px; }
+  :root .kr-audit-home .why-section .why-promise-panel { padding:22px; }
+  :root .kr-audit-home .why-section .why-compact-panel:not([open]) { padding:16px 22px; }
+  :root .kr-audit-home .why-section .why-tax-intro,
+  :root .kr-audit-home .why-section .why-tax-comparison { margin-top:14px; }
+  :root .kr-audit-home .why-section .why-promises { gap:8px; margin-top:20px; }
+  :root .kr-audit-home .why-section .why-compact-promise { padding:12px 14px; }
+  :root .kr-audit-home .why-compact-promise>summary { gap:10px; }
+  :root .kr-audit-home .why-compact-promise>summary h3 { font-size:16px; line-height:1.4; }
+  :root .kr-audit-home .why-compact-promise .why-glass-icon { width:34px; height:34px; flex:0 0 34px; }
+  :root .kr-audit-home .why-compact-promise>p { margin:12px 0 0; font-size:14px; line-height:1.65; }
+  :root .kr-audit-home .why-section .why-process { margin-top:20px; padding-top:18px; }
+  :root .kr-audit-home .faq-section { gap:16px; }
+  :root .kr-audit-home .faq-section .faq-intro>p { margin-bottom:8px; }
+  :root .kr-audit-home .faq-section summary { min-height:44px; padding-block:14px; font-size:14px; }
+  :root .kr-audit-home .home-account-showcase .kraken-showcase { padding:16px; gap:12px; }
+  :root .kr-audit-home .home-account-showcase .kraken-showcase__description { font-size:14px; line-height:1.6; margin-top:12px; }
+  :root .kr-audit-home .home-account-showcase .kraken-showcase__optional { font-size:12px; }
+  :root .kr-audit-home .home-account-showcase.container { margin-bottom:20px; }
+  :root .kraken-site-footer .kraken-footer { padding-block:24px; }
+  :root .kraken-site-footer .footer-invitation { gap:14px; padding-bottom:16px; margin-bottom:16px; }
+  :root .kraken-site-footer .footer-invitation h2 { font-size:28px; line-height:1.2; }
+  :root .kraken-site-footer .footer-invitation>div:last-child { padding-top:12px; }
+  :root .kraken-site-footer .footer-invitation>div:last-child p { margin-bottom:10px; font-size:14px; }
+  :root .kraken-site-footer .footer-grid { gap:4px; margin-bottom:14px; padding-block:4px; }
+  :root .kraken-site-footer .footer-brand { padding-bottom:16px; }
+  :root .kraken-site-footer .footer-brand>p { font-size:14px; line-height:1.6; margin-top:12px; }
+  :root .kraken-site-footer .footer-brand .footer-tax { font-size:12px; }
+  :root .kraken-site-footer .footer-disclosure { padding-block:0; border-bottom:1px solid #54748c66; }
+  :root .kraken-site-footer .footer-disclosure>summary { display:list-item; padding-block:8px; min-height:44px; }
+  :root .kraken-site-footer .footer-regions { padding-top:0; border-top:0; }
+  :root .kraken-site-footer .footer-page-links { gap:0 14px; padding-bottom:16px; }
+  :root .kraken-site-footer .footer-page-links a { min-height:44px; font-size:13px; }
+  :root .kraken-site-footer .footer-bottom { padding-top:12px; font-size:12px; }
+  :root .kraken-site-footer .footer-bottom nav { margin-top:6px; gap:0 18px; }
+  :root .kraken-site-footer .preview-note,
+  :root .kraken-site-footer .footer-credit { font-size:12px; line-height:1.6; }
+  :root .kraken-site-footer .preview-note { padding-block:12px; }
+  :root .kraken-site-footer .footer-credit { padding-bottom:0; }
+}

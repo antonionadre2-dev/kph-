@@ -73,7 +73,7 @@ test('18 city/language landings have unique visible copy, all FAQ answers, curre
     assert.match(html, /8203 Schaffhausen/);
     assert.match(html, /09:00–19:00/);
     assert.doesNotMatch(html, /localStorage|data-calculator|data-service=|AggregateRating|100%|10 Millionen|<iframe|weather|seasons-window/);
-    assert.ok(html.replace(/<[^>]+>/g, ' ').length > 6500);
+    assert.ok(html.replace(/<[^>]+>/g, ' ').length > (cityId==='zurich'?3000:6500));
   }
   assert.deepEqual(getEndOfTenancyMetadata('zurich', 'de'), getEndOfTenancyMetadata('zuerich', 'de'));
   assert.equal(getEndOfTenancyMetadata('invented-office', 'de'), null);
@@ -82,7 +82,7 @@ test('18 city/language landings have unique visible copy, all FAQ answers, curre
 test('Zurich addresses access, Verwaltung, official districts and request-only surrounding municipalities', () => {
   const html = render('zurich', 'de');
   assert.ok(html.includes('<h1 id="eot-title">Was kostet eine Umzugsreinigung in Zürich?</h1>'));
-  for (const keyword of ['Endreinigung', 'Wohnungsabgabe', 'Verwaltung', 'Festpreis', 'Reinigungsfirma', 'Kosten', 'Lift', 'Kloten', 'Opfikon', 'Uster']) assert.ok(html.includes(keyword), keyword);
+  for (const keyword of ['Wohnungsabgabe', 'Verwaltung', 'Abnahmegarantie', 'Reinigungsfirma', 'Lift', 'Kloten', 'Opfikon', 'Uster']) assert.ok(html.includes(keyword), keyword);
   for (let district = 1; district <= 12; district++) assert.ok(html.includes(`Kreis ${district}</li>`));
   assert.ok(html.includes('href="https://www.stadt-zuerich.ch/kreise-und-quartiere"'));
   assert.ok(html.includes('Die Einsatzmöglichkeit und Ihren Termin bestätigen wir nach Prüfung Ihrer Angaben.'));

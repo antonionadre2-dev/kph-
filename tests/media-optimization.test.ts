@@ -32,6 +32,10 @@ test('optimized bytes match their immutable hash and retain dimensions, aspect r
           assert.equal(variant.width%asset.grid.columns,0);
           assert.equal(variant.height%asset.grid.rows,0);
           assert.equal(asset.variants[0].width,768);
+        }else if(original==='/home-approved/assets/holiday-decor.webp'){
+          assert.equal(variant.width%2,0,'two holiday atlas cells remain whole');
+          assert.equal(variant.height*2,variant.width);
+          assert.ok(asset.variants.some(candidate=>candidate.width===888));
         }else{
           assert.equal(variant.width,asset.width);assert.equal(variant.height,asset.height);
           assert.equal(asset.variants.length,1);

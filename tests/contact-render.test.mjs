@@ -31,7 +31,7 @@ try {
 
 const escape = value => value.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/'/g,'&#x27;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 test('contact uses the shared public header, branding and direct-contact actions in every language',()=>{
-  const header = html => html.match(/<header class="site-header"[\s\S]*?<\/header>/)?.[0];
+  const header = html => html.match(/<header class="site-header(?: [^"]*)?"[\s\S]*?<\/header>/)?.[0];
   // React useId includes the parent-tree position, which differs between a full
   // contact page and the isolated shared header. Keep every other attribute.
   const sharedHeaderMarkup = html => html.replace(/ aria-current="page"/g,'')
@@ -40,8 +40,9 @@ test('contact uses the shared public header, branding and direct-contact actions
     const html=renderPage(language),contactHeader=header(html),sharedHeader=header(renderSharedHeader(language));
     assert.ok(contactHeader&&sharedHeader);
     for(const markup of [contactHeader,sharedHeader]){
-      assert.equal((markup.match(/aria-controls="[^"]+-account"/g)||[]).length,1);
-      assert.match(markup,/<button[^>]*class="ka-account-trigger"[^>]*aria-expanded="false"[^>]*aria-controls="[^"]+-account"/);
+      assert.equal((markup.match(/<a class="kr-account-entry"/g)||[]).length,1);
+      assert.ok(markup.includes('href="'+publicHref('/dashboard',language)+'"'));
+      assert.doesNotMatch(markup,/class="ka-account-trigger"|aria-controls="[^"]+-account"/);
     }
     assert.equal(sharedHeaderMarkup(contactHeader),sharedHeaderMarkup(sharedHeader));
     assert.match(contactHeader,/class="header-contact-bar"/);
@@ -65,6 +66,10 @@ test('redesigned contact renders native enquiry, coverage and direct destination
     assert.ok(html.indexOf('contact-message-section')<html.indexOf('kr-contact-coverage'));
     assert.ok(html.indexOf('contact-intro-hours')<html.indexOf('contact-message-section'));
     assert.match(html,/coverage-region\.svg/);
+    const initialPicture=html.match(/<div[^>]*class="kr-contact-coverage-map"[^>]*>[\s\S]*?<noscript>/)?.[0];
+    assert.ok(initialPicture);
+    assert.match(initialPicture,/src="\/kraken-contact\/assets\/coverage-placeholder\.svg"/);
+    assert.doesNotMatch(initialPicture,/src(?:Set|set)?="[^"]*coverage-region(?:-mobile)?\.svg/);
     assert.match(html,/swisstopo/);
     assert.match(html,/name="postalCode"/);
     const phone=html.match(/<input[^>]*name="phone"[^>]*>/)?.[0];

@@ -12,6 +12,7 @@ import {getKaiFaqs} from '../../src/kai/facts';
 import { mediaAsset, responsiveImage } from '../../src/media/images';
 import { publicHref } from '../../src/routing/site-paths';
 import { getBusinessProfileCopy } from '../../src/content/business-profile';
+import {paymentMethodsSentence} from '../../src/config/payment-methods';
 import '../home/approved-home.css';
 import '../home/responsive-fixes.css';
 import '../home/home-language.css';
@@ -134,7 +135,7 @@ export function ServicesContent({ language, onNavigate = () => {} }: { language:
             <a className="kr-button kr-button--quiet" href={publicHref('/umzugsreinigung/zuerich', language)}>{t("Umzugsreinigung in Zürich entdecken")}</a><p className="services-hero-note"><svg className="icon" aria-hidden="true"><use href="#i-check"></use></svg>{t("Auch kleine Aufträge sind willkommen.")}</p>
           </div>
           <div className="services-hero-art">
-            <img className="services-hero-image" {...responsiveImage('/home-approved/assets/services-hero-v5.webp','(max-width:760px) 100vw, 50vw')} alt={t("Reinigungsutensilien, Mikrofasertücher und Umzugskartons für die Unterstützung im Privathaushalt.")} width="1254" height="1254" fetchPriority="high" decoding="async" />
+            <img className="services-hero-image" {...responsiveImage('/home-approved/assets/services-hero-v5.webp','(max-width:760px) 100vw, 50vw')} alt={t("Reinigungsutensilien, Mikrofasertücher und Umzugskartons für die Unterstützung im Privathaushalt.")} width="1254" height="1254" loading="eager" fetchPriority="high" decoding="async" />
             <svg className="service-brand-overlay" viewBox="0 0 1254 1254" aria-hidden="true" focusable="false"><g transform="translate(690 580)"><svg width="300" height="130" viewBox="0 280 1024 445" overflow="hidden"><image href={mediaAsset('/home-approved/assets/logo.webp',320)} width="1024" height="1024"></image></svg></g><g transform="translate(675 319)"><svg width="178" height="77" viewBox="0 280 1024 445" overflow="hidden"><image href={mediaAsset('/home-approved/assets/logo.webp',320)} width="1024" height="1024"></image></svg></g></svg>
             <span className="services-glass-label"><svg className="icon" aria-hidden="true"><use href="#i-home"></use></svg>{t("Ihr Zuhause. In guten Armen.")}</span>
           </div>
@@ -222,6 +223,7 @@ export function ServicesContent({ language, onNavigate = () => {} }: { language:
             <div className="service-detail-body">
               <div className="service-inline-scene service-scene-moving" aria-hidden="true"><img {...responsiveImage('/home-approved/assets/service-moving-v6.webp','(max-width:760px) 100vw, 50vw')} alt="" width="1254" height="1254" loading="lazy" decoding="async" /><svg className="service-brand-overlay" viewBox="0 0 1254 1254" aria-hidden="true" focusable="false"><g transform="translate(780 457) skewY(3.8) scale(1 0.92)"><svg width="220" height="95" viewBox="0 280 1024 445" overflow="hidden"><image href={mediaAsset('/home-approved/assets/logo.webp',320)} width="1024" height="1024"></image></svg></g><g transform="translate(340 756) skewY(-6) scale(1 1)"><svg width="43" height="19" viewBox="0 280 1024 445" overflow="hidden"><image href={mediaAsset('/home-approved/assets/logo.webp',320)} width="1024" height="1024"></image></svg></g><g transform="translate(345 835) skewY(-6) scale(1 1)"><svg width="60" height="26" viewBox="0 280 1024 445" overflow="hidden"><image href={mediaAsset('/home-approved/assets/logo.webp',320)} width="1024" height="1024"></image></svg></g></svg></div>
               <p>{profile.services.moving.description}</p>
+              <p className="moving-payment-note">{paymentMethodsSentence(language)}</p>
               <ul className="service-scope"><li>{t("Einzelne Möbel, Kartons und kleine Haushalte")}</li><li>{t("Transport mit einem Ford Transit")}</li><li>{t("Strecke, Helferbedarf und Zugänge gemeinsam planen")}</li></ul>
               <section className="service-cargo-specs" aria-labelledby="service-cargo-title">
                 <h4 id="service-cargo-title">{t("So viel Platz hat der Laderaum.")}</h4>

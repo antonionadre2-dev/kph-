@@ -38,7 +38,9 @@ test('Home keeps the scene and three steps but moves the complete Transit experi
     assert.match(home, /class="why-process-steps"/);
     const faqs = home.match(/<section class="faq-section\b[\s\S]*?<\/section>/)?.[0];
     assert.ok(faqs);
-    assert.equal((faqs.match(/<details\b/g) || []).length, 4);
+    const faqList=faqs.match(/<div class="faq-list">([\s\S]*?)<\/div>/)?.[1];
+    assert.ok(faqList);
+    assert.equal((faqList.match(/<details\b/g) || []).length, 4);
     for(const faq of getBusinessProfileFaqs(language)){assert.ok(text(faqs).includes(faq.question));assert.ok(text(faqs).includes(faq.answer));}
     assert.ok(home.indexOf('id="hero-title"') < home.indexOf('id="home-prices-title"'));
     assert.ok(home.indexOf('id="home-prices-title"') < home.indexOf('id="warum-kraken"'));
@@ -74,7 +76,8 @@ test('all 15 city service pages render their cited local facts in all six langua
       assert.ok(content?.facts.length);
       const html = renderLocal(cityId === 'zuerich' ? 'zurich' : cityId, service, language);
       assert.ok(html.includes(`data-verified-city="${cityId}"`), `${cityId}/${service}/${language}`);
-      assert.ok(text(html).includes(content.preparation));
+      if(cityId==='zuerich'&&service==='end-of-tenancy')assert.ok(html.includes('data-eot-city="zuerich"'));
+      else assert.ok(text(html).includes(content.preparation));
       for (const fact of content.facts) {
         assert.ok(text(html).includes(fact.text));
         assert.ok(html.includes(`href="${fact.source.url}"`));
@@ -93,7 +96,7 @@ test('all 15 city service pages render their cited local facts in all six langua
 });
 
 test('price landings have distinct intent and contact descriptions retain shared hours within 155 characters', () => {
-  assert.equal(getPageSeo('/umzugsreinigung/zuerich').title, 'Umzugsreinigung Zürich Preise: Festpreise nach Zimmern | Kraken');
+  assert.equal(getPageSeo('/umzugsreinigung/zuerich').title, 'Umzugsreinigung Zürich mit Garantie | Kraken PFM');
   assert.equal(getPageSeo('/umzugsreinigung/zuerich').h1, 'Was kostet eine Umzugsreinigung in Zürich?');
   for (const language of languages) {
     for (const city of ['zuerich', 'winterthur', 'schaffhausen']) {

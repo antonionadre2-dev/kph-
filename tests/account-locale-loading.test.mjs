@@ -50,7 +50,7 @@ test('concurrent regional and exact requests share one selected import and do no
  assert.equal(normalizeAccountLocale(null),'de');assert.equal(getAccountCatalog('unknown'),getAccountCatalog('de'));
 });
 
-test('every split namespace is byte-for-byte equivalent in meaning to the original six dictionaries',()=>{
+test('every split namespace matches the reviewed multilingual copy snapshots',()=>{
  for(const locale of ACCOUNT_LOCALES){
   const catalog=getAccountCatalog(locale);assert.equal(hash(catalog),fixture[locale].sha256,locale);
   for(const [namespace,snapshot]of Object.entries(fixture[locale].namespaces)){

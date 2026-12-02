@@ -90,7 +90,9 @@
   font-weight: 700;
   line-height: 1.35;
   letter-spacing: -.02em;
-  overflow-wrap: anywhere;
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: none;
 }
 .kraken-home-pricing .kh-from {
   display: block;
@@ -147,6 +149,23 @@
   overflow-wrap: anywhere;
 }
 .kraken-home-pricing .kh-copy strong { color: var(--kh-text); font-weight: 650; }
+.kraken-home-pricing .kh-description { margin:0; padding:0; border:0; }
+.kraken-home-pricing .kh-description summary { min-height:44px; padding:10px 0; font-size:.875rem; font-weight:700; line-height:1.5; cursor:pointer; color:var(--kh-text); }
+.kraken-home-pricing .kh-description summary:focus-visible { outline:3px solid var(--kh-focus); outline-offset:3px; }
+.kraken-home .kraken-home-pricing .kh-name h3 { font-size:inherit; overflow-wrap:normal; word-break:normal; hyphens:none; }
+@media(min-width:761px) { .kraken-home-pricing .kh-description[open]>summary { display:none; } }
+@media(min-width:1200px) {
+  .kraken-home-pricing .kh-name { flex-direction:column; align-items:flex-start; gap:8px; font-size:1rem; }
+}
+@media(max-width:760px) {
+  .kraken-home-pricing .kh-grid { gap:8px; }
+  .kraken-home-pricing .kh-price-card { padding:12px; }
+  .kraken-home-pricing .kh-name { margin-bottom:2px; }
+  .kraken-home-pricing .kh-from { margin-bottom:2px; font-size:12px; line-height:1.4; }
+  .kraken-home-pricing .kh-basis { margin:2px 0; font-size:13px; line-height:1.4; }
+  .kraken-home-pricing .kh-minimum { margin-bottom:2px; padding:4px 8px; font-size:13px; line-height:1.4; }
+  .kraken-home-pricing .kh-amount { font-size:2rem; }
+}
 .kraken-home-pricing .kh-action {
   display: flex;
   justify-content: space-between;

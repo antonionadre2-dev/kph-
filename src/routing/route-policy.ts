@@ -5,6 +5,7 @@ const CITIES = ['schaffhausen', 'zuerich', 'winterthur'];
 const SERVICES = ['umzugsreinigung', 'wohnungsreinigung', 'grundreinigung', 'kleinumzug', 'fensterreinigung'];
 export const PUBLIC_BASE_PATHS = [
   '/', '/leistungen', '/kleine-umzuege', '/ueber-uns', '/kontakt', '/offerte', '/einsatzgebiete',
+  '/umzugsreinigung', '/ratgeber/wohnungsabgabe-zuerich-checkliste',
   '/reinigung/kanton-schaffhausen', '/reinigung/region-winterthur', '/reinigung/region-zuerich',
   ...CITIES.flatMap(city => SERVICES.map(service => `/${service}/${city}`)),
 ];

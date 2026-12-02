@@ -14,6 +14,7 @@
 #kraken-contact-real .kr-contact-coverage-figure { margin:0; }
 #kraken-contact-real .kr-contact-coverage-map { position:relative; width:100%; aspect-ratio:var(--coverage-map-aspect); border:1px solid var(--kr-line); border-radius:18px; background:#edf3e4; }
 #kraken-contact-real .kr-contact-coverage-map>picture,#kraken-contact-real .kr-contact-coverage-map img { display:block; width:100%; height:100%; border-radius:17px; object-fit:contain; }
+#kraken-contact-real .kr-contact-coverage-fallback { position:absolute; inset:0; width:100%; height:100%; }
 /* The tip is the exact geographic anchor; the glass droplet stays above it. */
 #kraken-contact-real .kr-contact-coverage-marker { position:absolute; left:var(--coverage-marker-x); z-index:1; display:grid; width:44px; height:44px; place-items:center; transform:translate(-50%,-100%); color:var(--kr-navy); text-decoration:none; border-radius:var(--kr-button-radius); outline-offset:4px; }
 #kraken-contact-real .kr-contact-coverage-pin { position:absolute; left:8px; bottom:5.8px; display:grid; place-items:center; width:28px; height:28px; border:1px solid #fffffff5; border-radius:50% 50% 50% 0; transform:rotate(-45deg); background:linear-gradient(135deg,#fffffffa,#edf5ecda); box-shadow:inset 0 1px 0 #fff,0 4px 12px var(--kr-navy)2b; backdrop-filter:blur(6px); }

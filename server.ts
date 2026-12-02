@@ -162,7 +162,9 @@ async function configureApplication() {
         const hydratableHome=isProd&&normalizeCanonicalPath(req.path)==='/'&&content.includes(HOME_APP_SSR_MARKER);
         content=content.replace(HOME_APP_SSR_MARKER,'');
         if (hydratableHome) content=prepareInitialHomeScene(content);
-        const resourcePattern=hydratableHome?/<link\b(?=[^>]*\brel=["'](?:stylesheet|preload)["'])[^>]*\/?>/gi:/<link rel="stylesheet" href="[^"]+">/g;
+        // Discover the Services hero from the response head as well. Only high-priority
+        // image hints leave other route bodies; optional thumbnails keep their place.
+        const resourcePattern=hydratableHome?/<link\b(?=[^>]*\brel=["'](?:stylesheet|preload)["'])[^>]*\/?>/gi:/<link\b(?:(?=[^>]*\brel=["']stylesheet["'])|(?=[^>]*\brel=["']preload["'])(?=[^>]*\bas=["']image["'])(?=[^>]*\bfetchpriority=["']high["'])|(?=[^>]*\brel=["']modulepreload["'])(?=[^>]*\bdata-kraken-priority-route\b))[^>]*\/?>/gi;
         const styles = content.match(resourcePattern) || [];
         // Vite already places shared styles in the head. Attribute differences
         // (notably crossorigin) must not make a second render-blocking request.

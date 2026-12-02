@@ -24,7 +24,7 @@ test('compiled server serves migrated language URLs and real HTTP redirect/remov
       'src/booking/kaiTransfer.ts', 'src/booking/privateStorage.ts', 'src/home/calculator.ts',
       'src/home/moving-copy.ts', 'src/home/hero-media.ts', 'src/home/hero-response.ts', 'src/home/scene-calendar.ts', 'src/media/images.ts',
       'src/booking/serviceArea.ts', 'src/booking/serviceNames.ts', 'src/booking/fullPrepayment.ts', 'src/booking/termsPresentation.ts', 'src/booking/paymentDeadline.ts', 'src/booking/uiCopy.ts', 'src/booking/pricingConfig.ts', 'src/booking/pricingUiCopy.ts', 'src/booking/terms.ts', 'src/home/paint-start.ts', 'src/booking/journeyCopy.ts', 'src/booking/customerAccessCopy.ts',
-      ...['server', 'src/kai', 'src/seo', 'src/routing', 'src/i18n', 'src/contact', 'src/legal', 'src/content'].flatMap(folder => readdirSync(path.join(root, folder)).filter(name => name.endsWith('.ts')).map(name => `${folder}/${name}`)),
+      ...['server', 'src/config', 'src/booking', 'src/kai', 'src/seo', 'src/routing', 'src/i18n', 'src/contact', 'src/legal', 'src/content'].flatMap(folder => readdirSync(path.join(root, folder)).filter(name => name.endsWith('.ts')).map(name => `${folder}/${name}`)),
     ];
     for (const name of new Set(names)) {
       const output = ts.transpileModule(readFileSync(path.join(root, name), 'utf8'), { fileName: name, compilerOptions: options }).outputText;
@@ -32,7 +32,7 @@ test('compiled server serves migrated language URLs and real HTTP redirect/remov
       const destination = path.join(directory, name.replace(/\.ts$/, '.js'));
       mkdirSync(path.dirname(destination), { recursive: true }); writeFileSync(destination, output);
     }
-    for (const name of ['src/config/service-names.mjs', 'src/config/business-hours.mjs', 'src/legal/impressum-copy.json', 'src/legal/terms-manifest.json', 'src/legal/terms-policy.generated.json', 'firebase-applet-config.json', 'src/media/manifest.json', 'src/media/hero-formats.json', ...['service', 'http', 'policy', 'emails', 'firestore-store'].map(name => `integrations/recovery/${name}.mjs`)]) {
+    for (const name of ['src/config/service-names.mjs', 'src/config/business-hours.mjs', 'src/seo/content-modified.json', 'src/legal/impressum-copy.json', 'src/legal/terms-manifest.json', 'src/legal/terms-policy.generated.json', 'firebase-applet-config.json', 'src/media/manifest.json', 'src/media/hero-formats.json', ...['service', 'http', 'policy', 'emails', 'firestore-store'].map(name => `integrations/recovery/${name}.mjs`)]) {
       const destination = path.join(directory, name); mkdirSync(path.dirname(destination), { recursive: true });
       writeFileSync(destination, readFileSync(path.join(root, name)));
     }
@@ -45,7 +45,7 @@ test('compiled server serves migrated language URLs and real HTTP redirect/remov
     writeFileSync(path.join(directory, 'dist/assets/index-12345678.css'), '.scene-room{width:100%}');
     writeFileSync(path.join(directory, 'dist/index.html'), '<html lang="de-CH"><head><title>fixture</title><link rel="stylesheet" crossorigin href="/shared.css"><link rel="stylesheet" crossorigin href="/assets/index-12345678.css"></head><body><div id="root">OLD_TEMPLATE</div><!-- kraken-root-end --></body></html>');
     for (const language of ['de', 'en', 'es', 'pt', 'it', 'fr']) for (const route of [...INDEXABLE_PATHS, ...LEGAL_DOCUMENT_PATHS]) {
-      const marker=route==='/'?HOME_APP_SSR_MARKER+'<link rel="preload" as="image" href="/test-room.webp"/><link rel="preload" as="image" type="image/avif" imageSrcSet="/test-room.avif 960w" imageSizes="100vw"/>':'';
+      const marker=route==='/'?HOME_APP_SSR_MARKER+'<link rel="preload" as="image" href="/test-room.webp"/><link rel="preload" as="image" type="image/avif" imageSrcSet="/test-room.avif 960w" imageSizes="100vw"/>':route==='/offerte'?'<link rel="modulepreload" href="/assets/test-calculator-12345678.js" data-kraken-priority-route>':route==='/leistungen'?'<link rel="preload" as="image" href="/test-services.webp" fetchpriority="high">':'';
       writeFileSync(path.join(directory, 'dist', seoFragmentName(route, language)), marker+`<link rel="stylesheet" href="/shared.css"><main id="main"><h1>${route} ${language}</h1><p>RENDERED_BODY</p></main>`);
     }
     const driver = `
@@ -87,6 +87,8 @@ test('compiled server serves migrated language URLs and real HTTP redirect/remov
           }else{
             assert.doesNotMatch(result.body,/data-kraken-home-ssr="true"/);
             assert.ok(result.body.includes('<link rel="stylesheet" crossorigin href="/assets/index-12345678.css">'));
+            if(route==='/offerte')assert.ok(result.body.indexOf('/assets/test-calculator-12345678.js')<result.body.indexOf('</head>'),'The required calculator route is discovered from the head');
+            if(route==='/leistungen')assert.ok(result.body.indexOf('/test-services.webp')<result.body.indexOf('<link rel="stylesheet"'),'The Services LCP image is discovered before render-blocking styles');
           }
         }
         for(const [source,destination] of [
