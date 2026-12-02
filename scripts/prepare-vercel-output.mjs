@@ -1,4 +1,4 @@
-import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { constants, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
@@ -143,7 +143,8 @@ export function prepareVercelOutput(root, { trackedPublicFiles, verifyOnly = fal
     for (const [relative, source] of files) {
       const destination = path.join(staticDirectory, relative);
       mkdirSync(path.dirname(destination), { recursive: true });
-      cpSync(source, destination);
+      // Clone blocks when supported; other filesystems fall back to a regular copy.
+      cpSync(source, destination, { mode: constants.COPYFILE_FICLONE });
     }
   }
   if (!existsSync(staticDirectory)) throw new Error('Missing static output.');

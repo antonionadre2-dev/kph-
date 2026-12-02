@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
 import { createServer, request } from 'node:http';
+import { readFileSync } from 'node:fs';
 import { securityHeaders, sameOriginCors, isAllowedOrigin, isImmutableAsset } from '../server/security.ts';
 import { emailDraftHref, emailPreviewDocument, identityScope, isClientEditableStatus } from '../src/auth/dashboard-safety.ts';
 
@@ -15,6 +16,16 @@ test('real local HTTP responses enforce security headers, restricted CORS and ex
     const page = await call(); assert.equal(page.status, 200); assert.equal(page.headers['x-powered-by'], undefined);
     assert.equal(page.headers['x-content-type-options'], 'nosniff'); assert.equal(page.headers['x-frame-options'], 'SAMEORIGIN');
     assert.match(page.headers['content-security-policy'], /frame-ancestors 'self'/); assert.ok(page.headers['content-security-policy-report-only']);
+    assert.equal(page.headers['referrer-policy'], 'no-referrer');
+    assert.equal(page.headers['cross-origin-opener-policy'], 'same-origin-allow-popups');
+    const deploymentHeaders = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8')).headers[0].headers;
+    for (const name of ['Content-Security-Policy', 'Content-Security-Policy-Report-Only', 'Referrer-Policy', 'Cross-Origin-Opener-Policy']) {
+      assert.equal(page.headers[name.toLowerCase()], deploymentHeaders.find((header: {key: string}) => header.key === name).value, name);
+    }
+    const policy = page.headers['content-security-policy-report-only'];
+    assert.match(policy, /script-src[^;]*https:\/\/accounts\.google\.com\/gsi\/client(?: |;)/);
+    assert.match(policy, /frame-src[^;]*https:\/\/accounts\.google\.com\/gsi\/(?: |;)/);
+    assert.match(policy, /connect-src[^;]*https:\/\/accounts\.google\.com\/gsi\/(?: |;)/);
     assert.ok(page.headers['permissions-policy']); assert.equal(page.headers['access-control-allow-origin'], undefined);
     const allowed = await call('https://krakenpfm.ch'); assert.equal(allowed.status, 200); assert.equal(allowed.headers['access-control-allow-origin'], 'https://krakenpfm.ch');
     assert.match(allowed.headers.vary, /Origin/);

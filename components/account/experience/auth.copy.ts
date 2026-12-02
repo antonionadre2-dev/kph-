@@ -17,6 +17,8 @@ export interface AuthCopy {
   privacyPrefix: string; privacyLink: string; demoNotice: string; demoAction: string;
   unavailable: string; genericError: string; networkError: string; rateError: string;
   passwordError: string; googleCancelled: string; recoveryHint: string;
+  googlePreviewProofTitle: string; googlePreviewProofDescription: string; googlePreviewProofHashLabel: string;
+  googlePreviewProofVerifiedLabel: string; googlePreviewProofYes: string; googlePreviewProofNo: string;
   screens: Record<AuthView, ScreenCopy>;
 }
 

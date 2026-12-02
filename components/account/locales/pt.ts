@@ -466,6 +466,12 @@ export default {
     "passwordError": "Esta palavra-passe ainda não cumpre os requisitos. Escolha uma palavra-passe mais forte.",
     "googleCancelled": "O acesso não foi concluído. Pode abrir o Google novamente.",
     "recoveryHint": "Verifique também o spam. Se se registou com o Google, pode voltar a utilizar o Google.",
+    "googlePreviewProofTitle": "Acesso com Google confirmado",
+    "googlePreviewProofDescription": "Teste de acesso. A sua área de cliente não foi aberta.",
+    "googlePreviewProofHashLabel": "Impressão SHA-256 da identidade",
+    "googlePreviewProofVerifiedLabel": "Email verificado",
+    "googlePreviewProofYes": "Sim",
+    "googlePreviewProofNo": "Não",
     "screens": {
       "login": {
         "title": "Bem-vindo de volta",

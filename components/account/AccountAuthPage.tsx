@@ -11,6 +11,7 @@ import { accountLocale, accountText, type AccountKey } from './copy';
 import { AccountScene } from './experience/AccountScene';
 import { authCopy } from './experience/auth.copy';
 import { readRegistrationDraft } from '../../src/account/registration-draft';
+import { currentGooglePreviewProofAllowed, finishGoogleLogin, type GooglePreviewProof } from '../../src/auth/google-preview-proof';
 import './dashboard.css';
 import './experience/auth.css';
 import './experience/connected-auth.css';
@@ -41,18 +42,22 @@ export function fetchAccountAccess(path: '/api/kraken-dashboard/access/config' |
 
 export default function AccountAuthPage({ mode, onNavigate, returnTo }: Props) {
   const { language } = useTranslation();
-  const { login, register, loginWithGoogle, loginWithEmailLink, logout, loading } = useAuth();
+  const { user: currentSessionUser, login, register, loginWithGoogle, prepareGoogleLogin, dedicatedGoogleLogin, loginWithEmailLink, logout, loading } = useAuth();
   const t = (key: AccountKey) => accountText(language, key);
   const [name, setName] = useState(''), [email, setEmail] = useState(''), [password, setPassword] = useState('');
   useEffect(() => { if (mode !== 'register') return; const draft = readRegistrationDraft(); if (draft) { setName(draft.name); setEmail(draft.email); } }, [mode]);
   const [locale, setLocale] = useState<Locale>(() => accountLocale(language)), [localeEdited, setLocaleEdited] = useState(false);
   const [busy, setBusy] = useState(false), [errorKey, setErrorKey] = useState<AccountKey | null>(null), [noticeKey, setNoticeKey] = useState<AccountKey | null>(null);
   const [passwordReset, setPasswordReset] = useState(false), [resetSent, setResetSent] = useState(false);
-  const [authFailure, setAuthFailure] = useState<ReturnType<typeof signInErrorKey> | null>(null);
+  const [authFailure, setAuthFailure] = useState<ReturnType<typeof signInErrorKey> | 'googleCancelled' | null>(null);
+  const [googlePreparation, setGooglePreparation] = useState<'loading' | 'ready' | 'failed'>(dedicatedGoogleLogin ? 'loading' : 'ready');
+  const [googleProof, setGoogleProof] = useState<GooglePreviewProof | null>(null);
   const [checkingAccess, setCheckingAccess] = useState(mode === 'customer-access');
   const [accessEnabled, setAccessEnabled] = useState(false), [hasAccessLink, setHasAccessLink] = useState(false);
   const alive = useRef(true), generation = useRef(0), requestController = useRef<AbortController | null>(null);
   const operationPending = useRef(false);
+  const googleController = useRef<AbortController | null>(null);
+  const googleProofSession = useRef<{ uid: string; matches: () => boolean; observe: (changed: () => void) => () => void } | null>(null);
   const accessLink = useRef('');
   const accessAttempt = useRef<{ fingerprint: string; key: string } | null>(null);
   const destination = accountReturnPath(returnTo);
@@ -62,8 +67,31 @@ export default function AccountAuthPage({ mode, onNavigate, returnTo }: Props) {
 
   useEffect(() => {
     alive.current = true;
-    return () => { alive.current = false; generation.current++; requestController.current?.abort(); accessLink.current = ''; };
+    return () => { alive.current = false; generation.current++; requestController.current?.abort(); googleController.current?.abort(); googleProofSession.current = null; accessLink.current = ''; };
   }, []);
+  useEffect(() => {
+    const identity = googleProofSession.current;
+    if (!googleProof || !identity) return;
+    const check = () => {
+      if (googleProofSession.current === identity && !identity.matches()) { googleProofSession.current = null; setGoogleProof(null); }
+    };
+    check();
+    return identity.observe(check);
+  }, [googleProof]);
+  useEffect(() => {
+    if (googleProof && (mode !== 'login' || passwordReset || !currentGooglePreviewProofAllowed() || googleProofSession.current?.uid !== currentSessionUser?.uid || googleProof.emailVerified !== currentSessionUser?.emailVerified)) {
+      googleProofSession.current = null; setGoogleProof(null);
+    }
+  }, [googleProof, currentSessionUser?.uid, currentSessionUser?.emailVerified, mode, passwordReset, dedicatedGoogleLogin]);
+  useEffect(() => {
+    let current = true;
+    if (!dedicatedGoogleLogin || mode === 'customer-access' || passwordReset) { setGooglePreparation('ready'); return; }
+    setGooglePreparation('loading');
+    void prepareGoogleLogin().then(() => { if (current) setGooglePreparation('ready'); }).catch(error => {
+      if (current) { setGooglePreparation('failed'); setAuthFailure(signInErrorKey(error)); }
+    });
+    return () => { current = false; googleController.current?.abort(); };
+  }, [mode, passwordReset, dedicatedGoogleLogin, prepareGoogleLogin]);
   useEffect(() => { if (!localeEdited) setLocale(accountLocale(language)); }, [language, localeEdited]);
   useEffect(() => {
     const ticket = ++generation.current;
@@ -172,19 +200,55 @@ export default function AccountAuthPage({ mode, onNavigate, returnTo }: Props) {
   }
   async function googleLogin() {
     if (operationPending.current || busy || loading) return;
+    if (googlePreparation !== 'ready') {
+      if (googlePreparation === 'loading') return;
+      // Retrying preparation never opens a popup after an await. A fresh click starts Google.
+      const ticket = generation.current;
+      setGooglePreparation('loading'); setAuthFailure(null);
+      try { await prepareGoogleLogin(); if (alive.current && ticket === generation.current) setGooglePreparation('ready'); }
+      catch (error) { if (alive.current && ticket === generation.current) { setGooglePreparation('failed'); setAuthFailure(signInErrorKey(error)); } }
+      return;
+    }
     operationPending.current = true;
     const ticket = generation.current; setBusy(true); setErrorKey(null); setAuthFailure(null); setNoticeKey(null);
-    try { const [{auth},sdk]=await Promise.all([import('../../src/auth/firebase-client'),import('firebase/auth')]);await configureAccountPersistence(auth,sdk);await loginWithGoogle(); if (alive.current && ticket === generation.current) { setPassword(''); navigateReturn(destination); } }
-    catch { if (alive.current && ticket === generation.current) setErrorKey('authError'); }
+    const previewProof = mode === 'login' && currentGooglePreviewProofAllowed();
+    const controller = new AbortController(); googleController.current = controller;
+    try {
+      const signedIn = await loginWithGoogle(controller.signal);
+      if (!alive.current || ticket !== generation.current || controller.signal.aborted) return;
+      setPassword('');
+      let proofSession: typeof googleProofSession.current = null;
+      if (previewProof) {
+        const [{ auth }, sdk] = await Promise.all([import('../../src/auth/firebase-client'), import('firebase/auth')]);
+        const uid = signedIn.uid || '', verified = auth.currentUser?.emailVerified === true;
+        proofSession = { uid,
+          matches: () => Boolean(uid && auth.currentUser?.uid === uid && !auth.currentUser.isAnonymous && auth.currentUser.emailVerified === verified),
+          observe: changed => sdk.onIdTokenChanged(auth, () => changed()),
+        };
+      }
+      await finishGoogleLogin({ previewProof, identity: { uid: signedIn.uid, emailVerified: signedIn.emailVerified },
+        isCurrent: () => alive.current && ticket === generation.current && !controller.signal.aborted && (!previewProof || currentGooglePreviewProofAllowed() && proofSession?.matches() === true),
+        showProof: proof => { googleProofSession.current = proofSession; setGoogleProof(proof); setEmail(''); setName(''); },
+        navigate: () => navigateReturn(destination),
+      });
+    }
+    catch (error) {
+      if (alive.current && ticket === generation.current) {
+        const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : '';
+        setAuthFailure(['auth/popup-closed-by-user', 'auth/cancelled-popup-request', 'auth/operation-cancelled'].includes(String(code)) ? 'googleCancelled' : code === 'auth/popup-blocked' ? 'unavailable' : signInErrorKey(error));
+      }
+    }
     finally { operationPending.current = false; if (alive.current) setBusy(false); }
   }
-  return <AccountAuthView mode={mode} onNavigate={onNavigate} name={name} email={email} password={password} locale={locale} busy={busy} loading={loading} checkingAccess={checkingAccess} accessEnabled={accessEnabled} hasAccessLink={hasAccessLink} passwordReset={passwordReset} resetSent={resetSent} onPasswordResetChange={value => { if (!busy && !operationPending.current) { setPasswordReset(value); setPassword(''); } }} error={authFailure ? signInHelpText(language, authFailure) : errorKey ? t(errorKey) : ''} notice={resetSent ? signInHelpText(language, 'resetNotice') : noticeKey ? t(noticeKey) : ''} onNameChange={setName} onEmailChange={setEmail} onPasswordChange={setPassword} onLocaleChange={value => { setLocaleEdited(true); setLocale(value); }} onSubmit={submit} onGoogleLogin={googleLogin}/>;
+  const visibleProof = googleProof && mode === 'login' && currentGooglePreviewProofAllowed() && googleProofSession.current?.matches() && googleProofSession.current.uid === currentSessionUser?.uid && googleProof.emailVerified === currentSessionUser.emailVerified ? googleProof : null;
+  return <AccountAuthView mode={mode} onNavigate={onNavigate} name={name} email={email} password={password} locale={locale} busy={busy} loading={loading} googlePreparing={googlePreparation === 'loading'} googlePrepareFailed={googlePreparation === 'failed'} googlePreviewProof={visibleProof} checkingAccess={checkingAccess} accessEnabled={accessEnabled} hasAccessLink={hasAccessLink} passwordReset={passwordReset} resetSent={resetSent} onPasswordResetChange={value => { if (!busy && !operationPending.current) { setPasswordReset(value); setPassword(''); } }} error={authFailure === 'googleCancelled' ? authCopy[accountLocale(language)].googleCancelled : authFailure ? signInHelpText(language, authFailure) : errorKey ? t(errorKey) : ''} notice={resetSent ? signInHelpText(language, 'resetNotice') : noticeKey ? t(noticeKey) : ''} onNameChange={setName} onEmailChange={setEmail} onPasswordChange={setPassword} onLocaleChange={value => { setLocaleEdited(true); setLocale(value); }} onSubmit={submit} onGoogleLogin={googleLogin}/>;
 }
 
 export type AccountAuthViewProps = {
   mode: AccessMode; onNavigate(path: string): void;
   name?: string; email?: string; password?: string; locale?: Locale;
-  busy?: boolean; loading?: boolean; checkingAccess?: boolean; accessEnabled?: boolean; hasAccessLink?: boolean;
+  busy?: boolean; loading?: boolean; googlePreparing?: boolean; googlePrepareFailed?: boolean; checkingAccess?: boolean; accessEnabled?: boolean; hasAccessLink?: boolean;
+  googlePreviewProof?: GooglePreviewProof | null;
   error?: string; notice?: string;
   passwordReset?: boolean; resetSent?: boolean; onPasswordResetChange?(value: boolean): void;
   onNameChange?(value: string): void; onEmailChange?(value: string): void; onPasswordChange?(value: string): void; onLocaleChange?(value: Locale): void;
@@ -219,6 +283,7 @@ export function AccountAuthView(props: AccountAuthViewProps) {
   const intro = mode === 'register' ? 'registerIntro' : mode === 'customer-access' ? 'recoverIntro' : 'loginIntro';
   const blocked = busy || loading || checkingAccess || (mode === 'customer-access' && !hasAccessLink && !accessEnabled);
   const scene = mode === 'register' ? 'register' : passwordReset || mode === 'customer-access' ? 'recovery' : 'login';
+  if (props.googlePreviewProof) return <GooglePreviewProofView proof={props.googlePreviewProof} onNavigate={onNavigate}/>;
   return <div className="kr-account kr-account-experience" lang={selected}><main className="kraken-auth" id="main">
     <AccountScene kind={scene} locale={selected}/>
     <section className="ka-panel">
@@ -230,7 +295,7 @@ export function AccountAuthView(props: AccountAuthViewProps) {
         {mode === 'customer-access' && checkingAccess && <p role="status" className="ka-message">{t('accessChecking')}</p>}
         {mode === 'customer-access' && !checkingAccess && !accessEnabled && !hasAccessLink && <p className="ka-message">{t('accessDisabled')}</p>}
         {!resetSent && <>
-          {mode !== 'customer-access' && !passwordReset && props.onGoogleLogin && <><button type="button" className="ka-button ka-google" disabled={busy || loading} onClick={() => void props.onGoogleLogin?.()}><span className="ka-google-letter" aria-hidden="true">G</span>{t('googleSignIn')}</button><div className="ka-divider"><span>{copy.separator}</span></div></>}
+          {mode !== 'customer-access' && !passwordReset && props.onGoogleLogin && <><button type="button" className="ka-button ka-google" disabled={busy || loading || props.googlePreparing} aria-busy={props.googlePreparing || busy} onClick={() => void props.onGoogleLogin?.()}><span className="ka-google-letter" aria-hidden="true">G</span>{props.googlePrepareFailed ? t('retry') : t('googleSignIn')}</button><div className="ka-divider"><span>{copy.separator}</span></div></>}
           <form onSubmit={submit} className="ka-form" aria-busy={busy}>
             {mode === 'register' && <label className="ka-field"><span>{t('name')}</span><input name="name" value={name} onChange={event => setName(event.target.value)} required minLength={1} maxLength={120} autoComplete="name" disabled={busy}/></label>}
             <label className="ka-field"><span>{t('email')}</span><input name="email" type="email" inputMode="email" autoCapitalize="none" spellCheck={false} value={email} onChange={event => setEmail(event.target.value)} required maxLength={254} autoComplete="email" disabled={busy || (mode === 'customer-access' && !hasAccessLink && !accessEnabled)}/></label>
@@ -250,6 +315,31 @@ export function AccountAuthView(props: AccountAuthViewProps) {
         </nav>
         <div className="ka-guest"><p>{t('guest')}</p><a href={href('/offerte')} onClick={event => link(event, '/offerte')}>{t('request')}</a></div>
       </div>
+      <p className="ka-fineprint">Kraken Properties &amp; Facilities Management</p>
+    </section>
+  </main></div>;
+}
+
+/** Temporary opt-in evidence contains a fingerprint, never the underlying identity or credentials. */
+export function GooglePreviewProofView({ proof, onNavigate }: { proof: GooglePreviewProof; onNavigate(path: string): void }) {
+  const { language, setLanguage } = useTranslation(), selected = accountLocale(language), copy = authCopy[selected];
+  const title = useRef<HTMLHeadingElement | null>(null);
+  useEffect(() => { title.current?.focus({ preventScroll: true }); }, [proof.uidHash]);
+  if (!/^[a-f0-9]{64}$/.test(proof.uidHash) || typeof proof.emailVerified !== 'boolean') return null;
+  const home = publicHref('/', language);
+  const back = (event: MouseEvent<HTMLAnchorElement>) => { if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onNavigate(home); } };
+  return <div className="kr-account kr-account-experience" lang={selected}><main className="kraken-auth" id="main">
+    <AccountScene kind="login" locale={selected}/>
+    <section className="ka-panel">
+      <div className="ka-panel-top"><a href={home} onClick={back}>{copy.home}</a><select className="account-language ka-language" aria-label={accountText(language, 'interfaceLanguage')} value={selected} onChange={event => setLanguage(event.target.value as Locale)}>{locales.map(value => <option value={value} key={value}>{localeNames[value]}</option>)}</select></div>
+      <section className="ka-form-card ka-state-card ka-google-proof" data-google-preview-proof="complete" aria-labelledby="google-preview-proof-title" aria-live="polite">
+        <span className="ka-state-icon"><Icon name="shield" size={27}/></span>
+        <h1 id="google-preview-proof-title" ref={title} tabIndex={-1}>{copy.googlePreviewProofTitle}</h1>
+        <p className="ka-description">{copy.googlePreviewProofDescription}</p>
+        <dl><div><dt>{copy.googlePreviewProofHashLabel}</dt><dd><code id="google-preview-uid-sha256">{proof.uidHash}</code></dd></div>
+          <div><dt>{copy.googlePreviewProofVerifiedLabel}</dt><dd id="google-preview-email-verified" data-google-preview-email-verified={String(proof.emailVerified)}>{proof.emailVerified ? copy.googlePreviewProofYes : copy.googlePreviewProofNo}</dd></div></dl>
+        <a className="ka-button ka-primary" href={home} onClick={back}>{copy.home}</a>
+      </section>
       <p className="ka-fineprint">Kraken Properties &amp; Facilities Management</p>
     </section>
   </main></div>;

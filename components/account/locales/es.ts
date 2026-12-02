@@ -466,6 +466,12 @@ export default {
     "passwordError": "Esta contraseña todavía no cumple los requisitos. Elija una contraseña más segura.",
     "googleCancelled": "El acceso no se ha completado. Puede volver a abrir Google.",
     "recoveryHint": "Revise también el spam. Si se registró con Google, puede volver a utilizar Google.",
+    "googlePreviewProofTitle": "Acceso con Google confirmado",
+    "googlePreviewProofDescription": "Prueba de acceso. No se ha abierto su área de cliente.",
+    "googlePreviewProofHashLabel": "Huella SHA-256 de la identidad",
+    "googlePreviewProofVerifiedLabel": "Correo verificado",
+    "googlePreviewProofYes": "Sí",
+    "googlePreviewProofNo": "No",
     "screens": {
       "login": {
         "title": "Bienvenido de nuevo",

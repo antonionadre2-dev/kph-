@@ -4,11 +4,11 @@ export const ENFORCED_CSP = "frame-ancestors 'self'; object-src 'none'; base-uri
 /** Start resource restrictions in report-only mode; existing auth/payment integrations keep working. */
 export const REPORT_ONLY_CSP = [
   "default-src 'self'", "base-uri 'self'", "object-src 'none'",
-  "script-src 'self' https://apis.google.com https://www.gstatic.com https://www.google.com https://challenges.cloudflare.com",
-  "style-src 'self' 'unsafe-inline'", "font-src 'self'",
+  "script-src 'self' https://apis.google.com https://www.gstatic.com https://www.google.com https://accounts.google.com/gsi/client https://challenges.cloudflare.com",
+  "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style", "font-src 'self'",
   "img-src 'self' data: blob: https:", "media-src 'self' blob:",
-  "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.cloudfunctions.net https://api.open-meteo.com",
-  "frame-src 'self' https://*.firebaseapp.com https://*.payrexx.com https://www.google.com https://challenges.cloudflare.com",
+  "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.cloudfunctions.net https://accounts.google.com/gsi/ https://api.open-meteo.com",
+  "frame-src 'self' https://*.firebaseapp.com https://*.payrexx.com https://www.google.com https://accounts.google.com/gsi/ https://challenges.cloudflare.com",
   "form-action 'self' https://*.payrexx.com", "worker-src 'self' blob:",
 ].join('; ');
 export function securityHeaders(_req: Request, res: Response, next: NextFunction): void {
@@ -18,6 +18,7 @@ export function securityHeaders(_req: Request, res: Response, next: NextFunction
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self), payment=(self "https://krakenpfm.payrexx.com"), usb=(), browsing-topics=()');
   next();
 }

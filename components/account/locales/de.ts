@@ -466,6 +466,12 @@ export default {
     "passwordError": "Dieses Passwort erfüllt die Anforderungen noch nicht. Wählen Sie ein stärkeres Passwort.",
     "googleCancelled": "Die Anmeldung wurde nicht abgeschlossen. Sie können Google erneut öffnen.",
     "recoveryHint": "Prüfen Sie auch Ihren Spam-Ordner. Bei einer Anmeldung mit Google können Sie Google erneut verwenden.",
+    "googlePreviewProofTitle": "Google-Anmeldung bestätigt",
+    "googlePreviewProofDescription": "Anmeldetest. Ihr Kundenbereich wurde nicht geöffnet.",
+    "googlePreviewProofHashLabel": "SHA-256-Fingerabdruck der Identität",
+    "googlePreviewProofVerifiedLabel": "E-Mail bestätigt",
+    "googlePreviewProofYes": "Ja",
+    "googlePreviewProofNo": "Nein",
     "screens": {
       "login": {
         "title": "Willkommen zurück",

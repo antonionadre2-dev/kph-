@@ -9,12 +9,16 @@ import { clearRegistrationDraft } from '../src/account/registration-draft';
 import { clearPublicSessionHint, shouldStartAuthSession, syncPublicSessionHint } from '../src/auth/public-session-hint';
 import {clearDashboardPreview} from '../src/dashboard/preview-cache';
 import {clearInvoiceCache} from '../src/invoicing/session-cache';
+import { configureAccountPersistence } from '../src/auth/account-persistence';
+import { dedicatedGoogleSignInConfigured, prepareGoogleSignIn, requestGoogleAccessToken } from '../src/auth/google-sign-in';
 
 interface User { name: string; email: string; uid?: string; emailVerified: boolean; staff: boolean }
 interface AuthContextType {
   user: User | null; loading: boolean; resolved?: boolean;
   login: (email: string, pass: string) => Promise<User>;
-  loginWithGoogle: () => Promise<User>;
+  loginWithGoogle: (signal?: AbortSignal) => Promise<User>;
+  prepareGoogleLogin: () => Promise<void>;
+  dedicatedGoogleLogin: boolean;
   loginWithEmailLink: (email: string, link: string) => Promise<User>;
   logout: () => Promise<void>;
   register: (name: string, email: string, pass: string, language?: string) => Promise<User & { verificationEmail: VerificationEmailStatus }>;
@@ -30,6 +34,38 @@ export function createEmailLinkLogin(controller: Pick<AuthController, 'authentic
     await person.getIdToken(true);
     return person;
   });
+}
+/** Google opens before the session controller's asynchronous Firebase work. */
+export function createGoogleLogin(controller: Pick<AuthController, 'authenticate'>, options = {
+  dedicated: dedicatedGoogleSignInConfigured(), requestToken: requestGoogleAccessToken,
+}) {
+  return (signal?: AbortSignal): Promise<User> => {
+    const cancelled = () => Object.assign(new Error('Authentication operation superseded'), { code: 'auth/operation-cancelled' });
+    if (signal?.aborted) return Promise.reject(cancelled());
+    if (!options.dedicated) return controller.authenticate(async sdk => {
+      await configureAccountPersistence(sdk.auth, sdk);
+      if (signal?.aborted) throw cancelled();
+      return (await sdk.signInWithPopup(sdk.auth, new sdk.GoogleAuthProvider())).user;
+    });
+    // Do not move this request inside authenticate(): it queues work in a microtask.
+    const popup = new AbortController();
+    const abort = () => popup.abort();
+    signal?.addEventListener('abort', abort, { once: true });
+    const grant = options.requestToken({ signal: popup.signal });
+    // SDK loading can fail before the grant is awaited. Always handle its rejection now.
+    void grant.catch(() => {});
+    return controller.authenticate(async sdk => {
+        const accessToken = await grant;
+        if (popup.signal.aborted) throw cancelled();
+        await configureAccountPersistence(sdk.auth, sdk);
+        if (popup.signal.aborted) throw cancelled();
+        const credential = sdk.GoogleAuthProvider.credential(null, accessToken);
+        return (await sdk.signInWithCredential(sdk.auth, credential)).user;
+    }).finally(() => {
+      signal?.removeEventListener('abort', abort);
+      popup.abort();
+    });
+  };
 }
 let runtime: Promise<Runtime> | null = null;
 function authRuntime(): Promise<Runtime> {
@@ -86,10 +122,10 @@ export const AuthProvider: FC<{ children: ReactNode }> = ({ children }) => {
     });
     return { ...user, verificationEmail };
   };
-  const loginWithGoogle = () => controller.authenticate(async sdk => (await sdk.signInWithPopup(sdk.auth, new sdk.GoogleAuthProvider())).user);
+  const loginWithGoogle = createGoogleLogin(controller);
   const loginWithEmailLink = createEmailLinkLogin(controller);
   const logout = () => { clearRegistrationDraft(); clearPublicSessionHint(); clearDashboardPreview();clearInvoiceCache(); return controller.logout(); };
-  return <AuthContext.Provider value={{ user, loading, resolved, login, loginWithGoogle, loginWithEmailLink, logout, register }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ user, loading, resolved, login, loginWithGoogle, prepareGoogleLogin: prepareGoogleSignIn, dedicatedGoogleLogin: dedicatedGoogleSignInConfigured(), loginWithEmailLink, logout, register }}>{children}</AuthContext.Provider>;
 };
 export function useAuth(): AuthContextType {
   const context = useContext(AuthContext);

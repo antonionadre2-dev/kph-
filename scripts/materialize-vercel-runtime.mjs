@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -117,7 +117,7 @@ export async function materializeVercelRuntime(root, { nftModule, trace, dryRun 
   for (const file of files.values()) {
     const destination = path.join(directory, file.path);
     mkdirSync(path.dirname(destination), { recursive: true });
-    copyFileSync(file.source, destination);
+    copyFileSync(file.source, destination, constants.COPYFILE_FICLONE);
   }
   writeFileSync(path.join(root, '.vercel/output', manifestName), JSON.stringify({ version: 1, tracer: '@vercel/nft', maxBytes, bytes, files: [...files.values()].map(({ source, ...file }) => file).sort((a, b) => a.path.localeCompare(b.path)) }, null, 2) + '\n');
   const verified = verifyRuntimeClosure(root);

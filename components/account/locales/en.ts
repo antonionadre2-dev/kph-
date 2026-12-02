@@ -466,6 +466,12 @@ export default {
     "passwordError": "This password does not yet meet the requirements. Please choose a stronger password.",
     "googleCancelled": "Sign-in was not completed. You can open Google again.",
     "recoveryHint": "Check your spam folder too. If you registered with Google, you can use Google again.",
+    "googlePreviewProofTitle": "Google sign-in confirmed",
+    "googlePreviewProofDescription": "Sign-in test. Your customer area has not been opened.",
+    "googlePreviewProofHashLabel": "Identity SHA-256 fingerprint",
+    "googlePreviewProofVerifiedLabel": "Email verified",
+    "googlePreviewProofYes": "Yes",
+    "googlePreviewProofNo": "No",
     "screens": {
       "login": {
         "title": "Welcome back",

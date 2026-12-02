@@ -8,7 +8,7 @@ import { visualizer } from 'rollup-plugin-visualizer';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command }) => {
     const env = loadEnv(mode, '.', '');
     return {
       server: {
@@ -40,6 +40,8 @@ export default defineConfig(({ mode }) => {
       ],
       build: {
         outDir: 'dist', manifest: true, emptyOutDir: true, target: 'esnext', cssCodeSplit: true,
+        // Vercel packages tracked originals from public/ directly onto its CDN.
+        copyPublicDir: !(command === 'build' && process.env.KRAKEN_CDN_BUILD === '1'),
         rollupOptions: { output: {
           // Do not pull lazy PDF, Firebase, legal or admin dependencies into a shared public chunk.
           onlyExplicitManualChunks: true,

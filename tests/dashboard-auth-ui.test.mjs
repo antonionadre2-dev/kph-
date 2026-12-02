@@ -62,6 +62,49 @@ test('busy access prevents a second action while showing a useful loading state'
   assert.match(html, /<button type="button"[^>]+disabled=""/);
   assert.match(html, /value="Local fixture"/);
 });
+test('Google preparation disables only its own action in all six languages', () => {
+  for (const locale of ['de', 'en', 'es', 'pt', 'it', 'fr']) for (const mode of ['login', 'register']) {
+    const html = render(mode, locale, {
+      googlePreparing: true, email: 'saved@example.test', password: 'Synthetic password',
+      onGoogleLogin() { throw Error('Rendering must not open Google'); },
+    });
+    const googleButton = html.match(/<button\b(?=[^>]*\bclass="ka-button ka-google")[^>]*>[\s\S]*?<\/button>/)?.[0];
+    assert.ok(googleButton, locale + ' ' + mode);
+    assert.match(googleButton, /\bdisabled=""/);
+    assert.match(googleButton, /aria-busy="true"/);
+    assert.ok(googleButton.includes(accountText(locale, 'googleSignIn')));
+    for (const name of ['email', 'password']) {
+      const input = html.match(new RegExp('<input\\b[^>]*\\bname="' + name + '"[^>]*>'))?.[0];
+      assert.ok(input, name + ' remains present');
+      assert.doesNotMatch(input, /\bdisabled=/);
+    }
+    const submit = html.match(/<button\b(?=[^>]*\btype="submit")[^>]*>/)?.[0];
+    assert.ok(submit); assert.doesNotMatch(submit, /\bdisabled=/);
+    assert.doesNotMatch(html, /vivid-kite|firebaseapp\.com|access_token|oauthClientId/);
+  }
+});
+test('a failed Google SDK offers a localized retry while password access retains its fields', () => {
+  for (const locale of ['de', 'en', 'es', 'pt', 'it', 'fr']) for (const mode of ['login', 'register']) {
+    const error = signInHelpText(locale, 'network');
+    const html = render(mode, locale, {
+      googlePrepareFailed: true, email: 'saved@example.test', password: 'Synthetic password', error,
+      onGoogleLogin() { throw Error('Rendering must not retry Google'); },
+    });
+    const googleButton = html.match(/<button\b(?=[^>]*\bclass="ka-button ka-google")[^>]*>[\s\S]*?<\/button>/)?.[0];
+    assert.ok(googleButton, locale + ' ' + mode);
+    assert.doesNotMatch(googleButton, /\bdisabled=/);
+    assert.match(googleButton, /aria-busy="false"/);
+    assert.ok(googleButton.includes(accountText(locale, 'retry')));
+    assert.match(html, /value="saved@example\.test"/);
+    assert.match(html, /value="Synthetic password"/);
+    assert.match(html, new RegExp('autocomplete="' + (mode === 'register' ? 'new-password' : 'current-password') + '"', 'i'));
+    const form = html.match(/<form\b[^>]*>[\s\S]*?<\/form>/)?.[0];
+    assert.ok(form); assert.match(form, /aria-busy="false"/);
+    assert.doesNotMatch(form, /\bdisabled=/);
+    assert.ok(form.includes(error.replaceAll('&', '&amp;').replaceAll("'", '&#x27;')));
+    assert.doesNotMatch(html, /vivid-kite|firebaseapp\.com|access_token|oauthClientId/);
+  }
+});
 test('form errors retain supplied fields and treat messages as plain text', () => {
   const html = render('register', 'en', { name: 'Saved local name', email: 'saved@example.test', error: '<img src=x onerror=alert(1)>' });
   assert.match(html, /value="Saved local name"/); assert.match(html, /value="saved@example.test"/);

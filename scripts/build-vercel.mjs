@@ -43,7 +43,7 @@ if (isMain) {
   rmSync(path.join(root, 'public/assets'), { recursive: true, force: true });
   const result = spawnSync(process.execPath, [path.join(root, 'node_modules/vite/bin/vite.js'), 'build'], {
     cwd: root,
-    env: process.env,
+    env: { ...process.env, KRAKEN_CDN_BUILD: '1' },
     stdio: 'inherit'
   });
   if (result.error) throw result.error;

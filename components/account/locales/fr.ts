@@ -466,6 +466,12 @@ export default {
     "passwordError": "Ce mot de passe ne respecte pas encore les exigences. Choisissez un mot de passe plus robuste.",
     "googleCancelled": "La connexion n’a pas été terminée. Vous pouvez ouvrir Google à nouveau.",
     "recoveryHint": "Vérifiez aussi vos courriers indésirables. Si vous vous êtes inscrit avec Google, vous pouvez utiliser Google à nouveau.",
+    "googlePreviewProofTitle": "Connexion Google confirmée",
+    "googlePreviewProofDescription": "Test de connexion. Votre espace client n’a pas été ouvert.",
+    "googlePreviewProofHashLabel": "Empreinte SHA-256 de l’identité",
+    "googlePreviewProofVerifiedLabel": "Adresse email vérifiée",
+    "googlePreviewProofYes": "Oui",
+    "googlePreviewProofNo": "Non",
     "screens": {
       "login": {
         "title": "Heureux de vous retrouver",
