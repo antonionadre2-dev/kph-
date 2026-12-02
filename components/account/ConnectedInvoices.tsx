@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { auth } from '../firebase';
+import { auth } from '../../src/auth/firebase-client';
 import { LoaderCircle, Plus } from 'lucide-react';
 import type { DashboardData, Gateway, Locale } from '../../src/dashboard/types';
 import type { BookingInvoice, BookingInvoicePaymentDetails } from '../../src/invoicing/types';
@@ -9,36 +9,41 @@ import { serviceName } from '../../src/booking/serviceNames';
 import InvoicePanel, { type InvoiceManualPaymentInput } from './InvoicePanel';
 import { invoiceAccountText } from './invoice-account-copy';
 import './invoice-test-panel.css';
+import {loadInvoiceCache,peekInvoiceCache,updateInvoiceCache} from '../../src/invoicing/session-cache';
 
 export default function ConnectedInvoices({ data, gateway, admin, locale, refreshDashboard }: { data: DashboardData; gateway: Gateway; admin: boolean; locale: Locale; refreshDashboard(): Promise<void> }) {
   const uid = data.session.uid, dataRef = useRef(data); dataRef.current = data;
+  const invoiceContextKey=admin?'':data.bookings.map(row=>`${row.id}:${row.revision}`).sort().join('|');
   const alive = useRef(false), generation = useRef(0), keys = useRef(new Map<string,string>()), objectUrls = useRef(new Set<string>()), issuingRef = useRef(false);
-  const [snapshot, setSnapshot] = useState<{ uid: string; invoices: BookingInvoice[] } | null>(null), [loading, setLoading] = useState(true), [error, setError] = useState(false);
+  const [snapshot, setSnapshot] = useState<{ uid: string; context:string; invoices: BookingInvoice[] } | null>(null), [loading, setLoading] = useState(true), [error, setError] = useState(false);
   const [bankSnapshot, setBankSnapshot] = useState<{ uid: string; byId: Record<string, { fingerprint: string; details: BookingInvoicePaymentDetails }> } | null>(null);
   const openedId = useRef<string | null>(null);
   const [selectedBooking, setSelectedBooking] = useState(''), [issuing, setIssuing] = useState(false), [issueError, setIssueError] = useState(false);
-  const rows = snapshot?.uid === uid ? snapshot.invoices : [];
+  const rows = snapshot?.uid === uid && (admin||snapshot.context===invoiceContextKey) ? snapshot.invoices : [];
+  const loadingCurrent=loading||!admin&&snapshot?.context!==invoiceContextKey&&!error;
   const t = (key: Parameters<typeof invoiceAccountText>[1]) => invoiceAccountText(locale,key);
   const assertCurrent = useCallback(() => { if (auth.currentUser?.uid !== uid || dataRef.current.session.uid !== uid) throw new BookingInvoiceClientError('SESSION_CHANGED',401); },[uid]);
   const client = useMemo(() => typeof window === 'undefined' ? null : createBookingInvoiceClient({ uid, identity: () => auth.currentUser, origin: window.location.origin,
     prepareMutation: async () => { assertCurrent(); const response = await fetch('/api/booking/config',{credentials:'same-origin',cache:'no-store',redirect:'error',referrerPolicy:'strict-origin'}); assertCurrent(); if (!response.ok) throw new BookingInvoiceClientError('MUTATION_POLICY_REQUIRED',503); } }),[uid,assertCurrent]);
-  const load = useCallback(async () => {
+  const load = useCallback(async (force=false) => {
     if (!client) return;
     const ticket = ++generation.current; assertCurrent();
-    const invoices = await client.list(); assertCurrent();
-    if (alive.current && ticket === generation.current) { setSnapshot({uid,invoices}); setBankSnapshot(null); setError(false); }
-  },[client,uid,assertCurrent]);
+    const invoices = admin?await client.list():await loadInvoiceCache({uid,currentUid:()=>auth.currentUser?.uid,load:()=>client.list(),force}); assertCurrent();
+    if (alive.current && ticket === generation.current) { setSnapshot({uid,context:invoiceContextKey,invoices}); setBankSnapshot(null); setError(false); }
+  },[client,uid,assertCurrent,admin,invoiceContextKey]);
   useEffect(() => { alive.current = true; return () => { alive.current=false; generation.current++; for (const url of objectUrls.current) URL.revokeObjectURL(url); objectUrls.current.clear(); }; },[]);
   useEffect(() => {
-    ++generation.current; setSnapshot(null); setBankSnapshot(null); openedId.current=null; setSelectedBooking(''); keys.current.clear(); setError(false); setLoading(true); setIssueError(false);
+    let hit:BookingInvoice[]|null=null;
+    try{hit=!admin?peekInvoiceCache(uid,()=>auth.currentUser?.uid):null;}catch{/* An obsolete identity must not restore a cached invoice. */}
+    ++generation.current; setSnapshot(hit?{uid,context:invoiceContextKey,invoices:hit}:null); setBankSnapshot(null); openedId.current=null; setSelectedBooking(''); keys.current.clear(); setError(false); setLoading(!hit); setIssueError(false);
     let current=true;
     void load().catch(() => { if (current && alive.current) setError(true); }).finally(() => { if (current && alive.current) setLoading(false); });
     return () => { current=false; generation.current++; };
-  },[uid,load]);
+  },[uid,load,admin,invoiceContextKey]);
   function keyFor(signature:string) { if (!keys.current.has(signature)) keys.current.set(signature,crypto.randomUUID()); return keys.current.get(signature)!; }
-  function merge(invoice:BookingInvoice) { assertCurrent(); if (alive.current) setSnapshot(current => current?.uid===uid?{uid,invoices:[invoice,...current.invoices.filter(row=>row.id!==invoice.id)]}:{uid,invoices:[invoice]}); }
+  function merge(invoice:BookingInvoice) { assertCurrent(); if(!admin)updateInvoiceCache(uid,invoice,()=>auth.currentUser?.uid); if (alive.current) setSnapshot(current => current?.uid===uid?{uid,context:invoiceContextKey,invoices:[invoice,...current.invoices.filter(row=>row.id!==invoice.id)]}:{uid,context:invoiceContextKey,invoices:[invoice]}); }
   function clearBank(id:string) { setBankSnapshot(current=>current?.uid===uid?{uid,byId:Object.fromEntries(Object.entries(current.byId).filter(([key])=>key!==id))}:null); }
-  async function refresh() { assertCurrent(); await refreshDashboard(); assertCurrent(); await load(); if(openedId.current)await read(openedId.current); }
+  async function refresh() { assertCurrent(); if(admin)await refreshDashboard(); assertCurrent(); await load(true); if(openedId.current)await read(openedId.current); }
   async function read(id:string) {
     if (!client) throw new BookingInvoiceClientError('INVOICE_UNAVAILABLE',503);
     const ticket=generation.current; clearBank(id);
@@ -103,6 +108,6 @@ export default function ConnectedInvoices({ data, gateway, admin, locale, refres
   }));
   return <div className="kr-invoice-test">
     {mayIssue&&!loading&&!error&&candidates.length>0&&<section className="iv-card iv-issue-card"><h2>{t('issueTitle')}</h2><p>{t('issueIntro')}</p><form onSubmit={issue}><label><span>{t('booking')}</span><select required disabled={issuing} value={selectedBooking} onChange={event=>setSelectedBooking(event.target.value)}><option value="">{t('choose')}</option>{candidates.map(booking=><option key={booking.id} value={booking.id}>{booking.reference} · {serviceName(locale,booking.scopeSnapshot.selection|| (booking.service==='moveout'?'endOfTenancy':booking.service))}{booking.isTest?' · TEST':''}</option>)}</select></label><button className="iv-button iv-button-primary" type="submit" disabled={issuing||!candidates.some(booking=>booking.id===selectedBooking)}>{issuing?<LoaderCircle className="iv-spin" size={18}/>:<Plus size={18}/>}<span>{t(issuing?'working':'issue')}</span></button></form>{issueError&&<p className="iv-error" role="alert">{t('issueError')}</p>}</section>}
-    <InvoicePanel environment="account" actor={{uid,role:admin&&data.session.role==='admin'?'owner':'customer'}} invoices={rows} locale={locale} loading={loading} error={error} paymentDetails={payments} allowManualPayment={mayIssue} actions={{read,download,checkout,refresh,...(mayIssue?{manualPayment}:{})}}/>
+    <InvoicePanel environment="account" actor={{uid,role:admin&&data.session.role==='admin'?'owner':'customer'}} invoices={rows} locale={locale} loading={loadingCurrent} error={error} paymentDetails={payments} allowManualPayment={mayIssue} actions={{read,download,checkout,refresh,...(mayIssue?{manualPayment}:{})}}/>
   </div>;
 }

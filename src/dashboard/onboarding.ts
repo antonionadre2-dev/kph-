@@ -1,20 +1,16 @@
 import type { DashboardData, Gateway, Locale } from './types';
 import { GatewayError } from './domain';
 
-export const onboardingPreferenceNotice: Record<Locale, string> = {
-  de: 'Die Einstellung zum Rundgang konnte nicht synchronisiert werden. Sie können Ihr Konto weiter verwenden.',
-  en: 'Your tour preference could not be synchronised. You can keep using your account.',
-  es: 'No se ha podido sincronizar su preferencia del recorrido. Puede seguir utilizando su cuenta.',
-  pt: 'Não foi possível sincronizar a sua preferência do percurso. Pode continuar a utilizar a sua conta.',
-  it: 'Non è stato possibile sincronizzare la preferenza del percorso. Può continuare a usare il suo account.',
-  fr: 'Votre préférence de visite n’a pas pu être synchronisée. Vous pouvez continuer à utiliser votre compte.',
-};
+import {ACCOUNT_LOCALES,getAccountCatalog} from '../../components/account/account-locale';
+export const onboardingPreferenceNotice=Object.defineProperties({},Object.fromEntries(ACCOUNT_LOCALES.map(locale=>[locale,{enumerable:true,get:()=>getAccountCatalog(locale).onboardingNotice.syncError}]))) as Record<Locale,string>;
 
 /** Preferences use the same authenticated, UID-bound dashboard gateway as the profile. */
-export function createDashboardOnboardingPersistence({ uid, currentUid, gateway, onSnapshot }: {
+export function createDashboardOnboardingPersistence({ uid, currentUid, gateway, onSnapshot, getSnapshot }: {
   uid: string; currentUid(): string | null | undefined;
   gateway: Pick<Gateway, 'load' | 'writeOnboarding'>;
   onSnapshot?(data: DashboardData): void;
+  /** Only the current canonical server response, never a browser preview. */
+  getSnapshot?(): DashboardData | null;
 }) {
   const assertOwner = (requestedUid: string, version: number) => {
     if (!uid || requestedUid !== uid || currentUid() !== uid) throw new GatewayError('SESSION_CHANGED', 'The session has changed.', 401);
@@ -23,7 +19,7 @@ export function createDashboardOnboardingPersistence({ uid, currentUid, gateway,
   return {
     async read(requestedUid: string, version: number): Promise<'completed' | 'dismissed' | null> {
       assertOwner(requestedUid, version);
-      const snapshot = await gateway.load();
+      const snapshot = getSnapshot?.() ?? await gateway.load();
       assertOwner(requestedUid, version);
       if (snapshot.session.uid !== uid) throw new GatewayError('SESSION_CHANGED', 'The session has changed.', 401);
       const preference = snapshot.onboarding;
@@ -40,6 +36,8 @@ export function createDashboardOnboardingPersistence({ uid, currentUid, gateway,
       if (!gateway.writeOnboarding) throw new GatewayError('DASHBOARD_UNAVAILABLE', 'Tour preferences are not available.', 503);
       await gateway.writeOnboarding(1, status);
       assertOwner(requestedUid, version);
+      const snapshot=getSnapshot?.();
+      if(snapshot?.session.uid===uid&&snapshot.onboarding)onSnapshot?.({...snapshot,onboarding:{version:1,eligible:false,status}});
     },
   };
 }

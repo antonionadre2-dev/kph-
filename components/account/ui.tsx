@@ -6,6 +6,7 @@ import { useTranslation } from '../../i18n';
 import { companyLogoUrl } from '../../assets';
 import { publicHref } from '../../src/routing/site-paths';
 import { accountLocale, accountText } from './copy';
+import {getAccountCatalog} from './account-locale';
 export const icons = { home: Home, dashboard: LayoutDashboard, orders: ClipboardList, user: UserRound, calendar: CalendarDays, customers: UsersRound, cash: Wallet, mail: Mail, settings: Settings, sparkles: Sparkles, windows: PanelTop, regular: Brush, deep: Sparkles, moveout: Package, moving: Package, construction: HardHat, download: ArrowDownToLine, repeat: RotateCcw, close: X, plus: Plus, check: Check, clock: Clock3, leaf: Leaf, shield: ShieldCheck, logout: LogOut, menu: Menu, search: Search, right: ChevronRight, card: CreditCard, edit: Pencil, trash: Trash2, send: Send, pin: MapPin, bed: BedDouble, bath: Bath, layers: Layers, warning: AlertCircle, bell: Bell, arrow: ArrowRight, loading: LoaderCircle };
 const serviceIcons: Partial<Record<keyof typeof icons, KrakenIconName>> = serviceIconNames;
 export function Icon({name, size=20, ...rest}:{name:keyof typeof icons;size?:number;className?:string}) {
@@ -34,25 +35,8 @@ export function Modal({title,onClose,children,wide=false}:{title:string;onClose:
 export function Empty({title,text,action}:{title:string;text:string;action?:ReactNode}) {return <section className="empty"><span className="icon-tile"><Icon name="layers" size={28}/></span><h3>{title}</h3><p>{text}</p>{action}</section>;}
 export function ErrorText({error}:{error:string}) {return error?<p className="error-text" role="alert"><Icon name="warning"/>{error}</p>:null;}
 export function FormField({label,children,hint}:{label:string;children:ReactNode;hint?:string;key?:string}) {return <label className="field"><span>{label}</span>{children}{hint&&<small>{hint}</small>}</label>;}
-export function Brand({light=false,href}:{light?:boolean;href?:string}) {const {language}=useTranslation();return <a className={`brand ${light?'brand-light':''}`} href={href||publicHref('/dashboard',language)} aria-label={`Kraken Properties & Facilities Management – ${accountText(language,'home')}`}><span className="account-brand-logo"><img src={companyLogoUrl} alt="Kraken" width="160" height="160"/></span><span className="account-brand-descriptor">Properties &amp;<br/>Facilities Management</span></a>;}
+export const accountCompactLogoUrl='/account-experience/logo-kraken-azul-compact.webp';
+export function Brand({light=false,href,compact=false}:{light?:boolean;href?:string;compact?:boolean}) {const {language}=useTranslation();return <a className={`brand ${light?'brand-light':''}`} href={href||publicHref('/dashboard',language)} aria-label={`Kraken Properties & Facilities Management – ${accountText(language,'home')}`}><span className="account-brand-logo"><img src={compact?accountCompactLogoUrl:companyLogoUrl} alt="Kraken" width="160" height="160"/></span><span className="account-brand-descriptor">Properties &amp;<br/>Facilities Management</span></a>;}
 
-const statuses:Record<string,readonly string[]>={
- 'order.requested':['Bestätigung ausstehend','Awaiting confirmation','Esperando confirmación','En attente de confirmation','In attesa di conferma','A aguardar confirmação'],
- 'order.date_proposed':['Änderung vorgeschlagen','Change proposed','Cambio propuesto','Modification proposée','Modifica proposta','Alteração proposta'],
- 'order.confirmed':['Bestätigt','Confirmed','Confirmado','Confirmé','Confermato','Confirmado'],
- 'order.in_progress':['In Arbeit','In progress','En curso','En cours','In corso','Em curso'],
- 'order.completed':['Abgeschlossen','Completed','Completado','Terminé','Completato','Concluído'],
- 'order.cancelled':['Storniert','Cancelled','Cancelado','Annulé','Annullato','Cancelado'],
- 'payment.not_requested':['Noch nicht angefordert','Not requested','Sin iniciar','Non demandé','Non richiesto','Não solicitado'],
- 'payment.awaiting_payment':['Zahlung ausstehend','Awaiting payment','Pago pendiente','Paiement en attente','Pagamento in attesa','Pagamento pendente'],
- 'payment.processing':['Zahlung wird geprüft','Verifying payment','Verificando pago','Vérification du paiement','Verifica del pagamento','A verificar pagamento'],
- 'payment.paid':['Zahlung bestätigt','Payment verified','Pago verificado','Paiement vérifié','Pagamento verificato','Pagamento verificado'],
- 'payment.failed':['Zahlung nicht abgeschlossen','Payment incomplete','Pago no completado','Paiement non terminé','Pagamento non completato','Pagamento não concluído'],
- 'refund.none':['Keine Rückerstattung','No refund','Sin devolución','Aucun remboursement','Nessun rimborso','Sem reembolso'],
- 'refund.review':['Rückerstattung prüfen','Refund for review','Devolución por revisar','Remboursement à examiner','Rimborso da esaminare','Reembolso a rever'],
- 'refund.processing':['Rückerstattung in Bearbeitung','Refund processing','Devolución en proceso','Remboursement en cours','Rimborso in elaborazione','Reembolso em processamento'],
- 'refund.partial':['Teilweise erstattet','Partially refunded','Devuelto parcialmente','Partiellement remboursé','Parzialmente rimborsato','Parcialmente reembolsado'],
- 'refund.refunded':['Erstattung bestätigt','Refund verified','Devolución verificada','Remboursement vérifié','Rimborso verificato','Reembolso verificado'],
- 'refund.failed':['Rückerstattung mit Fehler','Refund issue','Incidencia de devolución','Incident de remboursement','Problema di rimborso','Problema no reembolso'],
-};
-export function statusLabel(kind:string,value:string,language:string){const index=['de','en','es','fr','it','pt'].indexOf(accountLocale(language));return statuses[`${kind}.${value}`]?.[index]||statuses[`${kind}.${value}`]?.[0]||accountText(language,'unknown');}
+/** Status strings use the same selected-locale catalogue as the account view. */
+export function statusLabel(kind:string,value:string,language:string){return getAccountCatalog(accountLocale(language)).status[`${kind}.${value}`]||accountText(language,'unknown');}

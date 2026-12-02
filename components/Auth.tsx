@@ -7,6 +7,8 @@ import { publicHref } from '../src/routing/site-paths';
 import { registerAccountWithVerification, type VerificationEmailStatus } from '../src/auth/sign-in-help';
 import { clearRegistrationDraft } from '../src/account/registration-draft';
 import { clearPublicSessionHint, shouldStartAuthSession, syncPublicSessionHint } from '../src/auth/public-session-hint';
+import {clearDashboardPreview} from '../src/dashboard/preview-cache';
+import {clearInvoiceCache} from '../src/invoicing/session-cache';
 
 interface User { name: string; email: string; uid?: string; emailVerified: boolean; staff: boolean }
 interface AuthContextType {
@@ -32,7 +34,7 @@ export function createEmailLinkLogin(controller: Pick<AuthController, 'authentic
 let runtime: Promise<Runtime> | null = null;
 function authRuntime(): Promise<Runtime> {
   if (!runtime) {
-    const pending = Promise.all([import('firebase/auth'), import('./firebase')]).then(([sdk, instance]) => ({ ...sdk, auth: instance.auth }));
+    const pending = Promise.all([import('firebase/auth'), import('../src/auth/firebase-client')]).then(([sdk, instance]) => ({ ...sdk, auth: instance.auth }));
     runtime = pending;
     void pending.catch(() => { if (runtime === pending) runtime = null; });
   }
@@ -63,7 +65,7 @@ export const AuthProvider: FC<{ children: ReactNode }> = ({ children }) => {
     current: sdk => sdk.auth.currentUser && !sdk.auth.currentUser.isAnonymous ? sdk.auth.currentUser : null,
     resolve: authenticatedUser,
     signOut: sdk => sdk.signOut(sdk.auth),
-    changed: state => { if ('user' in state) { syncPublicSessionHint(state); setUser(state.user!); setResolved(true); } if ('loading' in state) setLoading(state.loading!); },
+    changed: state => { if ('user' in state) { if(!state.user?.emailVerified){clearDashboardPreview();clearInvoiceCache();} syncPublicSessionHint(state); setUser(state.user!); setResolved(true); } if ('loading' in state) setLoading(state.loading!); },
   });
   const controller = session.current;
   useEffect(() => {
@@ -86,7 +88,7 @@ export const AuthProvider: FC<{ children: ReactNode }> = ({ children }) => {
   };
   const loginWithGoogle = () => controller.authenticate(async sdk => (await sdk.signInWithPopup(sdk.auth, new sdk.GoogleAuthProvider())).user);
   const loginWithEmailLink = createEmailLinkLogin(controller);
-  const logout = () => { clearRegistrationDraft(); clearPublicSessionHint(); return controller.logout(); };
+  const logout = () => { clearRegistrationDraft(); clearPublicSessionHint(); clearDashboardPreview();clearInvoiceCache(); return controller.logout(); };
   return <AuthContext.Provider value={{ user, loading, resolved, login, loginWithGoogle, loginWithEmailLink, logout, register }}>{children}</AuthContext.Provider>;
 };
 export function useAuth(): AuthContextType {

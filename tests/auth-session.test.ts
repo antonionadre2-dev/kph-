@@ -55,6 +55,20 @@ test('a late token read cannot restore a signed-out or superseded identity', asy
   h.session.unmount();
 });
 
+test('an already restored public user can resolve without waiting for the first token observer',async()=>{
+ let person:Person|null={uid:'restored'},observer:((person:Person|null)=>void)|undefined;
+ const states:SessionState<Person>[]=[],session=createAuthSession({load:async()=>({}),current:()=>person,resolve:async person=>person,
+  subscribe:(_sdk,receive)=>{observer=receive;return()=>{};},signOut:async()=>{person=null;observer?.(null);},changed:state=>states.push(state)});
+ session.mount();await session.start();await flush();
+ assert.equal(states.filter(state=>'user' in state).at(-1)?.user?.uid,'restored');
+ person=null;observer?.(null);await flush();assert.equal(states.filter(state=>'user' in state).at(-1)?.user,null);
+ await session.logout();session.unmount();
+ let published=false;
+ const cold=createAuthSession({load:async()=>({}),current:()=>null,resolve:async(person:Person)=>person,
+  subscribe:()=>()=>{},signOut:async()=>{},changed:state=>{if('user' in state)published=true;}});
+ cold.mount();await cold.start();await flush();assert.equal(published,false);cold.unmount();
+});
+
 test('logout serializes behind an in-flight login and suppresses its stale completion', async () => {
   const login = deferred<Person>(), h = harness();
   h.session.mount(); await h.session.start();

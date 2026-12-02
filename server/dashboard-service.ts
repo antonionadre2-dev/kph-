@@ -13,9 +13,10 @@ import {mailRetryBlock} from './booking-mail-safety.ts';
 import {contactEnquiryDTO} from './dashboard-contact.ts';
 import {dashboardOnboarding} from './dashboard-onboarding.ts';
 import type {DashboardOnboarding,ContactEnquiry} from '../src/dashboard/types.ts';
+import {loadCustomerDashboard,type CustomerDashboardLoadOptions} from './dashboard-customer-load.ts';
 
 export interface DashboardActor{uid:string;email:string;name:string;verified:boolean;admin:boolean;locale?:string;onboardingRegistrationEligible?:boolean}
-export function createDashboardService({store,bookingService,bookingStore,origin,mode,paymentReady,emailReady,emailReplies,allowedCheckoutOrigins=[],validateAppointment,clock=Date.now,invoicesEnabled=false,onInvoiceConfirmed}:{store:DashboardStore;bookingService:any;bookingStore:any;origin:string;mode:string;paymentReady:boolean;emailReady:boolean;emailReplies:boolean;allowedCheckoutOrigins:string[];validateAppointment:any;clock?:()=>number;invoicesEnabled?:boolean;onInvoiceConfirmed?:(id:string,revision:number)=>Promise<unknown>}){
+export function createDashboardService({store,bookingService,bookingStore,origin,mode,paymentReady,emailReady,emailReplies,allowedCheckoutOrigins=[],validateAppointment,validatePropertyLocality,clock=Date.now,invoicesEnabled=false,onInvoiceConfirmed}:{store:DashboardStore;bookingService:any;bookingStore:any;origin:string;mode:string;paymentReady:boolean;emailReady:boolean;emailReplies:boolean;allowedCheckoutOrigins:string[];validateAppointment:any;validatePropertyLocality?:(postalCode:string,city:string)=>Promise<void>;clock?:()=>number;invoicesEnabled?:boolean;onInvoiceConfirmed?:(id:string,revision:number)=>Promise<unknown>}){
  const checkoutMessage=(selected:string)=>({de:'Der Zahlungsstatus muss geprüft werden. Aktualisieren Sie den Auftrag; starten Sie keine weitere Zahlung.',en:'The payment status needs review. Refresh the order; do not start another payment.',es:'Hay que revisar el estado del pago. Actualice el encargo; no inicie otro pago.',fr:'Le paiement doit être vérifié. Actualisez la commande sans lancer un autre paiement.',it:'Il pagamento deve essere verificato. Aggiorni l’incarico senza avviare un altro pagamento.',pt:'É necessário verificar o pagamento. Atualize o serviço sem iniciar outro pagamento.'} as Record<string,string>)[selected]||'Payment status requires review.';
  const capabilities={allowedCheckoutOrigins,emailReady,paymentReady,messages:true,emailReplies,payments:paymentReady,refunds:paymentReady,invoices:invoicesEnabled};
  const own=(row:any,actor:DashboardActor,field='ownerUid')=>{if(!row||(!actor.admin&&row[field]!==actor.uid))throw new DashboardError('NOT_FOUND',404);return row;};
@@ -57,8 +58,9 @@ export function createDashboardService({store,bookingService,bookingStore,origin
  });
  const service={
   capabilities,
-  async load(actor:DashboardActor){
+  async load(actor:DashboardActor,options:CustomerDashboardLoadOptions={}){
    if(!actor.verified&&!actor.admin)throw new DashboardError('EMAIL_VERIFICATION_REQUIRED',403);
+   if(!actor.admin)return loadCustomerDashboard({actor,store,mode,capabilities,clock,options});
    const [profile,properties,records,messages,events,profiles,contacts]=await Promise.all([
     store.get(C.profiles,actor.uid),store.list(C.properties,actor.admin?undefined:'ownerId',actor.uid),store.list(C.bookings,actor.admin?undefined:'ownerUid',actor.uid),
     store.list(C.messages,actor.admin?undefined:'ownerUid',actor.uid),store.list(C.audit,actor.admin?undefined:'ownerUid',actor.uid),actor.admin?store.list(C.profiles):Promise.resolve([]),actor.admin?store.listContactEnquiries():Promise.resolve([])]);
@@ -83,6 +85,8 @@ export function createDashboardService({store,bookingService,bookingStore,origin
   },
   async property(actor:DashboardActor,key:string,input:any,id?:string,expected?:number,archive=false){
    const value=archive?null:propertyInput(input),propertyId=id||uidId();
+   // propertyInput has already validated both canonical address fields as strings.
+   if(!archive&&!actor.admin&&validatePropertyLocality)await validatePropertyLocality(value.postalCode as string,value.city as string);
    return store.transact(actor.uid,id?`property:${id}:${archive?'archive':'edit'}`:'property:create',key,{input:archive?null:input,id,expected,archive},async tx=>{
     let next:any;
     if(id){const row=own(await tx.get(C.properties,id),actor,'ownerId');if(row.ownerId!==actor.uid)throw new DashboardError('NOT_FOUND',404);rev(row,expected!);if(row.archived)throw new DashboardError('PROPERTY_ARCHIVED',409);next={...row,...(archive?{archived:true}:value),revision:row.revision+1};}
@@ -115,7 +119,7 @@ export function createDashboardService({store,bookingService,bookingStore,origin
    const value=quoteInput(input),id=uidId();
    return store.transact(actor.uid,'quote:create',key,input,async tx=>{
     const p=own(await tx.get(C.properties,value.propertyId),actor,'ownerId');if(p.ownerId!==actor.uid||p.archived)throw new DashboardError('PROPERTY_UNAVAILABLE',409);
-    const priced=selectionQuote(value,p),expiresAt=new Date(clock()+30*60000).toISOString();
+    const priced=selectionQuote(value,p,!actor.admin),expiresAt=new Date(clock()+30*60000).toISOString();
     const row={id,ownerUid:actor.uid,input:value,propertySnapshot:clone(p),propertyRevision:p.revision,...priced,expiresAt,createdAt:clock(),isTest:mode==='test'};tx.create(C.quotes,id,row);
     return{data:{id,price:priced.price,expiresAt,propertyRevision:p.revision,requiresReview:priced.requiresReview,isTest:row.isTest}};
    });
@@ -125,6 +129,7 @@ export function createDashboardService({store,bookingService,bookingStore,origin
    const id=uidId();
    return store.transact(actor.uid,'booking:request',key,input,async tx=>{
     if(input.acceptTerms!==true||input.termsVersion!==BOOKING_TERMS_VERSION)throw new DashboardError('TERMS_REQUIRED');const start=isoStart(input.requestedStart,clock(),validateAppointment);
+    if(!actor.admin&&!['00','30'].includes(start.time.slice(3)))throw new DashboardError('INVALID_DATE');
     const [q,p,profile]=await Promise.all([tx.get(C.quotes,text(input.quoteId,128,1)),tx.get(C.properties,value.propertyId),tx.get(C.profiles,actor.uid)]);own(q,actor);own(p,actor,'ownerId');
     if(q.ownerUid!==actor.uid||p.ownerId!==actor.uid||p.archived)throw new DashboardError('PROPERTY_UNAVAILABLE',409);
     if(Date.parse(q.expiresAt)<=clock())throw new DashboardError('QUOTE_EXPIRED',409);if(q.propertyRevision!==p.revision)throw new DashboardError('PROPERTY_CHANGED',409);if(canonicalHash(q.input)!==canonicalHash(value))throw new DashboardError('QUOTE_SCOPE_MISMATCH',409);

@@ -21,7 +21,7 @@ export const serviceIds=['windows','regular','deep','moveout','moving','construc
 export function scopeInput(v:any,service:string){only(v,['extras','notes','selection']);if(!Array.isArray(v.extras)||v.extras.length>20||v.extras.some((x:any)=>!['oven','fridge'].includes(x))||new Set(v.extras).size!==v.extras.length||v.extras.length&&!['regular','deep'].includes(service))throw new DashboardError('UNSUPPORTED_EXTRAS');return{extras:[...v.extras].sort(),notes:text(v.notes,2000),...(v.selection!==undefined?{selection:clone(v.selection)}:{})};}
 export function quoteInput(v:any){only(v,['propertyId','service','scope','locale']);if(typeof v.propertyId!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(v.propertyId)||!serviceIds.includes(v.service))throw new DashboardError('INVALID_QUOTE');return{propertyId:v.propertyId,service:v.service,scope:scopeInput(v.scope,v.service),locale:locale(v.locale)};}
 /** Unknown hours/window quantities stay genuinely unpriced; no demo quantities become commercial scope. */
-export function selectionQuote(input:any,property:any){
+export function selectionQuote(input:any,property:any,validateMovingSelection=false){
  let selection:any;
  if(input.scope.selection!==undefined){
   selection=clone(input.scope.selection);const expected=input.service==='moveout'?'endOfTenancy':['regular','deep'].includes(input.service)?'regular':input.service;
@@ -36,6 +36,7 @@ export function selectionQuote(input:any,property:any){
  else if(input.service==='moving')selection={service:'moving',details:input.scope.notes};
  else selection={service:input.service==='deep'?'regular':input.service,cleaningKind:input.service==='deep'?'deep':'regular',frequency:input.service==='deep'?'once':undefined,oven:input.scope.extras.includes('oven'),fridge:input.scope.extras.includes('fridge')};
  let quote:any;
+ if(validateMovingSelection&&input.service==='moving'&&input.scope.selection!==undefined){try{calculatePrice(selection as BookingSelection);}catch{throw new DashboardError('INVALID_SELECTION');}}
  if(input.service==='moving'||(!input.scope.selection&&['regular','deep','windows','construction'].includes(input.service))){
   quote={pricingVersion:PRICING_VERSION,currency:'CHF',service:selection.service,lines:[],subtotalCents:0,totalCents:null,totalPayableCents:null,minimumChargeCents:null,priceType:'personal',taxStatus:'not_registered',vatCents:0,vatComparisonCents:null,notices:[],manualReviewReasons:[{code:'dashboard_scope_review',label:'Scope requires operator review',labelKey:'individualReview'}]};
  }else{try{quote=calculatePrice(selection as BookingSelection);}catch{throw new DashboardError('INVALID_SELECTION');}}

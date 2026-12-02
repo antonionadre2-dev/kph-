@@ -21,10 +21,12 @@ let render, renderPage, renderSharedHeader;
 try {
   const outfile = path.join(temporary, 'render.cjs');
   await build({
-    stdin: { contents: `import React from 'react';import {renderToStaticMarkup} from 'react-dom/server';import KontaktPage,{ContactContent} from './components/KontaktPage.tsx';import ApprovedHeader from './components/home/ApprovedHeader.tsx';import {I18nProvider} from './i18n.ts';export const render=language=>renderToStaticMarkup(React.createElement(ContactContent,{language,onNavigate:()=>{}}));export const renderPage=language=>renderToStaticMarkup(<I18nProvider initialLanguage={language}><KontaktPage onNavigate={()=>{}}/></I18nProvider>);export const renderSharedHeader=language=>renderToStaticMarkup(<I18nProvider initialLanguage={language}><ApprovedHeader onNavigate={()=>{}} page="services"/></I18nProvider>);`, resolveDir: root, loader: 'tsx' },
+    stdin: { contents: `export {loadAccountLocale as preloadLocale} from './components/account/account-locale.ts';import React from 'react';import {renderToStaticMarkup} from 'react-dom/server';import KontaktPage,{ContactContent} from './components/KontaktPage.tsx';import ApprovedHeader from './components/home/ApprovedHeader.tsx';import {I18nProvider} from './i18n.ts';export const render=language=>renderToStaticMarkup(React.createElement(ContactContent,{language,onNavigate:()=>{}}));export const renderPage=language=>renderToStaticMarkup(<I18nProvider initialLanguage={language}><KontaktPage onNavigate={()=>{}}/></I18nProvider>);export const renderSharedHeader=language=>renderToStaticMarkup(<I18nProvider initialLanguage={language}><ApprovedHeader onNavigate={()=>{}} page="services"/></I18nProvider>);`, resolveDir: root, loader: 'tsx' },
     outfile, bundle: true, platform: 'node', format: 'cjs', packages: 'external', loader: { '.css': 'empty' }, logLevel: 'warning',
   });
-  ({render,renderPage,renderSharedHeader} = createRequire(import.meta.url)(outfile));
+  const renderer=createRequire(import.meta.url)(outfile);
+  await Promise.all(languages.map(renderer.preloadLocale));
+  ({render,renderPage,renderSharedHeader}=renderer);
 } finally { rmSync(temporary, { recursive: true, force: true }); }
 
 const escape = value => value.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/'/g,'&#x27;').replace(/</g,'&lt;').replace(/>/g,'&gt;');

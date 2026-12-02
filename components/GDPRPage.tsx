@@ -6,10 +6,12 @@ import { ShieldCheckIcon, DocumentTextIcon, GlobeIcon } from './icons';
 import { getGDPRTranslation } from './legal/privacy';
 import { publicHref } from '../src/routing/site-paths';
 import './legal/legal.css';
+import {dashboardPrivacyCopy} from '../src/account/dashboard-privacy-copy';
 
 const GDPRPage: React.FC = () => {
   const { language } = useTranslation();
   const gTrans = getGDPRTranslation(language);
+  const dashboardStorage=dashboardPrivacyCopy(language);
 
   // Fixed: Made children optional to avoid "Property 'children' is missing" error when passed as JSX children
   const Section = ({ title, children, icon }: { title: string, children?: React.ReactNode, icon?: React.ReactNode }) => (
@@ -95,6 +97,7 @@ const GDPRPage: React.FC = () => {
 
         <Section title={gTrans.browserStorageTitle}>
            <p className="text-gray-700 leading-relaxed">{gTrans.browserStorageText}</p>
+           <div className="privacy-account-storage"><table><caption>{dashboardStorage.title}</caption><thead><tr><th>{dashboardStorage.name}</th><th>{dashboardStorage.data}</th><th>{dashboardStorage.duration}</th></tr></thead><tbody><tr><td data-label={dashboardStorage.name}>sessionStorage</td><td data-label={dashboardStorage.data}>{dashboardStorage.purpose}</td><td data-label={dashboardStorage.duration}>{dashboardStorage.retention}</td></tr></tbody></table></div>
         </Section>
 
         <Section title={gTrans.rightsTitle}>

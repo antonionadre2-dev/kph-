@@ -27,6 +27,7 @@ import { createBookingReminders } from './booking-reminders.ts';
 import { bookingAreaReview } from '../src/booking/serviceArea.ts';
 import {createDashboardStore} from './dashboard-store.ts';
 import {createDashboardService} from './dashboard-service.ts';
+import {createDashboardLocalityValidator} from './dashboard-locality.ts';
 import {createDashboardHandler} from './dashboard.ts';
 import {createDashboardAccessHandler} from './dashboard-access.ts';
 import {createAuthEmailHandlers} from './auth-email.ts';
@@ -592,7 +593,7 @@ export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.
       if(invoiceLifecycle)service.setInvoiceIntegration(invoiceLifecycle);
       const checkoutOrigins=paymentReady?[`https://${env.PAYREXX_INSTANCE}.payrexx.com`,`https://${env.PAYREXX_INSTANCE}.payrexx.ch`]:[];
       const dashboardStore=createDashboardStore(db);
-      const dashboard=createDashboardService({store:dashboardStore,bookingService:service,bookingStore:store,origin,mode,paymentReady,emailReady,emailReplies:emailReady&&emailCollection.enabled,allowedCheckoutOrigins:checkoutOrigins,validateAppointment,clock,invoicesEnabled:Boolean(invoices),onInvoiceConfirmed:invoiceLifecycle?.capture});
+      const dashboard=createDashboardService({store:dashboardStore,bookingService:service,bookingStore:store,origin,mode,paymentReady,emailReady,emailReplies:emailReady&&emailCollection.enabled,allowedCheckoutOrigins:checkoutOrigins,validateAppointment,validatePropertyLocality:createDashboardLocalityValidator({clock}),clock,invoicesEnabled:Boolean(invoices),onInvoiceConfirmed:invoiceLifecycle?.capture});
       const bankPayments=invoices?createBookingBankPayments({store:dashboardStore,bookingService:service,mode,clock}):undefined;
       const remindersEnabled=env.BOOKING_RECOVERY_REMINDERS_ENABLED==='true'&&(env.RESEND_WEBHOOK_SECRET||'').length>=32&&Boolean(suppressionScope(env));
       const recovery=emailReady&&(env.RECOVERY_TOKEN_SECRET||'').length>=32&&(env.CRON_SECRET||'').length>=32?createRecoveryService({store:createFirestoreRecoveryStore(db),calculatePrice,sendEmail,resolveBookingForRecovery:service.resolveBookingForRecovery,publicBaseUrl:origin,sender:env.BOOKING_EMAIL_FROM!,tokenSecret:env.RECOVERY_TOKEN_SECRET!,remindersEnabled,emailCollection,clock}):null;

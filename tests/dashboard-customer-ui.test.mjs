@@ -9,6 +9,7 @@ import ts from 'typescript';
 
 // Render-only fixtures never authenticate, write customer data, send mail or call Payrexx.
 registerHooks({ load(url, context, nextLoad) { return url.endsWith('.css') ? { format:'module', source:'export {};', shortCircuit:true } : nextLoad(url, context); } });
+await import('./helpers/load-account-locales.mjs');
 const { default: CustomerDashboard } = await import('../components/account/CustomerDashboard.tsx');
 const { I18nProvider } = await import('../i18n.ts');
 const { customerText, customerError, customerCopySources } = await import('../components/account/customerCopy.ts');

@@ -13,9 +13,11 @@ const diagnosticErrorCodes=new Set(['auth/argument-error','auth/invalid-argument
 export function createDashboardHandler({getRuntime,getAuth,validCapture,schedule,clock=Date.now}:{getRuntime:()=>Promise<any>;getAuth:()=>Promise<any>;validCapture:(req:Request,runtime:any)=>boolean;schedule?:any;clock?:()=>number}):RequestHandler{
  return async(req,res)=>{
   res.set(privateHeaders);
+  const requestStarted=performance.now();
   let phase:'runtime'|'auth'|'verify'|'load'|'write'='runtime';
   try{
    const runtime=await getRuntime();if(!runtime.dashboard||!runtime.store)throw new DashboardError('DASHBOARD_UNAVAILABLE',503);
+   const runtimeMs=performance.now()-requestStarted,authenticationStarted=performance.now();
    const token=/^Bearer ([A-Za-z0-9_.-]{20,8192})$/.exec(req.get('Authorization')||'')?.[1];if(!token)throw new DashboardError('SESSION_REQUIRED',401);
    phase='auth';const auth=await getAuth();
    phase='verify';let claims;
@@ -24,7 +26,20 @@ export function createDashboardHandler({getRuntime,getAuth,validCapture,schedule
    if(!claims||typeof claims.uid!=='string'||!id.test(claims.uid)||typeof claims.email!=='string')throw new DashboardError('SESSION_REQUIRED',401);
    const actor:DashboardActor={uid:claims.uid,email:claims.email.trim().toLowerCase(),name:typeof claims.name==='string'?claims.name.slice(0,120):claims.email.split('@')[0],verified:claims.email_verified===true,admin:isStaffIdentity({email:claims.email,emailVerified:claims.email_verified===true,admin:claims.admin}),locale:typeof claims.locale==='string'&&['de','en','es','fr','it','pt'].includes(claims.locale.split('-')[0])?claims.locale.split('-')[0]:'de'};
    if(!actor.verified&&!(req.path===base+'/profile'&&req.method==='PATCH'))throw new DashboardError('EMAIL_VERIFICATION_REQUIRED',403);
-   if(req.method==='GET'&&req.path===base+'/dashboard'){phase='load';return res.json({data:await runtime.dashboard.load(actor)});}
+   if(req.method==='GET'&&req.path===base+'/dashboard'){
+    phase='load';
+    if(actor.admin)return res.json({data:await runtime.dashboard.load(actor)});
+    const timings:[string,number][]=[['runtime',runtimeMs],['auth',performance.now()-authenticationStarted]];
+    const data=await runtime.dashboard.load(actor,{
+     // A verified token alone can contain an old email. Only the current Auth
+     // record may authorize adoption of an originally unowned guest booking.
+     confirmGuestIdentity:()=>auth.getUser(actor.uid),
+     onTiming:(name:'records'|'guest_link'|'history',milliseconds:number)=>{timings.push([name,milliseconds]);},
+    });
+    timings.push(['app',performance.now()-requestStarted]);
+    res.set('Server-Timing',timings.filter(([name,ms])=>/^(?:runtime|auth|records|guest_link|history|app)$/.test(name)&&Number.isFinite(ms)&&ms>=0).map(([name,ms])=>`${name};dur=${ms.toFixed(1)}`).join(', '));
+    return res.json({data});
+   }
    const invoiceRoute=new RegExp('^'+base+'/invoices(?:/([A-Za-z0-9_-]{1,160})(?:/(pdf|receipt|payment-details))?)?$').exec(req.path);
    if(req.method==='GET'&&invoiceRoute){
     phase='load';

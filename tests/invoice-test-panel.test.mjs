@@ -4,6 +4,7 @@ import { registerHooks } from 'node:module';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 registerHooks({ load(url, context, nextLoad) { return url.endsWith('.css') ? { format: 'module', source: 'export {};', shortCircuit: true } : nextLoad(url, context); } });
+await import('./helpers/load-account-locales.mjs');
 const { default: InvoiceTestPanel, visibleTestInvoices, invoiceIsPayable, invoiceMoney, restoreInvoiceFocus } = await import('../components/account/InvoiceTestPanel.tsx');
 const { invoicePanelText } = await import('../components/account/invoice-test-copy.ts');
 const { INVOICE_STATUS, LOCALES } = await import('../integrations/invoices-test/shared/invoice.ts');

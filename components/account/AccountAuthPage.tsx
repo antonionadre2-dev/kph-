@@ -75,7 +75,7 @@ export default function AccountAuthPage({ mode, onNavigate, returnTo }: Props) {
     void (async () => {
       try {
         if (mode === 'customer-access') {
-          const [{ auth }, sdk] = await Promise.all([import('../firebase'), import('firebase/auth')]);
+          const [{ auth }, sdk] = await Promise.all([import('../../src/auth/firebase-client'), import('firebase/auth')]);
           if (!alive.current || ticket !== generation.current || controller.signal.aborted) return;
           const currentLink = window.location.href;
           if (sdk.isSignInWithEmailLink(auth, currentLink)) { accessLink.current = currentLink; setHasAccessLink(true); return; }
@@ -95,7 +95,7 @@ export default function AccountAuthPage({ mode, onNavigate, returnTo }: Props) {
   }, [mode, passwordReset]);
 
   async function persistInitialProfile(uid: string, personName: string) {
-    const { auth } = await import('../firebase');
+    const { auth } = await import('../../src/auth/firebase-client');
     if (auth.currentUser?.uid !== uid) throw new Error('SESSION_CHANGED');
     const gateway = createConnectedDashboardGateway({ uid, currentIdentity: () => auth.currentUser, signOut: logout, origin: window.location.origin, allowLoopbackHttp: isLoopback(window.location.origin) });
     const draft = readRegistrationDraft();
@@ -119,7 +119,7 @@ export default function AccountAuthPage({ mode, onNavigate, returnTo }: Props) {
     } finally { window.clearTimeout(timer); }
   }
   async function finishAccessLink(address: string) {
-    const [{ auth }, sdk] = await Promise.all([import('../firebase'), import('firebase/auth')]);
+    const [{ auth }, sdk] = await Promise.all([import('../../src/auth/firebase-client'), import('firebase/auth')]);
     const capability = accessLink.current;
     if (!capability || !sdk.isSignInWithEmailLink(auth, capability)) throw new Error('ACCESS_LINK_INVALID');
     await loginWithEmailLink(address, capability);
@@ -137,7 +137,7 @@ export default function AccountAuthPage({ mode, onNavigate, returnTo }: Props) {
     setBusy(true);
     try {
       if (mode === 'login' && passwordReset) {
-        const [{ auth }, sdk] = await Promise.all([import('../firebase'), import('firebase/auth')]);
+        const [{ auth }, sdk] = await Promise.all([import('../../src/auth/firebase-client'), import('firebase/auth')]);
         await requestAccountPasswordReset({ auth, sdk, email: address, language: accountLocale(language), continueUrl: new URL(href('/login'), window.location.origin).href });
         if (alive.current && ticket === generation.current) { setPassword(''); setResetSent(true); }
         return;
@@ -147,7 +147,7 @@ export default function AccountAuthPage({ mode, onNavigate, returnTo }: Props) {
         else { await requestEmailAccess(address); if (alive.current && ticket === generation.current) setNoticeKey('neutralAccess'); }
         return;
       }
-      const [{auth},sdk]=await Promise.all([import('../firebase'),import('firebase/auth')]);
+      const [{auth},sdk]=await Promise.all([import('../../src/auth/firebase-client'),import('firebase/auth')]);
       await configureAccountPersistence(auth,sdk);
       if (mode === 'register') {
         const created = await register(name.trim(), address, password, locale);
@@ -174,7 +174,7 @@ export default function AccountAuthPage({ mode, onNavigate, returnTo }: Props) {
     if (operationPending.current || busy || loading) return;
     operationPending.current = true;
     const ticket = generation.current; setBusy(true); setErrorKey(null); setAuthFailure(null); setNoticeKey(null);
-    try { const [{auth},sdk]=await Promise.all([import('../firebase'),import('firebase/auth')]);await configureAccountPersistence(auth,sdk);await loginWithGoogle(); if (alive.current && ticket === generation.current) { setPassword(''); navigateReturn(destination); } }
+    try { const [{auth},sdk]=await Promise.all([import('../../src/auth/firebase-client'),import('firebase/auth')]);await configureAccountPersistence(auth,sdk);await loginWithGoogle(); if (alive.current && ticket === generation.current) { setPassword(''); navigateReturn(destination); } }
     catch { if (alive.current && ticket === generation.current) setErrorKey('authError'); }
     finally { operationPending.current = false; if (alive.current) setBusy(false); }
   }
@@ -265,7 +265,7 @@ export function VerificationPanel({ onNavigate }: { onNavigate(path: string): vo
   async function verify(send: boolean) {
     if (operationPending.current || busy || !user?.uid) return; operationPending.current = true; setBusy(true); setErrorKey(null); setNoticeKey(null); setRegistrationMail(null);
     try {
-      const [{ auth }, sdk] = await Promise.all([import('../firebase'), import('firebase/auth')]);
+      const [{ auth }, sdk] = await Promise.all([import('../../src/auth/firebase-client'), import('firebase/auth')]);
       const person = auth.currentUser;
       if (!person || person.isAnonymous || person.uid !== user.uid) throw new Error('SESSION_CHANGED');
       if (send) {

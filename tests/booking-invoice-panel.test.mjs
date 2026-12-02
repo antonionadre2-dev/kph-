@@ -4,7 +4,8 @@ import { registerHooks } from 'node:module';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 registerHooks({load(url,context,nextLoad){return url.endsWith('.css')?{format:'module',source:'export {};',shortCircuit:true}:nextLoad(url,context);}});
-const {default:InvoicePanel}=await import('../components/account/InvoicePanel.tsx');
+await import('./helpers/load-account-locales.mjs');
+const {default:InvoicePanel,invoiceMatchesFilter}=await import('../components/account/InvoicePanel.tsx');
 const {invoicePanelText}=await import('../components/account/invoice-test-copy.ts');
 const {fixture,booking,owner,customer}=await import('../integrations/invoices-test/tests/invoice-fixtures.ts');
 const {dashboardTab}=await import('../components/account/DashboardShell.tsx');
@@ -13,6 +14,18 @@ const names=Object.fromEntries(['de','en','es','pt','it','fr'].map(locale=>[loca
 const live={...source,test:false,number:'R-2026-0001',bookingId:'local-booking-1',customer:{...source.customer,name:'Local customer'},serviceAddress:{...source.serviceAddress,name:'Local customer'},serviceName:names,lines:source.lines.map(line=>({...line,description:names})),bookingRevision:1,canCheckout:true,documentReady:true};
 const render=(invoice=live,props={})=>renderToStaticMarkup(React.createElement(InvoicePanel,{environment:'account',actor:customer,invoices:[invoice],initialInvoiceId:invoice.id,locale:'es',...props}));
 const noop=async()=>{throw Error('No financial side effect on render');};
+
+test('customer invoice filters and empty state are clear without exposing the owner customer-search',()=>{
+ for(const locale of ['de','en','es','pt','it','fr']){
+  const html=render(live,{locale,invoices:[],initialInvoiceId:undefined});
+  assert.ok(html.includes(invoicePanelText(locale,'customerEmpty')));
+  assert.doesNotMatch(html,/type="search"/);
+ }
+ assert.equal(invoiceMatchesFilter('overdue','open',true),true);
+ assert.equal(invoiceMatchesFilter('partially_refunded','paid',true),true);
+ assert.equal(invoiceMatchesFilter('cancelled','paid',true),false);
+ assert.equal(invoiceMatchesFilter('overdue','open',false),false);
+});
 
 test('real invoice view contains no TEST claims or unconfigured bank/QR options in six languages',()=>{
  for(const locale of ['de','en','es','pt','it','fr']){

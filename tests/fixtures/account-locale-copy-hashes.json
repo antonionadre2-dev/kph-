@@ -1,0 +1,320 @@
+{
+  "de": {
+    "sha256": "2103bb5c304f33e1393c4b58c9d6b8ceb06c18697896edb3cdaf1640942d7eee",
+    "namespaces": {
+      "account": {
+        "sha256": "c66e6405623ce04f015d67e97f96f181c061bdfec35300e4ace6d51ef83e4ead",
+        "keys": 73
+      },
+      "customer": {
+        "sha256": "c97217876e2bba9df709182027aa6c57ad47d650c9a9ba9895de8e04746fb79d",
+        "keys": 331
+      },
+      "auth": {
+        "sha256": "eb55624e7176b7365986e4b4a5579fd9007ff3ed9cc0cdb0b188f8f34986262e",
+        "keys": 55
+      },
+      "onboarding": {
+        "sha256": "dafae536e8124ac8b0d849482679346664cb1eff012c61a3893ac55586652471",
+        "keys": 14
+      },
+      "invoicePanel": {
+        "sha256": "ef227651d008ae794f2f6cfc76da64e51a377efef806aab3cadae1bcc925cd0f",
+        "keys": 84
+      },
+      "invoiceAccount": {
+        "sha256": "c68bf39aade0b1ae0818279c22c5a58a1f9441318a0e2513f41c47a17897eecb",
+        "keys": 8
+      },
+      "shell": {
+        "sha256": "88136d2148ddf82a3ebbdb524ad614844e6e6880bf661ad982a7755fe11258f2",
+        "keys": 5
+      },
+      "status": {
+        "sha256": "37ad607031568987479af646ad4365b263e4ce762082b568f757c2cc8766d1e1",
+        "keys": 17
+      },
+      "privateMeta": {
+        "sha256": "f3038ce0dc8c8022d6066200c3b8bc31df8e9a5a0cfc6534c85592637c402dc6",
+        "keys": 3
+      },
+      "signInHelp": {
+        "sha256": "c3cb81f2952f3f6fbf0b0b0b7e9b74d2953534f19b01dfb3d21b3b7bf3caa9aa",
+        "keys": 16
+      },
+      "emailAction": {
+        "sha256": "d63097496af2a4aadb4d1bd6c9fc10a7592b88c60f2509ae7f4b467522fcbec3",
+        "keys": 33
+      },
+      "onboardingNotice": {
+        "sha256": "25d1a2b25164b32de2c6effcc923f61bc26a4b9de9b323fa513695bbef3ba9ac",
+        "keys": 1
+      }
+    }
+  },
+  "en": {
+    "sha256": "c5301d7d7b2433d057668e59cb72f2613af913b7b6a1abc258ae448158719678",
+    "namespaces": {
+      "account": {
+        "sha256": "81248d5171494f00ed2938fc833a9c065fa54246efc61abdda2f89a918defc79",
+        "keys": 73
+      },
+      "customer": {
+        "sha256": "9d972d95afd4677a341f55164a2d120e1b938bc34c3eafbdf90c1344ea3c8149",
+        "keys": 331
+      },
+      "auth": {
+        "sha256": "830d55ca03b5efe223028621d75a63f6ff53acb18a95f655ee71fef765f31736",
+        "keys": 55
+      },
+      "onboarding": {
+        "sha256": "247409b56a938ab9ff3c418bbe6abae7ae732fff4174d49ac9a869e1ab7e1fe2",
+        "keys": 14
+      },
+      "invoicePanel": {
+        "sha256": "3f2defc7e5910dee9a19aca7f65e55dd1bf911513f55054693870293d160fcac",
+        "keys": 84
+      },
+      "invoiceAccount": {
+        "sha256": "bde2a6e3b4dbaf8aef4957e9908cc073b8defa1dc9d799457569e882f2cbf476",
+        "keys": 8
+      },
+      "shell": {
+        "sha256": "ea6aee67641454e788fa78912d11ccea4730efb64e49bbc07577e5881345b728",
+        "keys": 5
+      },
+      "status": {
+        "sha256": "1cf099a89cd17b0f7b650d4167b1cf4ce36cc98b1fe791726c338c027a329f39",
+        "keys": 17
+      },
+      "privateMeta": {
+        "sha256": "592bd5bbbae527970134d4543a8d7f0c30f8e9684d1273a31def7e939fa124e4",
+        "keys": 3
+      },
+      "signInHelp": {
+        "sha256": "66425c0d99204dccec2f1ca2cbd1c8a51b529eb965f514d70a75601b9d740334",
+        "keys": 16
+      },
+      "emailAction": {
+        "sha256": "3c4d917c1633a1861b1beba85748f0472e7827b42138d644213a11a5d552ef07",
+        "keys": 33
+      },
+      "onboardingNotice": {
+        "sha256": "515dbdefb4aaf9ea8b18c982f13dae872376cc1dae4dedf54da20d6b7d5428d8",
+        "keys": 1
+      }
+    }
+  },
+  "es": {
+    "sha256": "2994e329c4982ee641b7e1309d5ccba72ce12c27dbfaaba52a121c1c9fc1c64f",
+    "namespaces": {
+      "account": {
+        "sha256": "18a0be49b2c08287cb33910503692ba0ea1255a94ea96f887a6ad64fac11cc75",
+        "keys": 73
+      },
+      "customer": {
+        "sha256": "80b1c6f2bff22f4668fa414ea9a9532177277a1ae8149d8c41f657771eef468a",
+        "keys": 331
+      },
+      "auth": {
+        "sha256": "881853b4898e16d73076045a09cc0fda73029efa24edc66357e7d7f067c12894",
+        "keys": 55
+      },
+      "onboarding": {
+        "sha256": "deb8b3c23f9d8d5e04769cd7e487d861c4eb5055163c56c8e440a44d444b2d56",
+        "keys": 14
+      },
+      "invoicePanel": {
+        "sha256": "80068686fc35e3fa8484663cc8980d35b875a4ed55b992085284fb61c0bfe6ae",
+        "keys": 84
+      },
+      "invoiceAccount": {
+        "sha256": "253dd34367218c4f7f3ddee3b59be9f2724646575dd9526c8490fb73e45f7d49",
+        "keys": 8
+      },
+      "shell": {
+        "sha256": "fe00fd5912b6a0ec4a77524dbeb8b146a8209d59b99be9a01def5630cece987e",
+        "keys": 5
+      },
+      "status": {
+        "sha256": "a0eba81a51c7df0b396f020ba9d1e12dcb1d3bf079795117d07430d5659b00c1",
+        "keys": 17
+      },
+      "privateMeta": {
+        "sha256": "ed4c3c768fb90d2a600ec843dd2e8d6dc1face100cb53c9bc7cb6b6935bc04b0",
+        "keys": 3
+      },
+      "signInHelp": {
+        "sha256": "190294b81631c2f27209f94537d41dad87c82a149e9355378487e5a2b63f251e",
+        "keys": 16
+      },
+      "emailAction": {
+        "sha256": "5835c3e176eac161fcc646890b90df89c1efbf26565e5e2bea1f7e75b49f6001",
+        "keys": 33
+      },
+      "onboardingNotice": {
+        "sha256": "8481ff1f9833aedb926c98be3bfb9544d2e797e3fa05569a71671f59ddb2ced5",
+        "keys": 1
+      }
+    }
+  },
+  "pt": {
+    "sha256": "2c51c28d22a50a974ab4f886dedc25bf38e42664396921e296b52e86d1bbf80e",
+    "namespaces": {
+      "account": {
+        "sha256": "827251a24ba2f34a6d242107d8c184427cbdb99d43a98dc76bac1958c77ca4cf",
+        "keys": 73
+      },
+      "customer": {
+        "sha256": "ad0ca92714282755f1fcc5cde5d9afd2c097a9870adee71906212be8f2a0c4c1",
+        "keys": 331
+      },
+      "auth": {
+        "sha256": "f56857d2761ba34f3358490c8502b38a6a214f806fb79b471624eeec32a300e1",
+        "keys": 55
+      },
+      "onboarding": {
+        "sha256": "d85e7fd769d1474082182df4c6826347592672dd812a97be2b8b89fbf48571f5",
+        "keys": 14
+      },
+      "invoicePanel": {
+        "sha256": "db22b354e6168de854f1de0e0d27cc42b5ad49381d931762c29fd95f22da14b6",
+        "keys": 84
+      },
+      "invoiceAccount": {
+        "sha256": "69f279932b4fff6a30327f50e4d8507f0d47afa517e77fbac937ad0a29754e61",
+        "keys": 8
+      },
+      "shell": {
+        "sha256": "75116ef9a5758f8fb273c5a42790bceae447a37b0de997006f168ec21359f5d0",
+        "keys": 5
+      },
+      "status": {
+        "sha256": "0afc1e328643af00f7707edbcb414eacd4cd829f7e485de865f58fd56883c98c",
+        "keys": 17
+      },
+      "privateMeta": {
+        "sha256": "b44ccaf769882e287e4655aaad28668169f023444c74952065e8db1b87640908",
+        "keys": 3
+      },
+      "signInHelp": {
+        "sha256": "6a243d35906bc3b64f8e9fa4e94d4480f162622a4c5e1af108a8f905be079fdc",
+        "keys": 16
+      },
+      "emailAction": {
+        "sha256": "fd8eafe65dfbc460e4aeac53e23079fe26332562f13eb04326fbb7f10b48b5ad",
+        "keys": 33
+      },
+      "onboardingNotice": {
+        "sha256": "b0e495e597a60535f067d3305c9bde0f325faed13fad6a66f90d32b86c365dfa",
+        "keys": 1
+      }
+    }
+  },
+  "it": {
+    "sha256": "d46b93bee730f021479ef07a9683d29013bcad7aa2ebe096b00c5498c350f231",
+    "namespaces": {
+      "account": {
+        "sha256": "2c18a276eb3cd52f472a606aa340c5e3099848372cbc344889e0a7d50eec5016",
+        "keys": 73
+      },
+      "customer": {
+        "sha256": "35eec3525ca2e811bb4c973d3218244177e45dc3b7015518733adbc9b788b50b",
+        "keys": 331
+      },
+      "auth": {
+        "sha256": "c56cc090f43a4e7785d486c9bbb573cd7f717df4ccf798a16f39d790a159a3b1",
+        "keys": 55
+      },
+      "onboarding": {
+        "sha256": "bad974be237106b241d749067a89c327b8b568d9197d65f1b319bfe7b9b889bd",
+        "keys": 14
+      },
+      "invoicePanel": {
+        "sha256": "af9c34700e77a9704569e4e5b6bf906d47e8aa815c0f0ab371b41a7ab4c33274",
+        "keys": 84
+      },
+      "invoiceAccount": {
+        "sha256": "6f6e946ff1bfd9293b29f85fcd6388dcd40f904c39475a204ff4f8fd13f79b00",
+        "keys": 8
+      },
+      "shell": {
+        "sha256": "d6b63345fb19b3fa5da1dcfe5617486c647e502a586c52b0affceaf45806e9f6",
+        "keys": 5
+      },
+      "status": {
+        "sha256": "dec845850f9499751dfdf8daf1edbf7c6022faaeceabed02229f71cd599f095a",
+        "keys": 17
+      },
+      "privateMeta": {
+        "sha256": "8c3ad5a733cf2649391ae4a6865f9a83d6fab9734b954657823186f46d87f144",
+        "keys": 3
+      },
+      "signInHelp": {
+        "sha256": "b710a2ff524bf518728cb527324faefb589a2a80b4362b9e3ed39d4dcaaecab6",
+        "keys": 16
+      },
+      "emailAction": {
+        "sha256": "00fef364b4bd98be201fd4f5a2288ec78c66b8191fa21484006d0a5a8c3edff6",
+        "keys": 33
+      },
+      "onboardingNotice": {
+        "sha256": "541c8670175fa6476042374fb042ef842a536ff1078ee33ea1e37b1fcca55b95",
+        "keys": 1
+      }
+    }
+  },
+  "fr": {
+    "sha256": "4ebbf1d0426c4f36e85fa48c975ebceeb7faa8a773c618b1be0ebc666240f351",
+    "namespaces": {
+      "account": {
+        "sha256": "ca484a1be1e72db0b89e8aaf2fbf4f1e9e32d8505ced2b4e41b0b2e4cb6e7fa7",
+        "keys": 73
+      },
+      "customer": {
+        "sha256": "bc143f345ffd1ee949f875d7a1e9f057046207bf0d0130e88743ac11572ff87b",
+        "keys": 331
+      },
+      "auth": {
+        "sha256": "bb39d3c7c89ac951385ed47c0f8e2ebd39eeffdaed266a5f0ff5470f01ae4d67",
+        "keys": 55
+      },
+      "onboarding": {
+        "sha256": "6209838ee9f2c7180335d8058cb21ac81d1885166ca9f808648e6206ff32ff1f",
+        "keys": 14
+      },
+      "invoicePanel": {
+        "sha256": "69963a6bd70571237f5ec0deccf010d1934e3a252097f99592c683ef1871d70c",
+        "keys": 84
+      },
+      "invoiceAccount": {
+        "sha256": "d7a22586f5a3c6dfcec2ca944ccf8903a3d718bb6a18b7168a679b5344686852",
+        "keys": 8
+      },
+      "shell": {
+        "sha256": "78a4f52e6c9171968c6fc749ccc5066c2d08cfa94c4c2917b868e7f7cfc22444",
+        "keys": 5
+      },
+      "status": {
+        "sha256": "985eb3e91082029f35fff5cbb8ec2256a2125adf9c821ad6a3284b0fd25d05fe",
+        "keys": 17
+      },
+      "privateMeta": {
+        "sha256": "a2841163b0055a09b0b9aa662646d52c300816dcadc8e495dcdf735dc7a81dc6",
+        "keys": 3
+      },
+      "signInHelp": {
+        "sha256": "74ecc6306b6c10c453ea5305ac007240c909a360a60156721adda8ee6781e9dc",
+        "keys": 16
+      },
+      "emailAction": {
+        "sha256": "9d1be25741366b2709507a17f303bdfe53b4d1325ccd564b2713578f2fdb2353",
+        "keys": 33
+      },
+      "onboardingNotice": {
+        "sha256": "d582b95aba03038a1b9b1648af8d8b8866ad9ee081b1fd7cb9fde1eac16d57e7",
+        "keys": 1
+      }
+    }
+  }
+}

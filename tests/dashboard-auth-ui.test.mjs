@@ -4,6 +4,7 @@ import { registerHooks } from 'node:module';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 registerHooks({ load(url, context, nextLoad) { return url.endsWith('.css') ? { format: 'module', source: 'export {};', shortCircuit: true } : nextLoad(url, context); } });
+await import('./helpers/load-account-locales.mjs');
 const { AccountAuthView, accountReturnPath, cleanAccountAccessUrl, fetchAccountAccess } = await import('../components/account/AccountAuthPage.tsx');
 const { I18nProvider } = await import('../i18n.ts');
 const { accountText } = await import('../components/account/copy.ts');

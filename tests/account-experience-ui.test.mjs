@@ -10,6 +10,7 @@ registerHooks({ load(url, context, nextLoad) {
   if (/\/node_modules\/(?:@firebase\/auth|firebase\/auth)\//.test(url)) throw Error('Presentation loaded Firebase');
   return nextLoad(url, context);
 } });
+await import('./helpers/load-account-locales.mjs');
 const { AccountAuthView, VerificationPanelView, createAccountReturnNavigation } = await import('../components/account/AccountAuthPage.tsx');
 const { AccountButton } = await import('../components/account/experience/AccountButton.tsx');
 const { authCopy } = await import('../components/account/experience/auth.copy.ts');
@@ -24,7 +25,7 @@ test('new scenes match login, registration, recovery and verification without re
   for (const locale of locales) {
     for (const [mode, passwordReset, scene] of [['login', false, 'login'], ['register', false, 'register'], ['login', true, 'recovery'], ['customer-access', false, 'recovery']]) {
       const html = render(AccountAuthView, locale, { mode, passwordReset, onNavigate: idle });
-      assert.ok(html.includes(`/account-experience/kai-${scene}.webp`));
+      assert.ok(html.includes(`/account-experience/kai-${scene}-compact.webp`));
       assert.match(html, /width="1536" height="1024"/);
       assert.equal((html.match(/<h1\b/g) || []).length, 1);
       assert.match(html, /<form/);
@@ -32,7 +33,7 @@ test('new scenes match login, registration, recovery and verification without re
       assert.ok(html.includes(`${locale === 'de' ? '' : '/' + locale}/offerte`));
     }
     const html = render(VerificationPanelView, locale, { onNavigate: idle, email: 'fixture@example.test', canVerify: true, onSend: idle, onRefresh: idle, onSignOut: idle });
-    assert.match(html, /\/account-experience\/kai-welcome.webp/);
+    assert.match(html, /\/account-experience\/kai-welcome-compact.webp/);
     assert.doesNotMatch(html, /<form|type="password"|<input/);
     assert.equal((html.match(/<h1\b/g) || []).length, 1);
   }
@@ -47,7 +48,7 @@ test('a reset notice alone cannot create a successful state; provider-accepted r
     assert.ok(accepted.includes(authCopy[locale].screens['reset-sent'].description));
     assert.match(accepted, /class="ka-description" role="status"/);
     assert.doesNotMatch(accepted, /<form|<input|type="password"/);
-    assert.match(accepted, /\/account-experience\/kai-recovery.webp/);
+    assert.match(accepted, /\/account-experience\/kai-recovery-compact.webp/);
   }
 });
 

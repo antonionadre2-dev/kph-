@@ -7,6 +7,8 @@ const languages = ['de', 'en', 'es', 'pt', 'it', 'fr'];
 const auth = () => ({ languageCode: null }) as Auth;
 const failure = (code: string) => Object.assign(new Error('PRIVATE_PROVIDER_DETAIL unknown@example.test'), { code });
 
+await import('./helpers/load-account-locales.mjs');
+
 test('sign-in help has six complete languages, German fallback and no invented reset-link lifetime', () => {
   for (const key of Object.keys(SIGN_IN_HELP_COPY) as Array<keyof typeof SIGN_IN_HELP_COPY>) {
     assert.equal(SIGN_IN_HELP_COPY[key].length, 6);

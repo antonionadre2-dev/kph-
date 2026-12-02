@@ -40,7 +40,9 @@ export async function renderSeoHtml(root) {
         import {publicHref} from './src/routing/site-paths.ts';
         import {HERO_DAY,HERO_DESKTOP_MEDIA,heroImage} from './src/home/hero-media.ts';
         import {getContactCopy} from './src/contact/contact-copy.ts';
+        import {loadAccountLocale} from './components/account/account-locale.ts';
         import MovingServicesPage from './components/home/MovingServicesPage.tsx';
+        export const preloadLocale=loadAccountLocale;
         export const routes=[...INDEXABLE_PATHS,...LEGAL_DOCUMENT_PATHS]; export const filename=seoFragmentName;
         const noop=()=>{};
         const wrap=(language,child)=>renderToStaticMarkup(<I18nProvider initialLanguage={language}>{child}</I18nProvider>);
@@ -65,6 +67,7 @@ export async function renderSeoHtml(root) {
     const render = createRequire(import.meta.url)(outfile);
     const baseStyles = stylesFor('index.html', 'components/home/ApprovedHome.tsx');
     for (const language of ['de', 'en', 'es', 'fr', 'it', 'pt']) {
+      await render.preloadLocale(language);
       const header = render.header(language), footer = render.footer(language);
       writeFileSync(path.join(root, `dist/seo-shell-${language}.html`), baseStyles + header + '<!-- seo-route-content -->' + footer);
       for (const pathname of render.routes) {

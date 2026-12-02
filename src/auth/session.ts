@@ -46,9 +46,15 @@ export function createAuthSession<Sdk, Person extends { uid: string }, User>(opt
     options.changed({ loading: true });
     const task = options.load().then(sdk => {
       if (!current(life)) return;
-      detach = options.subscribe(sdk, person => { void receive(sdk, person, life); }, () => {
+      let observed=false;
+      detach = options.subscribe(sdk, person => { observed=true; void receive(sdk, person, life); }, () => {
+        observed=true;
         if (current(life)) { identity++; options.changed({ user: null, loading: false }); }
       });
+      // Public currentUser is usable only after Firebase has restored it. Never read
+      // persistence internals or treat its initial null as a completed restoration.
+      const restored=options.current(sdk);
+      if(!observed&&restored)void receive(sdk,restored,life);
     }).catch(() => {
       if (current(life)) { starting = null; options.changed({ user: null, loading: false }); }
     });

@@ -8,6 +8,7 @@ import postcss from 'postcss';
 
 // SSR verifies only component output. CSS is tested separately; no provider or business requests run.
 registerHooks({ load(url, context, nextLoad) { return url.endsWith('.css') ? { format: 'module', source: 'export {};', shortCircuit: true } : nextLoad(url, context); } });
+await import('./helpers/load-account-locales.mjs');
 const { default: AdminDashboard } = await import('../components/account/AdminDashboard.tsx');
 const { I18nProvider } = await import('../i18n.ts');
 const { adminCopy, ADMIN_COPY_KEYS } = await import('../components/account/adminCopy.ts');

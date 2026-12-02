@@ -31,7 +31,7 @@ export default function KrakenAuthActionPage(_props: Props) {
     setLoading(true); setReady(false); setError(null);
     void (async () => {
       try {
-        const [{ auth }, sdk] = await Promise.all([import('../firebase'), import('firebase/auth')]);
+        const [{ auth }, sdk] = await Promise.all([import('../../src/auth/firebase-client'), import('firebase/auth')]);
         const result = await inspectKrakenEmailAction(auth, sdk, action);
         if (current) { setEmail(result.email); setReady(true); }
       } catch (cause) { if (current) setError(emailActionErrorKey(cause)); }
@@ -48,7 +48,7 @@ export default function KrakenAuthActionPage(_props: Props) {
     }
     pending.current = true; setBusy(true); setError(null);
     try {
-      const [{ auth }, sdk] = await Promise.all([import('../firebase'), import('firebase/auth')]);
+      const [{ auth }, sdk] = await Promise.all([import('../../src/auth/firebase-client'), import('firebase/auth')]);
       await completeKrakenEmailAction(auth, sdk, action, password, confirmation);
       if (alive.current) { setPassword(''); setConfirmation(''); setDone(true); setReady(false); }
     } catch (cause) {
@@ -76,7 +76,7 @@ export function KrakenAuthActionView({ mode = 'resetPassword', email = '', loadi
   useEffect(() => { if (done || invalid) heading.current?.focus(); }, [done, invalid]);
   return <div className="kr-account kr-email-action" lang={locale}>
     <div className="auth-action-shell">
-      <header className="auth-action-header"><Brand href={href('/')}/><select className="account-language" aria-label={t('language')} value={locale} onChange={e => setLanguage(e.target.value as typeof locale)}>{languages.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></header>
+      <header className="auth-action-header"><Brand compact href={href('/')}/><select className="account-language" aria-label={t('language')} value={locale} onChange={e => setLanguage(e.target.value as typeof locale)}>{languages.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></header>
       <main id="main" className="auth-action-main">
         <section className="auth-action-card" aria-labelledby="auth-action-title" aria-busy={loading || busy}>
           <span className={`icon-tile ${done ? 'auth-action-success' : ''}`}><Icon name={done ? 'check' : invalid ? 'warning' : 'shield'} size={30}/></span>

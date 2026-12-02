@@ -22,6 +22,17 @@ test('a failed account read rejects rather than masquerading as no saved prefere
   await assert.rejects(state.read('customer-a', 1), error => error === failure);
 });
 
+test('the canonical dashboard response avoids a second GET and a completed write updates that snapshot',async()=>{
+ let current=snapshot({version:1,eligible:true,status:null}),loads=0,writes=0;
+ const state=createDashboardOnboardingPersistence({uid:'customer-a',currentUid:()=> 'customer-a',getSnapshot:()=>current,
+  gateway:{load:async()=>{loads++;return snapshot();},writeOnboarding:async()=>{writes++;}},onSnapshot:value=>{current=value;}});
+ assert.equal(await state.read('customer-a',1),null);assert.equal(loads,0);
+ await state.write('customer-a',1,'completed');
+ assert.equal(await state.read('customer-a',1),'completed');assert.equal(loads,0);assert.equal(writes,1);
+ const foreign=createDashboardOnboardingPersistence({uid:'customer-a',currentUid:()=> 'customer-a',getSnapshot:()=>({...current,session:{...current.session,uid:'other'}}),gateway:{load:async()=>{throw Error('Unexpected GET');}}});
+ await assert.rejects(foreign.read('customer-a',1),{code:'SESSION_CHANGED'});
+});
+
 test('other identities and unsupported versions cannot read or write any preference', async () => {
   let calls = 0;
   const state = createDashboardOnboardingPersistence({ uid: 'customer-a', currentUid: () => 'customer-a', gateway: { load: async () => { calls++; return snapshot(); }, writeOnboarding: async () => { calls++; } } });

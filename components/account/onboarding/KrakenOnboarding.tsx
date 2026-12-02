@@ -291,7 +291,7 @@ export function KrakenOnboarding({
     } else if (dialog.open) {
       dialog.close();
       const previous = previousFocusRef.current;
-      const destination = previous?.isConnected && previous !== document.body ? previous : current.current.returnFocusRef?.current;
+      const destination = previous?.isConnected && previous !== document.body && previous.getClientRects().length ? previous : current.current.returnFocusRef?.current;
       if (destination?.isConnected) destination.focus({ preventScroll: true });
       else replayRef.current?.focus({ preventScroll: true });
       previousFocusRef.current = null;

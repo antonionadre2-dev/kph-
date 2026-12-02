@@ -6,7 +6,10 @@ import { readPrivateCart, writePrivateCart } from '../src/booking/privateStorage
 import Header from './Header';
 import ApprovedHome from './home/ApprovedHome';
 import ApprovedHeader from './home/ApprovedHeader';
-import { createClientSeoScheduler } from '../src/seo/client-state';
+import { clientSeoState, protectPrivateHead, createClientSeoScheduler } from '../src/seo/client-state';
+import {AccountLocaleBoundary} from './account/AccountLocaleBoundary';
+import {accountPrivateMetadata,loadAccountLocale,type AccountPrivateRoute} from './account/account-locale';
+import {syncAccountHead} from '../src/account/private-head';
 import { LOCALE_LOCATION_EVENT, languageFromSearch, localizedNavigationUrl, type SiteLanguage } from '../src/locale';
 import Footer from './Footer';
 import { useAuth } from './Auth';
@@ -220,6 +223,8 @@ const App: React.FC = () => {
   const { user, loading: authLoading } = useAuth();
   
   const [mounted, setMounted] = useState(false);
+  const [dashboardReady,setDashboardReady]=useState(false);
+  useEffect(()=>{if(page!=='dashboard')setDashboardReady(false);},[page]);
   
   // Persistent Cart State
   const [cart, setCart] = useState<any[]>(() => readPrivateCart());
@@ -309,6 +314,18 @@ const App: React.FC = () => {
   React.useEffect(() => {
     const path=window.location.pathname+window.location.search;
     const publicHost=['krakenpfm.ch','www.krakenpfm.ch'].includes(window.location.hostname);
+    if(['login','register','dashboard'].includes(page)){
+      let active=true;
+      protectPrivateHead(document,clientSeoState(path,language,publicHost));
+      // Download the private screen and its locale concurrently; the gate still
+      // prevents any untranslated screen from rendering before its copy is ready.
+      const screen=page==='dashboard'?import('./account/AccountDashboard'):page==='register'?import('./RegisterPage'):import('./LoginPage');
+      void screen.catch(()=>{});
+      void loadAccountLocale(language).then(()=>{
+        if(active&&window.location.pathname+window.location.search===path)syncAccountHead(document,path,language,accountPrivateMetadata(language,('/'+page) as AccountPrivateRoute),publicHost);
+      }).catch(()=>{});
+      return()=>{active=false;};
+    }
     return seoScheduler.current!.synchronize(path,language,document,publicHost);
   },[page,language,seoCityId,seoServiceId,seoUrl]);
 
@@ -343,7 +360,7 @@ const App: React.FC = () => {
             case 'clients':
               return <LoginPage onNavigate={handleNavigate} />;
             case 'dashboard':
-              return <Dashboard onNavigate={handleNavigate} />;
+              return <Dashboard onNavigate={handleNavigate} onReady={setDashboardReady} />;
             case 'admin':
               return <Dashboard admin onNavigate={handleNavigate} />;
             case 'login':
@@ -400,8 +417,8 @@ const App: React.FC = () => {
       
       {!isReviewPage && !isApprovedHome && !isAccountPage && <Header onNavigate={handleNavigate} currentPage={page as any} />}
       {isLocalSeo && <div className="kraken-home"><ApprovedHeader onNavigate={handleNavigate} page="local" /></div>}
-      {renderPage()}
-      {!isEmailActionPage && <Footer onNavigate={handleNavigate} contactPage={page === 'kontakt'} />}
+      {isAccountPage ? <AccountLocaleBoundary language={language}>{renderPage()}</AccountLocaleBoundary> : renderPage()}
+      {!isEmailActionPage && (page!=='dashboard'||dashboardReady) && <Footer onNavigate={handleNavigate} contactPage={page === 'kontakt'} />}
       {mounted && !isReviewPage && !isEmailActionPage && (
         <Suspense fallback={null}>
           <CookieConsent onNavigate={handleNavigate} />

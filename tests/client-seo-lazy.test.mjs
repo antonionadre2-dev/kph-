@@ -7,6 +7,9 @@ import { injectPageSeo } from '../src/seo/html.ts';
 import { clientSeoState, headHasCurrentSeo, createClientSeoScheduler } from '../src/seo/client-state.ts';
 import { syncClientSeo } from '../src/seo/client.ts';
 import { getPageSeo } from '../src/seo/metadata.ts';
+import {syncAccountHead} from '../src/account/private-head.ts';
+import {ACCOUNT_LOCALES,accountPrivateMetadata,loadAccountLocale} from '../components/account/account-locale.ts';
+import {publicHref} from '../src/routing/site-paths.ts';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const decode=value=>value.replaceAll('&quot;','"').replaceAll('&#39;',"'").replaceAll('&lt;','<').replaceAll('&gt;','>').replaceAll('&amp;','&');
@@ -55,6 +58,52 @@ test('complete matching SSR heads skip deferred metadata on production, preview 
     assert.equal(headHasCurrentSeo(doc,clientSeoState(url,language,allow)),true,url);assert.equal(loads,0,url);
     assert.doesNotMatch(doc.querySelector('meta[name="kraken-route-seo"]').content,/opaque-capability|booking=/);
   }
+});
+
+test('the selected account catalogue produces the same private head as SSR in all six languages and three private routes',async()=>{
+  const fields=[['name','description'],['property','og:title'],['property','og:description'],['property','og:url'],['property','og:locale'],['name','twitter:title'],['name','twitter:description'],['name','robots'],['name','kraken-route-seo']];
+  for(const language of ACCOUNT_LOCALES){
+    await loadAccountLocale(language);
+    for(const route of ['/login','/register','/dashboard'])for(const allowIndexing of [true,false]){
+      const url=publicHref(route,language)+'?tab=bookings&booking=opaque-private&email=private%40example.test#account';
+      const copy=accountPrivateMetadata(language,route),meta=getPageSeo(url,language);
+      assert.deepEqual(copy,{title:meta.title,description:meta.description},language+route);
+      const doc=documentFrom(injectPageSeo(template,'/','de'));
+      assert.ok(doc.querySelectorAll('link[rel="alternate"][hreflang]').length>0);
+      syncAccountHead(doc,url,language,copy,allowIndexing);
+      const ssr=documentFrom(injectPageSeo(template,url,language,{allowIndexing}));
+      assert.equal(doc.title,ssr.title);assert.equal(doc.documentElement.lang,ssr.documentElement.lang);
+      for(const [attribute,key]of fields){
+        const selector=`meta[${attribute}="${key}"]`;
+        assert.equal(doc.querySelector(selector)?.content,ssr.querySelector(selector)?.content,language+route+': '+key);
+        assert.equal(doc.querySelectorAll(selector).length,1,selector);
+      }
+      assert.equal(doc.querySelector('meta[name="robots"]').content,allowIndexing?'noindex, follow':'noindex, nofollow');
+      assert.equal(doc.querySelector('link[rel="canonical"]').href,'https://krakenpfm.ch'+publicHref(route,language));
+      assert.equal(doc.querySelectorAll('link[rel="alternate"][hreflang]').length,0);
+      assert.equal(doc.querySelectorAll('script[type="application/ld+json"]').length,1);
+      assert.deepEqual(JSON.parse(doc.querySelector('#kraken-page-schema').textContent),{'@context':'https://schema.org','@graph':[]});
+      for(const node of doc.nodes)assert.doesNotMatch(JSON.stringify(node.attrs)+node.textContent,/opaque-private|private%40example|private@example|tab=bookings/);
+      assert.equal(headHasCurrentSeo(doc,clientSeoState(url,language,allowIndexing)),true);
+      // Remounting or changing a private tab replaces its head without accumulating tags.
+      syncAccountHead(doc,publicHref(route,language)+'?tab=account',language,copy,allowIndexing);
+      assert.equal(doc.querySelectorAll('#kraken-page-schema').length,1);
+      assert.equal(doc.querySelectorAll('link[rel="canonical"]').length,1);
+    }
+  }
+});
+
+test('the account synchronizer can populate an empty head and refuses public pages without mutation',()=>{
+  const doc=documentFrom(template),copy=accountPrivateMetadata('de','/dashboard');
+  syncAccountHead(doc,'/dashboard?booking=opaque-private','de',copy,true);
+  assert.equal(doc.querySelector('meta[name="robots"]').content,'noindex, follow');
+  assert.equal(doc.querySelector('link[rel="canonical"]').href,'https://krakenpfm.ch/dashboard');
+  assert.equal(doc.title,copy.title);
+  assert.equal(headHasCurrentSeo(doc,clientSeoState('/dashboard','de',true)),true);
+  const snapshot=()=>JSON.stringify({title:doc.title,language:doc.documentElement.lang,nodes:doc.nodes.map(node=>({tag:node.tag,attrs:node.attrs,text:node.textContent}))});
+  const before=snapshot();
+  assert.throws(()=>syncAccountHead(doc,'/','de',copy,true),/ACCOUNT_HEAD_REQUIRES_PRIVATE_ROUTE/);
+  assert.equal(snapshot(),before);
 });
 
 test('actual SPA head synchronization updates locale/schema, makes private routes safe immediately and cancels obsolete work',async()=>{

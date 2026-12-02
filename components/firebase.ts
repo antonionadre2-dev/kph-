@@ -1,14 +1,12 @@
-import { initializeApp } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
+import {app,auth} from '../src/auth/firebase-client';
 import { getFirestore } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 import firebaseConfig from '../firebase-applet-config.json';
 
-const app = initializeApp(firebaseConfig);
 
 // Initialize Firestore with the provisioned database ID
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
-export const auth = getAuth(app);
+export {auth};
 export const storage = getStorage(app);
 
 function isPlainObjectOrArray(obj: any): boolean {

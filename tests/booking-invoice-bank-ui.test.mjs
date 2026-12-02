@@ -10,6 +10,7 @@ import { bookingInvoicePaymentDetails } from '../server/booking-invoice-document
 import { syntheticBookingBankConfiguration } from './helpers/booking-bank-fixture.ts';
 
 registerHooks({ load(url, context, nextLoad) { return url.endsWith('.css') ? { format: 'module', source: 'export {};', shortCircuit: true } : nextLoad(url, context); } });
+await import('./helpers/load-account-locales.mjs');
 const { default: InvoicePanel, ManualPaymentDialog } = await import('../components/account/InvoicePanel.tsx');
 const { invoicePanelText } = await import('../components/account/invoice-test-copy.ts');
 const locales = ['de', 'en', 'es', 'pt', 'it', 'fr'];

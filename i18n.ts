@@ -33,7 +33,7 @@ export const I18nProvider: React.FC<{ children: ReactNode; initialLanguage?: Lan
     let active = true;
     const loadForPrivatePage = () => {
       const path = window.location.pathname.replace(/^\/(en|es|fr|it|pt)(?=\/|$)/, '');
-      if (!/^\/(dashboard|admin|login|register|commercial-quote)(?:\/|$)/.test(path)) return;
+      if (!/^\/(admin|commercial-quote)(?:\/|$)/.test(path)) return;
       void import('./src/i18n/legacy-translations.ts').then(({ legacyTranslations }) => {
         for (const language of Object.keys(legacyTranslations) as Language[]) {
           // Public wording remains authoritative when a protected tool needs compatibility copy.

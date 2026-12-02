@@ -17,6 +17,8 @@ function fixture(operation = 'VERIFY_EMAIL') {
   return { calls, sdk };
 }
 
+await import('./helpers/load-account-locales.mjs');
+
 test('email actions accept supported modes, bounded opaque codes and this configured project', () => {
   for (const mode of ['resetPassword', 'verifyEmail', 'recoverEmail']) assert.equal(parseKrakenEmailAction(link(mode), key)?.mode, mode);
   for (const href of [link('signIn'), link() + '&mode=verifyEmail', link() + '&oobCode=another-code', link() + '&apiKey=other', link().replace(key, 'foreign-project'), link() + '&tenantId=foreign', link().replace(code, 'too-short'), link().replace(code, 'a'.repeat(2049)), link().replace(code, '%0Aunsafe-code-0123456789'), 'invalid']) assert.equal(parseKrakenEmailAction(href, key), null);
