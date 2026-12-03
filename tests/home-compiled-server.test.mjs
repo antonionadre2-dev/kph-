@@ -94,6 +94,8 @@ test('compiled server serves migrated language URLs and real HTTP redirect/remov
         for(const [source,destination] of [
           ['/agb','/terms'],['/datenschutz','/gdpr'],['/de/agb','/terms'],['/de/datenschutz','/gdpr'],['/es/agb','/es/terms'],['/es/datenschutz','/es/gdpr'],['/about','/ueber-uns'],['/quote?lang=es&service=end&draft=a%2Bb%26c','/es/offerte?service=end&draft=a%2Bb%26c'],
           ['/services/zurich/end-of-tenancy?hl=fr','/fr/umzugsreinigung/zuerich'],
+          ['/blog/wohnungsabgabe-zurich-perfekte-uebergabe','/ratgeber/wohnungsabgabe-zuerich-checkliste'],
+          ['/blog/1?lang=es&utm_source=archive','/es/ratgeber/wohnungsabgabe-zuerich-checkliste?utm_source=archive'],
           ['/reinigung/uster?lang=it','/it/reinigung/region-zuerich'],['/reinigung/neuhausen-am-rheinfall','/reinigung/kanton-schaffhausen'],
           ['/en/about?lang=es','/en/ueber-uns'],['/de/offerte','/offerte'],
           ['/impressum/es','/es/impressum'],['/impressum/de','/impressum?lang=de'],['/de/impressum','/impressum?lang=de'],['/impressum?lang=fr','/fr/impressum'],

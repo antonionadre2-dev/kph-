@@ -21,6 +21,8 @@ const ALIASES: Record<string, string> = {
   '/agb': '/terms', '/datenschutz': '/gdpr',
   '/reinigung/uhwiesen': '/reinigung/laufen-uhwiesen',
   '/umzugsreinigung-zuerich': '/umzugsreinigung/zuerich',
+  '/blog/wohnungsabgabe-zurich-perfekte-uebergabe': '/ratgeber/wohnungsabgabe-zuerich-checkliste',
+  '/blog/1': '/ratgeber/wohnungsabgabe-zuerich-checkliste',
 };
 
 function historicalRegion(slug: string): string | null {

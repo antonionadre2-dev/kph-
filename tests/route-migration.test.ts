@@ -51,6 +51,29 @@ test('historical sitemap and router inventory has no unhandled URL or redirect c
   }
 });
 
+test('the retired handover article reaches its replacement guide in one hop in all six languages', () => {
+  for (const article of ['/blog/wohnungsabgabe-zurich-perfekte-uebergabe', '/blog/1']) {
+    for (const language of ['de', 'en', 'es', 'pt', 'it', 'fr']) {
+      const guide = publicHref('/ratgeber/wohnungsabgabe-zuerich-checkliste', language);
+      for (const oldUrl of [
+        `${article}?lang=${language}&utm_source=archive`,
+        `/${language}${article}?utm_source=archive`,
+      ]) {
+        const expected = `${guide}?${language === 'de' && oldUrl.includes('lang=') ? 'lang=de&' : ''}utm_source=archive`;
+        const disposition = getRouteDisposition(oldUrl);
+        assert.equal(disposition.status, 301, oldUrl);
+        assert.equal(disposition.location, expected, oldUrl);
+        assert.equal(getRouteDisposition(disposition.location!).status, 200, oldUrl);
+        assert.equal(getPageSeo(disposition.location!).canonical, `https://krakenpfm.ch${guide}`);
+        assert.equal(getPageSeo(disposition.location!).indexable, true);
+      }
+    }
+  }
+  for (const retired of ['/blog', '/blog/3', '/blog/iot-smart-facility-management-schweizer-bueros', '/blog/unknown']) {
+    assert.equal(getRouteDisposition(retired).status, 410, retired);
+  }
+});
+
 test('162 current URLs are 200 canonical, language-prefixed, reciprocal and free of legacy parameters', () => {
   assert.equal(PUBLIC_BASE_PATHS.length, 27);
   const urls = getSitemapUrls(); assert.equal(urls.length, 162);
