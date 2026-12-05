@@ -7,6 +7,7 @@ import { customerBookingDate as bookingDate, customerBookingState, pastUnconfirm
 import { postcodeLocalityMatches } from '../../src/dashboard/locality';
 import { BUSINESS_HOURS } from '../../src/config/business-hours.mjs';
 import './customer.css';
+import './customer-mobile.css';
 import { useTranslation } from '../../i18n';
 import { publicHref } from '../../src/routing/site-paths';
 import { BOOKING_TERMS_VERSION } from '../../src/booking/terms';
@@ -191,7 +192,7 @@ export default function CustomerDashboard({ data, gateway, tab, onTabChange, ref
       <div className="customer-property-actions"><button className="button" onClick={() => startRequest(property)}><Icon name="home" size={18}/>{t("Usar esta vivienda")}</button><button className="button secondary" onClick={() => setDialog({ kind: 'property', property })}><Icon name="edit" size={17}/>{t("Editar")}</button>{tab === 'properties' && <button className="icon-button" aria-label={t('Archivar {name}', { name: property.name })} onClick={() => { setArchiveError(''); setDialog({ kind: 'archive', property }); }}><Icon name="trash" size={18}/></button>}</div>
     </div>
   </article>;
-    return <main className="customer-page">
+    return <main className={'customer-page'+(tab==='home'?' customer-home-page'+(requestDraft||expiredRequests.length||pageError?' customer-home-has-notice':''):'')}>
     <ErrorText error={pageError}/>
     {pageError && <button className="button secondary" onClick={() => { void refresh().then(() => setPageError('')).catch(error => setPageError(errorMessage(error, t))); }}>{t("Actualizar datos")}</button>}
 

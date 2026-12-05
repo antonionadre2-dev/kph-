@@ -11,9 +11,11 @@ import {Inbox} from 'lucide-react';
 import { shellText,customerNavText } from './dashboard-shell-copy';
 import {messagesShellText} from './messages-shell-copy';
 import {chatText} from '../../src/chat/copy';
+import MinimalAccountFooter from './MinimalAccountFooter';
 import './dashboard.css';
 import './dashboard-shell-updates.css';
 import './chat-shell.css';
+import './mobile-shell.css';
 
 // Owner-only views and their copy never enter the customer route's initial graph.
 const AdminDashboard=lazy(()=>import('./AdminDashboard'));
@@ -41,8 +43,9 @@ function CalendarMini(){
 }
 type ShellProps=Omit<PageProps,'onTabChange'> & {admin:boolean;connectedMessages?:boolean;ownerMessagesEntry?:boolean;onNavigate:(path:string)=>void;onSignOut:()=>Promise<void>;guide?:React.ReactNode;contentRef?:React.RefObject<HTMLElement|null>;invoiceSection?:{label:string;content:React.ReactNode}};
 export default function DashboardShell({data,gateway,tab,admin,connectedMessages,ownerMessagesEntry=false,onNavigate,onSignOut,refresh,notify,guide,contentRef,invoiceSection}:ShellProps){
-  const {language}=useTranslation(),t=(key:AccountKey)=>accountText(language,key),[mobileOpen,setMobileOpen]=useState(false),menuRef=useRef<HTMLButtonElement>(null),workspaceRef=useRef<HTMLDivElement>(null);
+  const {language}=useTranslation(),t=(key:AccountKey)=>accountText(language,key),[mobileOpen,setMobileOpen]=useState(false),menuRef=useRef<HTMLButtonElement>(null),workspaceRef=useRef<HTMLDivElement>(null),sidebarRef=useRef<HTMLElement>(null);
   const chat=useKrakenChat(),hasMessages=connectedMessages??Boolean(chat);
+  const closeMobileMenu=()=>{setMobileOpen(false);menuRef.current?.focus({preventScroll:true});};
   const customerUi=!admin&&data.session.role==='customer';
   const messagesWorkspace=admin&&data.session.role==='admin'&&tab==='messages'&&chat?.admin===true;
   useEffect(()=>{
@@ -58,18 +61,36 @@ export default function DashboardShell({data,gateway,tab,admin,connectedMessages
   const tabs=admin?hasMessages?[...adminTabs.slice(0,6),['contacts','messages','mail'] as const,...adminTabs.slice(6)]:adminTabs:customerUi?customerNavigationTabs(Boolean(invoiceSection),hasMessages):invoiceSection?[...customerTabs,['invoices','bookings','cash'] as const]:customerTabs;
   const changeTab=(value:string)=>{setMobileOpen(false);onNavigate(dashboardTabDestination(value,admin));};
   useEffect(()=>{setMobileOpen(false);},[tab,admin]);
-  useEffect(()=>{if(!mobileOpen)return;const close=(event:KeyboardEvent)=>{if(event.key==='Escape'){setMobileOpen(false);menuRef.current?.focus();}};window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close);},[mobileOpen]);
+  useEffect(()=>{
+    if(!mobileOpen)return;
+    const drawer:HTMLElement|null=admin?sidebarRef.current:null,previousOverflow=document.body.style.overflow;
+    const controls=()=>drawer?Array.from(drawer.querySelectorAll<HTMLElement>('a[href],button:not(:disabled),select:not(:disabled),[tabindex="0"]')).filter(node=>node.getClientRects().length>0):[];
+    if(drawer)document.body.style.overflow='hidden';
+    const frame=requestAnimationFrame(()=>{if(drawer&&!document.querySelector('dialog[open]'))(drawer.querySelector<HTMLElement>('nav button[aria-current="page"]')||controls()[0])?.focus();});
+    const close=(event:KeyboardEvent)=>{
+      // A native confirmation owns focus and Escape while it is above the drawer.
+      if(document.querySelector('dialog[open]'))return;
+      if(event.key==='Escape'){event.preventDefault();closeMobileMenu();return;}
+      if(event.key!=='Tab'||!drawer)return;
+      const items=controls(),first=items[0],last=items.at(-1);if(!first||!last)return;
+      if(event.shiftKey&&(document.activeElement===first||!drawer.contains(document.activeElement))){event.preventDefault();last.focus();}
+      else if(!event.shiftKey&&(document.activeElement===last||!drawer.contains(document.activeElement))){event.preventDefault();first.focus();}
+    };
+    window.addEventListener('keydown',close);
+    return()=>{cancelAnimationFrame(frame);window.removeEventListener('keydown',close);if(drawer)document.body.style.overflow=previousOverflow;requestAnimationFrame(()=>{if(!document.querySelector('dialog[open]'))menuRef.current?.focus({preventScroll:true});});};
+  },[mobileOpen,admin]);
+  useEffect(()=>{if(!admin)return;const media=window.matchMedia('(max-width:900px)'),resize=()=>{if(!media.matches)setMobileOpen(false);};media.addEventListener('change',resize);return()=>media.removeEventListener('change',resize);},[admin]);
   const initials=data.session.name.trim().split(/\s+/).map(value=>value[0]).slice(0,2).join('')||data.session.email[0]||'K';
   const profile=<div className="profile-chip"><span className="avatar" aria-hidden="true">{initials}</span><span><b>{data.session.name||data.session.email}</b><small>{t(admin||ownerMessagesEntry?'owner':'customer')}</small></span></div>;
   const tourNavIds:Record<string,string>={home:'new-request',properties:'homes',bookings:'orders',invoices:'invoices',chat:'chat',account:'account'};
   const nav=()=>tabs.map(([id,label,icon])=>{const name=id==='contacts'?messagesShellText(language,'contacts'):id==='chat'?chatText(language,'title'):id==='invoices'?invoiceSection!.label:customerUi&&id==='home'?shellText(language,'home'):t(label);return <button key={id} type="button" data-kraken-tour={customerUi?'nav-'+tourNavIds[id]:undefined} className={tab===id?'active':''} aria-current={tab===id?'page':undefined} aria-label={messagesWorkspace||customerUi?name:undefined} title={messagesWorkspace?name:undefined} aria-haspopup={id==='chat'?'dialog':undefined} aria-controls={id==='chat'?'kraken-customer-chat':undefined} disabled={id==='chat'&&!chat} onClick={()=>id==='chat'?chat?.open():changeTab(id)}>{id==='contacts'?<Inbox size={20} strokeWidth={1.8} aria-hidden="true"/>:<Icon name={icon}/>}<span className={customerUi?'customer-nav-full':undefined}>{name}</span>{customerUi&&<span className="customer-nav-short">{customerNavText(language,id)||name}</span>}{(id==='messages'||id==='chat')&&<ChatUnreadBadge/>}</button>;});
   return <><a className="skip-link" href="#account-main">{t('skip')}</a><div ref={workspaceRef} style={customerUi?{'--customer-nav-count':tabs.length} as React.CSSProperties:undefined} className={admin?'admin-shell'+(messagesWorkspace?' is-messages-workspace':''):'customer-shell'+(customerUi?' customer-area-shell':'')+(invoiceSection?' with-invoices':'')}>
-    {admin?<aside className={`sidebar ${mobileOpen?'open':''}`} id="account-mobile-menu"><Brand href={publicHref('/admin',language)} compact={messagesWorkspace}/><nav aria-label={t('owner')}>{nav()}</nav>{!messagesWorkspace&&<CalendarMini/>}<div className="sidebar-profile">{profile}<button className="icon-button" type="button" onClick={()=>void onSignOut()} aria-label={t('logout')} title={messagesWorkspace?t('logout'):undefined}><Icon name="logout"/></button></div><AccountLanguageSelector/><a className={messagesWorkspace?'messages-personal-link':undefined} title={messagesWorkspace?t('space'):undefined} aria-label={messagesWorkspace?t('space'):undefined} href={publicHref('/dashboard',language)} onClick={event=>{if(event.button===0&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey){event.preventDefault();onNavigate('/dashboard');}}}>{messagesWorkspace?<Icon name="user"/>:t('space')}</a></aside>:<header className="customer-header"><Brand light compact={customerUi}/><nav className="customer-desktop-nav" aria-label={t('space')}>{nav()}</nav><div className="header-profile">{!customerUi&&<AccountLanguageSelector/>}{profile}{!customerUi&&<button className="icon-button" type="button" onClick={()=>void onSignOut()} aria-label={t('logout')}><Icon name="logout"/></button>}</div>{!customerUi&&<button ref={menuRef} className="mobile-menu icon-button" type="button" aria-controls="account-mobile-menu" aria-expanded={mobileOpen} aria-label={t(mobileOpen?'close':'menu')} onClick={()=>setMobileOpen(!mobileOpen)}><Icon name={mobileOpen?'close':'menu'}/></button>}</header>}
+    {admin?<aside ref={sidebarRef} className={`sidebar ${mobileOpen?'open':''}`} id="account-mobile-menu" role={mobileOpen?'dialog':undefined} aria-modal={mobileOpen?true:undefined} aria-label={mobileOpen?t('owner'):undefined}><div className="sidebar-mobile-heading"><span>{t('owner')}</span><button className="icon-button" type="button" aria-label={t('close')} onClick={closeMobileMenu}><Icon name="close"/></button></div><Brand href={publicHref('/admin',language)} compact={messagesWorkspace}/><nav aria-label={t('owner')}>{nav()}</nav>{!messagesWorkspace&&<CalendarMini/>}<div className="sidebar-profile">{profile}<button className="icon-button" type="button" onClick={()=>void onSignOut()} aria-label={t('logout')} title={messagesWorkspace?t('logout'):undefined}><Icon name="logout"/></button></div><AccountLanguageSelector/><a className={messagesWorkspace?'messages-personal-link':undefined} title={messagesWorkspace?t('space'):undefined} aria-label={messagesWorkspace?t('space'):undefined} href={publicHref('/dashboard',language)} onClick={event=>{if(event.button===0&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey){event.preventDefault();onNavigate('/dashboard');}}}>{messagesWorkspace?<Icon name="user"/>:t('space')}</a></aside>:<header className="customer-header"><Brand light compact={customerUi}/><nav className="customer-desktop-nav" aria-label={t('space')}>{nav()}</nav><div className="header-profile">{!customerUi&&<AccountLanguageSelector/>}{profile}{!customerUi&&<button className="icon-button" type="button" onClick={()=>void onSignOut()} aria-label={t('logout')}><Icon name="logout"/></button>}</div>{!customerUi&&<button ref={menuRef} className="mobile-menu icon-button" type="button" aria-controls="account-mobile-menu" aria-expanded={mobileOpen} aria-label={t(mobileOpen?'close':'menu')} onClick={()=>setMobileOpen(!mobileOpen)}><Icon name={mobileOpen?'close':'menu'}/></button>}</header>}
     {admin&&!messagesWorkspace&&<header className="admin-mobile-header"><Brand href={publicHref('/admin',language)}/><AccountLanguageSelector/><button ref={menuRef} type="button" className="icon-button" aria-controls="account-mobile-menu" aria-expanded={mobileOpen} aria-label={t(mobileOpen?'close':'menu')} onClick={()=>setMobileOpen(!mobileOpen)}><Icon name={mobileOpen?'close':'menu'}/></button></header>}
-    {mobileOpen&&<button className="menu-backdrop" type="button" aria-label={t('close')} onClick={()=>{setMobileOpen(false);menuRef.current?.focus();}}/>}
+    {mobileOpen&&<button className="menu-backdrop" type="button" aria-label={t('close')} onClick={closeMobileMenu}/>}
     {!admin&&mobileOpen&&<nav id="account-mobile-menu" className="customer-mobile-menu" aria-label={t('menu')}>{nav()}<AccountLanguageSelector/>{data.session.role==='admin'&&<button type="button" onClick={()=>onNavigate('/admin')}><Icon name="shield"/>{t('owner')}</button>}<button type="button" onClick={()=>void onSignOut()}><Icon name="logout"/>{t('logout')}</button></nav>}
     {!admin&&!customerUi&&guide&&<div className="customer-guide-bar">{guide}</div>}
-    <main id="account-main" ref={contentRef} tabIndex={-1} className={admin?'admin-content':'customer-content'}>
+    <main id="account-main" ref={contentRef} tabIndex={-1} inert={admin&&mobileOpen?true:undefined} className={admin?'admin-content':'customer-content'}>
       {ownerMessagesEntry&&<div className="owner-personal-messages"><a href={publicHref('/admin?tab=messages',language)} onClick={event=>{if(event.button===0&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey){event.preventDefault();onNavigate('/admin?tab=messages');}}}><Icon name="mail"/>{messagesShellText(language,'ownerMessages')}</a></div>}
       {customerUi&&<div className={'customer-account-tools'+(tab==='account'?' is-account':'')} role={tab==='account'?'region':undefined} aria-label={tab==='account'?shellText(language,'preferences'):undefined}>
         <div className="customer-account-tool-actions">{tab==='account'&&<><h2>{shellText(language,'preferences')}</h2><AccountLanguageSelector displayLabel/><button className="button secondary" type="button" onClick={()=>void onSignOut()}><Icon name="logout"/>{t('logout')}</button></>}</div>
@@ -77,6 +98,7 @@ export default function DashboardShell({data,gateway,tab,admin,connectedMessages
       </div>}
       {invoiceSection&&(tab==='invoices'||admin&&tab==='cash')?invoiceSection.content:admin?<Suspense fallback={<p role="status">{t('loading')}</p>}><AdminDashboard data={data} gateway={gateway} tab={tab} onTabChange={changeTab} refresh={refresh} notify={notify}/></Suspense>:<CustomerDashboard data={personalDashboardData(data)} gateway={gateway} tab={tab} onTabChange={changeTab} refresh={refresh} notify={notify}/>}
     </main>
+    {(admin||customerUi)&&!messagesWorkspace&&<div className="account-mobile-legal"><MinimalAccountFooter/></div>}
     {!admin&&<nav className={'customer-bottom-nav'+(invoiceSection?' has-invoices':'')} data-kraken-tour-nav={customerUi?'':undefined} aria-label={t('space')}>{nav()}</nav>}
   </div></>;
 }

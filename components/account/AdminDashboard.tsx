@@ -4,6 +4,8 @@ import type {ChatAdminQueue} from '../../src/chat/types';
 import { effectiveTotal, refundableCents, ledgerSummary, GatewayError, TERMS_VERSION } from '../../src/dashboard/domain';
 import { Badge, Empty, ErrorText, FormField, Icon, Modal, Money } from './ui';
 import './admin.css';
+import './admin-mobile.css';
+import {Phone} from 'lucide-react';
 import { useTranslation } from '../../i18n';
 import { adminCopy, adminLanguage, adminServices, ADMIN_LOCALE_NAMES as LOCALE_NAMES, type AdminTranslator } from './adminCopy';
 import ContactEnquiries from './ContactEnquiries';
@@ -18,6 +20,7 @@ import AdminCustomerDetail from './AdminCustomerDetail';
 import {AdminOrderStatus} from './AdminOrderStatus';
 import {phase3Text,phase3OrderCount} from './phase3-copy';
 import AdminBookingSnapshot,{BookingContentIndicators,bookingDetailSnapshot,originalBookingCustomerName} from './AdminBookingSnapshot';
+import {contactLinks} from '../../src/dashboard/contact-links';
 
 type Filter = 'all' | 'requested' | 'payment' | 'refund' | 'mail' | 'archived' | 'expired';
 type DialogAction = 'confirm' | 'propose_date' | 'cancel' | 'start' | 'complete' | 'request_refund' | 'retry_message' | 'resend_payment_link' | 'archive' | 'unarchive' | 'complete_fixed';
@@ -94,6 +97,7 @@ export default function AdminDashboard(props: PageProps) {
   const [agendaDate, setAgendaDate] = useState('');
   const idempotency = useRef(new Map<string, string>());
   const selected = data.bookings.find(b => b.id === selectedId) || null;
+  const selectedContact=contactLinks(selected?bookingDetailSnapshot(selected).customer.phone:null);
   const proposalPreview = selected?.status === 'date_proposed' && selected.requiresCustomerAcceptance;
   const showEmailPreview = Boolean(selected && selected.paidCents === 0 && (
     proposalPreview || (selected.status === 'confirmed' && selected.paymentStatus === 'awaiting_payment' && !selected.requiresCustomerAcceptance)
@@ -211,10 +215,10 @@ export default function AdminDashboard(props: PageProps) {
           {messageQueueError&&<div className="admin-callout" role="status"><p>{d('messagesUnavailable')}</p><button type="button" className="button secondary" onClick={()=>setMessageQueueRetry(value=>value+1)}>{chatText(locale,'retry')}</button></div>}
           {urgentAlerts.length>0&&<section className="admin-urgent-alerts" aria-label={t('Atención urgente')}>
           <header className="admin-urgent-overview"><h2>{t('Atención urgente')}</h2><span>{urgentAlerts.length}</span></header>
-          {urgentAlerts.slice(0,urgentVisible).map(({alert,booking})=>{const phone=(bookingDetailSnapshot(booking).customer.phone||'').replace(/[^+\d]/g,''),whatsapp=phone.replace(/\D/g,'');return <article className="admin-urgent-alert" key={alert.id}>
+          {urgentAlerts.slice(0,urgentVisible).map(({alert,booking})=>{const contact=contactLinks(bookingDetailSnapshot(booking).customer.phone);return <article className="admin-urgent-alert" key={alert.id}>
             <div className="admin-urgent-heading"><Icon name="warning" size={22}/><h2>{alert.kind==='unpaid_service_48h'?t('Servicio en menos de 48 h sin pagar'):t('Solicitud sin confirmar con servicio en menos de 72 h')}</h2></div>
             <p><strong>{booking.reference}</strong> · {customerName(props,booking,t)}<br/>{SERVICE_LABELS[booking.service]} · {dateLabel(alert.appointmentStart)}</p>
-            <div className="admin-urgent-actions">{phone&&<a className="button secondary" href={'tel:'+phone}>{t('Llamar')}</a>}{whatsapp&&<a className="button secondary" href={'https://wa.me/'+whatsapp} target="_blank" rel="noopener noreferrer">WhatsApp</a>}<button type="button" className="button secondary" onClick={()=>{selectBooking(booking);onTabChange('orders');}}>{t('Ver encargo')}</button>{alert.canResendPaymentLink&&<button type="button" className="button" disabled={busy} onClick={()=>openAction('resend_payment_link',booking)}>{t('Reenviar enlace de pago')}</button>}</div>
+            <div className="admin-urgent-actions">{contact.telHref&&<a className="button secondary" href={contact.telHref}>{t('Llamar')}</a>}{contact.whatsappHref&&<a className="button secondary" href={contact.whatsappHref} target="_blank" rel="noopener noreferrer">WhatsApp</a>}<button type="button" className="button secondary" onClick={()=>{selectBooking(booking);onTabChange('orders');}}>{t('Ver encargo')}</button>{alert.canResendPaymentLink&&<button type="button" className="button" disabled={busy} onClick={()=>openAction('resend_payment_link',booking)}>{t('Reenviar enlace de pago')}</button>}</div>
           </article>;})}
           {urgentAlerts.length>urgentVisible&&<button type="button" className="button secondary admin-queue-more" onClick={()=>setUrgentVisible(value=>value+5)}>{d('more')}</button>}
         </section>}
@@ -286,6 +290,7 @@ export default function AdminDashboard(props: PageProps) {
         {selected ? <>
           <section className="card admin-detail-card">
             <header><span className="eyebrow">{t("ENCARGO SELECCIONADO")}</span><h2>{selected.reference}</h2>{selected.isTest && <span className="badge neutral">TEST</span>}<p>{SERVICE_LABELS[selected.service]}</p></header>
+            {(selectedContact.telHref||selectedContact.whatsappHref)&&<div className="admin-detail-contact-shortcuts">{selectedContact.telHref&&<a className="button secondary" href={selectedContact.telHref}><Phone size={18} strokeWidth={1.8} aria-hidden="true"/>{t('Llamar')}</a>}{selectedContact.whatsappHref&&<a className="button secondary" href={selectedContact.whatsappHref} target="_blank" rel="noopener noreferrer">WhatsApp</a>}</div>}
             <div className="admin-detail-badges"><AdminOrderStatus booking={selected} language={locale}/><Badge kind="payment" value={selected.paymentStatus}/>{selected.refundStatus !== 'none' && <Badge kind="refund" value={selected.refundStatus}/>}</div>
             {selected.requiresCustomerAcceptance && <p className="admin-callout compact">{t("La nueva fecha o precio requiere aceptación del cliente antes del pago.")}</p>}
             {selected.legacy && <p className="admin-callout compact admin-legacy-note"><strong>{t("Encargo histórico · solo lectura")}</strong><br/>{t("Este encargo conserva sus condiciones y datos originales. Las acciones económicas no están disponibles; puede archivarlo sin borrar su historial.")}</p>}
@@ -297,7 +302,7 @@ export default function AdminDashboard(props: PageProps) {
               {selected.status === 'confirmed' && selected.paymentStatus === 'paid' && !selected.requiresCustomerAcceptance && selected.paidCents === effectiveTotal(selected) && selected.refundedCents === 0 && selected.refundStatus === 'none' && <button className="button" onClick={() => openAction('start', selected)}>{t("Iniciar servicio")}</button>}
               {!selected.adminPresentation?.canComplete&&selected.status === 'in_progress' && selected.paymentStatus === 'paid' && selected.paidCents === effectiveTotal(selected) && selected.refundedCents === 0 && selected.refundStatus === 'none' && <button className="button" onClick={() => openAction('complete', selected)}>{t("Registrar horas y finalizar")}</button>}
               {selected.adminPresentation?.canComplete&&<button type="button" className="button" disabled={busy} onClick={()=>openAction('complete_fixed',selected)}><Icon name="check" size={18}/>{d('performed')}</button>}
-              {!['completed', 'cancelled'].includes(selected.status) && <button className="text-button danger-text" disabled={selected.paymentStatus === 'processing'} onClick={() => openAction('cancel', selected)}>{t("Cancelar encargo")}</button>}
+              {!['completed', 'cancelled'].includes(selected.status) && <div className="admin-danger-action"><button className="text-button danger-text" disabled={selected.paymentStatus === 'processing'} onClick={() => openAction('cancel', selected)}>{t("Cancelar encargo")}</button></div>}
             </div>}
             {showEmailPreview && <div className="admin-email-preview"><strong>{t("Vista previa ·")}{' '}{LOCALE_NAMES[selected.locale]}</strong><div><h3>{confirmationCopy(selected.locale, Boolean(proposalPreview))[0]}</h3><p>{confirmationCopy(selected.locale, Boolean(proposalPreview))[1]}</p></div><small>{t("Ejemplo del mensaje de")}{' '}{proposalPreview ? t("propuesta") : t("confirmación")}{t(". No acredita un envío.")}</small></div>}
 

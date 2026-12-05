@@ -17,8 +17,8 @@ const locales=['de','en','es','pt','it','fr'];
 const invoiceLabels={de:'Rechnungen',en:'Invoices',es:'Facturas',pt:'Faturas',it:'Fatture',fr:'Factures'};
 const data={session:{uid:'local-customer',role:'customer',name:'Synthetic Customer',email:'customer@example.test',locale:'de'},customers:[],properties:[],bookings:[],messages:[],audit:[],capabilities:{allowedCheckoutOrigins:[],invoices:true}};
 const gateway=new Proxy({mode:'test'},{get(target,key){if(key in target)return target[key];return()=>{throw Error('Rendering must not invoke account or payment operations');};}});
-function render(tab='invoices',locale='de',admin=false){
- const current={...data,session:{...data.session,role:admin?'admin':'customer'}};
+function render(tab='invoices',locale='de',admin=false,personalOwner=false){
+ const current={...data,session:{...data.session,role:admin||personalOwner?'admin':'customer'}};
  const guide=React.createElement(React.Fragment,null,React.createElement('button',{className:'ko-replay',type:'button'},'LOCAL TOUR'),React.createElement('dialog',{className:'ko-dialog'}));
  return renderToStaticMarkup(React.createElement(I18nProvider,{initialLanguage:locale},React.createElement(DashboardShell,{data:current,gateway,tab,admin,onNavigate(){},onSignOut:async()=>{},refresh:async()=>{},notify(){},guide,invoiceSection:{label:invoiceLabels[locale],content:React.createElement('p',null,'LOCAL INVOICE SLOT')}})));
 }
@@ -63,6 +63,15 @@ test('both customer navigation bars have the required order and the mobile hambu
   }
   const header=html.match(/<header class="customer-header">([\s\S]*?)<\/header>/)?.[1];
   assert.ok(header);assert.doesNotMatch(header,/<select|aria-controls=|logout/);
+ }
+});
+
+test('compact mobile legal footer belongs only to the customer layout and owner panel, preserving the legacy personal owner area',()=>{
+ for(const locale of locales){
+  for(const admin of [false,true])assert.equal((render('home',locale,admin).match(/class="account-mobile-legal"/g)||[]).length,1);
+  const personal=render('home',locale,false,true);
+  assert.match(personal,/class="customer-shell with-invoices"/);
+  assert.doesNotMatch(personal,/account-mobile-legal/);
  }
 });
 

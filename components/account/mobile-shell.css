@@ -1,0 +1,71 @@
+/* Mobile shell geometry is shared by the read-only preview and confirmed area. */
+.kr-account .account-mobile-legal{display:none}
+.kr-account .sidebar-mobile-heading{display:none}
+@media (max-width:1000px), (max-height:500px) {
+ html:has(.kr-account .customer-area-shell){scroll-padding-top:72px;scroll-padding-bottom:calc(88px + env(safe-area-inset-bottom,0px))}
+ .kr-account .customer-area-shell{--customer-nav-height:72px;padding:0 0 calc(var(--customer-nav-height) + env(safe-area-inset-bottom,0px))}
+ .kr-account .customer-area-shell .customer-header,
+ .kr-account .customer-area-shell.account-skeleton .customer-header{position:sticky;inset:0 0 auto;z-index:35;box-sizing:border-box;height:56px;min-height:56px;max-height:56px;padding:6px 16px;gap:12px;border-radius:0;flex-wrap:nowrap}
+ .kr-account .customer-area-shell .customer-header .brand{min-height:44px;min-width:44px;gap:0}
+ .kr-account .customer-area-shell .customer-header .brand .account-brand-logo{width:104px}
+ .kr-account .customer-area-shell .customer-header .account-brand-descriptor,
+ .kr-account .customer-area-shell .customer-header .customer-desktop-nav,
+ .kr-account .customer-area-shell .customer-header .mobile-menu{display:none}
+ .kr-account .customer-area-shell .header-profile .avatar{width:36px;height:36px}
+ .kr-account .customer-area-shell .customer-header{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+ .kr-account .customer-area-shell .customer-content{padding:14px 16px;min-height:calc(100dvh - 56px - var(--customer-nav-height) - env(safe-area-inset-bottom,0px));border-radius:0}
+ .kr-account .customer-area-shell .customer-content{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+ .kr-account .customer-area-shell .customer-content :is(button,a[href],input,select,textarea,summary){scroll-margin-block:8px}
+ .kr-account .customer-area-shell .customer-bottom-nav,
+ .kr-account .customer-area-shell .customer-bottom-nav.has-invoices{box-sizing:border-box;height:calc(var(--customer-nav-height) + env(safe-area-inset-bottom,0px));padding:6px max(6px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(6px,env(safe-area-inset-left,0px));grid-template-columns:repeat(var(--customer-nav-count),minmax(0,1fr));gap:0;background:#fffffff2;backdrop-filter:blur(16px);border:1px solid #e0eaf0;box-shadow:0 4px 28px #123f4f1c}
+ .kr-account .customer-area-shell .customer-bottom-nav button{min-height:44px;min-width:44px;padding:4px 2px;gap:2px;font-size:11px;line-height:14px;flex-direction:column;border:0;border-radius:12px;background:transparent;color:#0b2343;font-weight:700}
+ .kr-account .customer-area-shell .customer-bottom-nav button.active{background:#b5fae7;color:#004a41}
+ .kr-account .customer-area-shell .customer-bottom-nav button svg{display:block;width:20px;height:20px}
+ .kr-account .customer-area-shell .customer-bottom-nav .customer-nav-short{line-height:14px;overflow-wrap:anywhere}
+ .kr-account .customer-area-shell .customer-skeleton-bottom{height:calc(var(--customer-nav-height) + env(safe-area-inset-bottom,0px))}
+ .kr-account :is(.customer-shell,.admin-shell) :is(button,select){min-height:44px;min-width:44px}
+ .kr-account :is(.customer-shell,.admin-shell) input:not([type=checkbox]):not([type=radio]):not([type=hidden]){min-height:44px;font-size:16px}
+ .kr-account :is(.customer-shell,.admin-shell) textarea{font-size:16px}
+ .kr-account :is(.customer-shell,.admin-shell) :is(.check-row,.check-field,.check-line){min-height:44px;align-items:center}
+ .kr-account :is(.customer-shell,.admin-shell) :is(.link-button,.text-button,.back-link){min-height:44px;display:inline-flex;align-items:center}
+ .kr-account :is(.customer-shell,.admin-shell) a[href]{min-height:44px;min-width:44px;display:inline-flex;align-items:center;max-width:100%;overflow-wrap:anywhere}
+ .kr-account :is(.customer-shell,.admin-shell) summary{min-height:44px;padding-block:10px}
+ .kr-account :is(.customer-shell,.admin-shell) label:has(input:is([type=checkbox],[type=radio])){min-height:44px;align-items:center}
+ .kr-account :is(.modal,.customer-modal) :is(button,select){min-height:44px;min-width:44px}
+ .kr-account :is(.modal,.customer-modal) :is(.check-row,.check-field){min-height:44px;align-items:center}
+ .kr-account .toast>.icon-button{height:44px;width:44px;min-height:44px;min-width:44px}
+ .kr-account .customer-area-shell~.toast{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+ .kr-account .account-mobile-legal{display:block;grid-column:1/-1}
+ .kr-account .account-mobile-legal .kr-account-legal-footer{padding:4px 12px}
+ .kr-account .account-mobile-legal a{min-width:44px;justify-content:center;padding-inline:6px}
+ /* The bottom navigation already opens this same conversation. */
+ .kr-account:has(.customer-area-shell) .kr-chat-launcher{display:none}
+ /* Private mobile workspaces use the existing legal footer. The full public
+    footer remains unchanged on public pages and desktop account views. */
+ body:has(.kr-account :is(.customer-area-shell,.admin-shell)) .kraken-site-footer{display:none}
+}
+@media (max-width:900px) {
+ .kr-account .admin-shell{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+ .kr-account .sidebar{left:max(12px,env(safe-area-inset-left,0px))}
+ .kr-account .admin-mobile-header{min-height:56px;box-sizing:border-box;padding-block:6px;gap:10px}
+ .kr-account .admin-mobile-header .brand{min-height:44px;min-width:44px}
+ .kr-account .admin-mobile-header .brand .account-brand-logo{width:104px}
+ .kr-account .admin-mobile-header .brand>.account-brand-descriptor{display:none}
+ .kr-account .admin-mobile-header .account-language-label{margin-left:auto}
+ .kr-account .admin-mobile-header .account-language{height:44px;min-width:64px}
+ .kr-account .admin-mobile-header>.icon-button{width:44px;height:44px}
+ .kr-account .sidebar .account-language{min-height:44px}
+ .kr-account .sidebar>.brand{min-height:44px}
+ .kr-account .sidebar>a{display:flex;align-items:center;min-height:44px}
+ .kr-account .sidebar.open .sidebar-mobile-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;font-weight:700}
+ .kr-account .sidebar-mobile-heading>.icon-button{width:44px;height:44px}
+}
+@media (max-height:500px) {
+ html:has(.kr-account .customer-area-shell){scroll-padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
+ .kr-account .customer-area-shell{--customer-nav-height:56px;padding-top:0}
+ .kr-account .customer-area-shell .customer-content{padding-block:10px}
+ .kr-account .customer-area-shell .customer-bottom-nav,
+ .kr-account .customer-area-shell .customer-bottom-nav.has-invoices{padding-block:6px calc(6px + env(safe-area-inset-bottom,0px))}
+ .kr-account .customer-area-shell .customer-bottom-nav button{flex-direction:row;gap:6px;padding:4px;font-size:12px;line-height:16px}
+ .kr-account .customer-area-shell .customer-skeleton-header-nav{display:none}
+}

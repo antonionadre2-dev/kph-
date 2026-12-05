@@ -6,6 +6,7 @@ import { accountLocale, accountText } from './copy';
 import { shellText } from './dashboard-shell-copy';
 import './dashboard.css';
 import './dashboard-shell-updates.css';
+import './mobile-shell.css';
 
 /** A read-only preview is never a DashboardData object or a mutation authority. */
 export default function DashboardSkeleton({language,preview=null}:{language:string;preview?:DashboardPreview|null}){

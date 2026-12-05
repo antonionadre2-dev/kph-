@@ -1,0 +1,68 @@
+/* Owner tools keep their existing desktop layout. Mobile uses denser cards,
+   full touch targets and the same complete server-projected queues. */
+.kr-account .admin-detail-contact-shortcuts { display: none; }
+.kr-account .admin-danger-action { display: contents; }
+
+@media (max-width: 900px), (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+  .kr-account .admin-page { min-width: 0; }
+  .kr-account .admin-page-heading { gap: 10px; margin-bottom: 18px; }
+  .kr-account .admin-page-heading h1 { margin-top: 5px; font-size: clamp(1.55rem, 3.2vw, 1.95rem); line-height: 1.15; }
+  .kr-account .admin-page-heading .eyebrow { margin-bottom: 0; }
+  .kr-account .admin-mode { padding: 8px 10px; }
+  .kr-account .admin-page :is(button,select,input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"])) { min-height: 44px; }
+  .kr-account .admin-page :is(.icon-button,.text-button) { min-width: 44px; }
+  .kr-account .admin-page a[href] { min-height: 44px; }
+  .kr-account .admin-page :is(.check-field,.admin-show-test) { min-height: 44px; align-items: center; }
+  .kr-account .admin-page :is(input,select,textarea) { max-width: 100%; }
+  .kr-account .admin-page textarea { font-size: 1rem; }
+
+  .kr-account .admin-page .search-field { min-height: 46px; padding: 0 12px; }
+  .kr-account .admin-page .search-field input:not([type=checkbox]):not([type=radio]) { min-height: 44px; padding: 0; font-size: 1rem; }
+  .kr-account .admin-toolbar { gap: 10px; }
+  .kr-account .filter-chips button { min-height: 44px; }
+
+  .kr-account .admin-workday-counters { gap: 8px; margin-bottom: 14px; }
+  .kr-account .admin-workday-counters .admin-stat { min-height: 88px; padding: 12px; gap: 10px; align-items: center; flex-direction: row; }
+  .kr-account .admin-workday-counters .icon-tile { width: 32px; height: 36px; flex-basis: 32px; }
+  .kr-account .admin-workday-counters .stat-label { min-height: 0; line-height: 1.3; }
+  .kr-account .admin-workday-counters strong { margin-top: 5px; font-size: 1.65rem; }
+  .kr-account .admin-workday-counters .admin-workday-unknown { font-size: .875rem; }
+  .kr-account .admin-workday-queues { gap: 12px; }
+  .kr-account .admin-workday-queue { padding: 14px!important; }
+  .kr-account .admin-workday-queue > header { margin-bottom: 6px; gap: 8px; }
+  .kr-account .admin-workday-queue h2 { font-size: 1.05rem; line-height: 1.35; }
+  .kr-account .admin-workday-queue > .muted { margin: 8px 0 0; line-height: 1.5; }
+  .kr-account .admin-workday-item { padding: 10px 0; min-height: 64px; gap: 8px; }
+  .kr-account .admin-workday-item strong { line-height: 1.35; }
+  .kr-account .admin-workday-item :is(small,time) { line-height: 1.4; }
+  .kr-account .admin-workday-item .badge { margin-top: 4px; }
+  .kr-account .admin-workday-updated { margin-top: 12px; line-height: 1.45; }
+  .kr-account .admin-queue-more { margin-top: 8px; }
+
+  .kr-account .admin-urgent-alerts { gap: 10px; margin-bottom: 14px; }
+  .kr-account .admin-urgent-overview { grid-column: 1/-1; }
+  .kr-account .admin-urgent-alert { padding: 14px; }
+  .kr-account .admin-urgent-heading { gap: 8px; }
+  .kr-account .admin-urgent-heading h2 { font-size: 1rem; line-height: 1.35; }
+  .kr-account .admin-urgent-alert p { margin: 10px 0; line-height: 1.45; }
+  .kr-account .admin-urgent-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  .kr-account .admin-urgent-actions .button { padding: 8px; font-size: .875rem; line-height: 1.4; }
+
+  .kr-account .admin-detail-card { padding: 16px!important; }
+  .kr-account .admin-detail-card > header { margin-bottom: 12px; }
+  .kr-account .admin-detail-card h2 { font-size: 1.6rem; }
+  .kr-account .admin-detail-contact-shortcuts { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; margin: 12px 0; }
+  .kr-account .admin-detail-contact-shortcuts .button { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px; text-decoration: none; }
+  .kr-account .admin-detail-contact-shortcuts > :only-child { grid-column: 1/-1; }
+  .kr-account .admin-detail-badges { margin-bottom: 14px; }
+  .kr-account .admin-intake-section { padding: 16px 0; }
+  .kr-account .admin-detail-actions .admin-danger-action { display: block; margin-top: 10px; padding-top: 14px; border-top: 1px solid #d9e5ec; }
+  .kr-account .admin-danger-action .text-button { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid #dcb0b5; border-radius: 10px; background: #fff4f3; text-align: center; }
+}
+
+@media (min-width: 700px) and (max-width: 900px), (min-width: 700px) and (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+  .kr-account .admin-workday-counters { grid-template-columns: repeat(4,minmax(0,1fr)); }
+  .kr-account .admin-workday-counters .admin-stat { min-height: 80px; }
+  .kr-account .admin-workday-queues { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .kr-account .admin-urgent-alerts { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
