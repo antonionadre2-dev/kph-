@@ -1,3 +1,4 @@
+import {chatBookingReference} from './chat-booking-reference.ts';
 import crypto from 'node:crypto';
 import { verifyResendWebhook } from './booking-webhooks.ts';
 import { senderMailbox } from './booking-email-suppression.ts';
@@ -14,7 +15,7 @@ const clone = <T>(value: T): T => structuredClone(value);
 
 export interface ChatEmailMessage {
   id: string; conversationId: string; ownerUid: string; author: 'admin' | 'customer' | 'system'; text: string;
-  bookingId: string | null; createdAt: string; sequence: number; channel: 'Web' | 'E-Mail'; locale: string;isTest?:boolean;
+  bookingId: string | null; bookingReference?:string; photos?:{id:string;width:number;height:number}[]; createdAt: string; sequence: number; channel: 'Web' | 'E-Mail'; locale: string;isTest?:boolean;
 }
 export interface ChatEmailJob {
   id: string; conversationId: string; messageId: string; sequence: number; audience: 'customer' | 'owner';
@@ -69,9 +70,10 @@ export function createChatTestEmailSink(recipients: string[]) {
 export type ChatTestEmailSink = ReturnType<typeof createChatTestEmailSink>;
 export interface ChatEmailTransport {send(message:Omit<ChatTestMail,'id'>):Promise<{id:string}>}
 
-export function createChatReplyAddress(input: { conversationId: string; domain: string; secret: string; now: number }, connectedPolicy?:ConnectedChatEmailPolicy) {
+export function createChatReplyAddress(input: { conversationId: string; domain: string; secret: string; now: number; bookingId?:string|null }, connectedPolicy?:ConnectedChatEmailPolicy) {
   if (!validId(input.conversationId) || !(/^[a-z0-9.-]+\.test$/.test(input.domain)||isConnectedChatEmailPolicy(connectedPolicy)&&connectedPolicy.replyDomain===input.domain) || input.secret.length < 32 || !Number.isSafeInteger(input.now)) throw new ChatEmailError('CHAT_REPLY_CONFIG_REQUIRED', 503);
-  const routeId = digest(`chat-reply:${input.conversationId}`).slice(0, 24), expiresAt = input.now + TOKEN_LIFETIME_MS;
+  if(input.bookingId!==undefined&&input.bookingId!==null&&!validId(input.bookingId))throw new ChatEmailError('CHAT_REPLY_CONFIG_REQUIRED',503);
+  const routeId = digest(`chat-reply:${input.conversationId}${input.bookingId?':booking:'+input.bookingId:''}`).slice(0, 24), expiresAt = input.now + TOKEN_LIFETIME_MS;
   const value = `${routeId}-${expiresAt.toString(36)}`, signature = crypto.createHmac('sha256', input.secret).update(value).digest('hex').slice(0, 28);
   const local = `r-${value}-${signature}`;
   if (local.length > 64) throw new ChatEmailError('CHAT_REPLY_CONFIG_REQUIRED', 503);
@@ -140,6 +142,7 @@ export function createChatEmailService(options: {
         if (typeof message.text !== 'string' || message.text.length > 2_000 || !allowed(contact.email)) {
           changes.push({ id: job.id, value: { ...job, status: 'cancelled', finishedAt: now, reason: 'invalid_test_recipient' } }); continue;
         }
+        if(message.bookingId&&!message.bookingReference){const booking=await tx.get('kraken_bookings',message.bookingId);if(booking?.ownerUid===job.conversationId&&(booking.mode==='test'||booking.isTest===true||booking.dashboard?.isTest===true)&&chatBookingReference(booking.reference))message.bookingReference=booking.reference;}
         selected.push({ job, message, contact });
       }
       const claimId = digest(selected.map(row => row.job.id).sort().join(':'));
@@ -147,8 +150,8 @@ export function createChatEmailService(options: {
       if (!selected.length) return null;
       for (const row of selected) tx.set(CHAT_MAIL_JOBS, row.job.id, { ...row.job, status: 'processing', claimId, claimedAt: now, attempt: (row.job.attempt || 0) + 1 });
       if (audience === 'owner') tx.set(CONTROL, 'owner', { lastAttemptAt: now, claimId, isTest: true });
-      const first = selected[0], reply = audience === 'customer' ? createChatReplyAddress({ conversationId: first.job.conversationId, domain: options.replyDomain, secret: options.replySecret, now },connected||undefined) : null;
-      if (reply) tx.set(ROUTES, reply.routeId, { ownerUid: first.job.conversationId, isTest: true, expiresAt: reply.expiresAt });
+      const first = selected[0], bookingIds=new Set(selected.map(row=>row.message.bookingId||null)),bookingId=bookingIds.size===1?first.message.bookingId:null, reply = audience === 'customer' ? createChatReplyAddress({ conversationId: first.job.conversationId, domain: options.replyDomain, secret: options.replySecret, now,bookingId },connected||undefined) : null;
+      if (reply) tx.set(ROUTES, reply.routeId, { ownerUid: first.job.conversationId, isTest: true, expiresAt: reply.expiresAt,bookingId,bookingReference:bookingId?chatBookingReference(first.message.bookingReference)||null:null });
       return { selected, claimId, reply, now };
     });
   }
@@ -156,7 +159,7 @@ export function createChatEmailService(options: {
   async function dispatch(jobs: ChatEmailJob[], audience: 'customer' | 'owner') {
     const claimed = await claim(jobs, audience); if (!claimed) return { sent: 0, cancelled: 0, unknown: 0 };
     const { selected, claimId, reply, now } = claimed, first = selected[0];
-    const content = renderChatEmail({ audience, origin: origin.origin, locale: audience === 'owner' ? options.ownerLocale || 'es' : first.message.locale, messages: selected.map(row => ({ text: row.message.text, name: row.contact.name, bookingId: row.message.bookingId })) });
+    const content = renderChatEmail({ audience, origin: origin.origin, locale: audience === 'owner' ? options.ownerLocale || 'es' : first.message.locale, messages: selected.map(row => ({ text: row.message.text, name: row.contact.name, bookingId: row.message.bookingId,bookingReference:chatBookingReference(row.message.bookingReference),photoCount:row.message.photos?.length||0 })) });
     let status: ChatEmailJob['status'] = 'sent', providerId: string | undefined, reason: string | undefined;
     try {
       const result = await sink.send({ ...content, to: audience === 'owner' ? options.ownerEmail : first.contact.email, ...(reply ? { replyTo: reply.address } : {}), idempotencyKey: `chat-test:${claimId}`, createdAt: now, headers: { 'Auto-Submitted': 'auto-generated', 'X-Kraken-Chat-Notification': '1' } });
@@ -204,9 +207,10 @@ export function createChatEmailService(options: {
       if (email.text !== undefined && email.text !== null && typeof email.text !== 'string' || email.html !== undefined && email.html !== null && typeof email.html !== 'string' || email.headers && (typeof email.headers !== 'object' || Array.isArray(email.headers) || Object.entries(email.headers).some(([key, value]) => key.length > 200 || typeof value !== 'string' || value.length > 16_384))) throw new ChatEmailError('CHAT_EMAIL_INVALID_EVENT');
       const mailHeaders = Object.fromEntries(Object.entries(email.headers || {}).map(([key, value]) => [key.toLowerCase(), value]));
       if (mailHeaders['auto-submitted'] && mailHeaders['auto-submitted'].toLowerCase() !== 'no' || /^(?:bulk|list|junk)$/i.test(mailHeaders.precedence || '') || mailHeaders['x-kraken-chat-notification']) return { received: true, ignored: true };
+      let bookingId:string|null=null;if(mapping.bookingId!==undefined&&mapping.bookingId!==null){if(!validId(mapping.bookingId))throw new ChatEmailError('CHAT_REPLY_NOT_AUTHORIZED',403);const booking=await store.get('kraken_bookings',mapping.bookingId);if(booking?.ownerUid!==mapping.ownerUid||!(booking.mode==='test'||booking.isTest===true||booking.dashboard?.isTest===true)||mapping.bookingReference&&chatBookingReference(booking.reference)!==mapping.bookingReference)throw new ChatEmailError('CHAT_REPLY_NOT_AUTHORIZED',403);bookingId=mapping.bookingId;}
       const text = chatEmailPlainText(email), key = `email_${digest(data.email_id)}`;
       const locale = chatEmailLocale(conversation.locale);
-      const result = await options.appendInbound({ uid: identity.uid, email: connected?senderMailbox(identity.email)!:sender, name: identity.name || contact.name || sender.split('@')[0], verified: true, admin: false, locale }, key, { conversationId: mapping.ownerUid, text, locale }, { channel: 'E-Mail' });
+      const result = await options.appendInbound({ uid: identity.uid, email: connected?senderMailbox(identity.email)!:sender, name: identity.name || contact.name || sender.split('@')[0], verified: true, admin: false, locale }, key, { conversationId: mapping.ownerUid, text, locale,...(bookingId?{bookingId}:{}) }, { channel: 'E-Mail' });
       return { received: true, messageId: result?.id || result?.data?.id || null };
     },
   };

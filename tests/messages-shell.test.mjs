@@ -39,16 +39,22 @@ test('owner personal route offers the staff inbox without treating its authentic
  assert.equal(messagesShellText('unknown','ownerMessages'),messagesShellText('de','ownerMessages'));
 });
 
-test('Messages and all other admin sections retain the same brand, sidebar, calendar, profile and navigation',()=>{
+test('Messages preserves named navigation in its compact workspace while other sections keep their full layout',()=>{
  for(const language of ['de','en','es','pt','it','fr']){
   const names=[];
   for(const tab of ['today','orders','agenda','customers','cash','messages','contacts','settings']){
    const html=render(shell(tab,{connectedMessages:true}),{connected:true,language});
-   assert.match(html,/class="admin-shell"/);assert.match(html,/class="sidebar /);assert.match(html,/mini-calendar/);assert.match(html,/sidebar-profile/);assert.match(html,/admin-mobile-header/);assert.match(html,/class="admin-content"/);
-   assert.doesNotMatch(html,/is-messages-shell|class="messages-rail"|messages-content/);
+   assert.match(html,/class="sidebar /);assert.match(html,/sidebar-profile/);assert.match(html,/class="admin-content"/);
+   if(tab==='messages'){
+    assert.match(html,/class="admin-shell is-messages-workspace"/);assert.doesNotMatch(html,/mini-calendar|admin-mobile-header/);
+    assert.match(html,/messages-personal-link/);assert.match(html,/title="/);assert.match(html,/aria-label="/);
+   }else{
+    assert.match(html,/class="admin-shell"/);assert.match(html,/mini-calendar/);assert.match(html,/admin-mobile-header/);assert.doesNotMatch(html,/is-messages-workspace/);
+   }
    assert.ok(html.includes(messagesShellText(language,'contacts')));
    const sidebar=html.slice(html.indexOf('<aside class="sidebar '),html.indexOf('</aside>'));
-   names.push([...sidebar.matchAll(/<button[^>]*><(?:svg|span)[\s\S]*?<span>([^<]+)<\/span>/g)].map(row=>row[1]));
+   const navigation=sidebar.slice(sidebar.indexOf('<nav'),sidebar.indexOf('</nav>'));
+   names.push([...navigation.matchAll(/<button[^>]*><(?:svg|span)[\s\S]*?<span>([^<]+)<\/span>/g)].map(row=>row[1]));
   }
   assert.ok(names[0].length>=8);
   names.forEach(name=>assert.deepEqual(name,names[0]));
@@ -58,12 +64,12 @@ test('Messages and all other admin sections retain the same brand, sidebar, cale
  assert.doesNotMatch(render(shell('today',{connectedMessages:false})),/Consultas de Contacto/);
 });
 
-test('connected Messages keeps the standard page heading and embeds the inbox while form enquiries stay separate',()=>{
+test('connected Messages has one inbox heading without the large page heading and keeps form enquiries separate',()=>{
  const props={data:snapshot,gateway,tab:'messages',onTabChange(){},refresh:async()=>{},notify(){}};
  const direct=render(React.createElement(AdminDashboard,props),{connected:true});
  assert.match(direct,/admin-page admin-page-messages/);assert.match(direct,/kr-chat-inbox/);
- assert.match(direct,/admin-page-heading/);assert.match(direct,/admin-messages-card/);assert.doesNotMatch(direct,/admin-contact-enquiries/);
- assert.equal((direct.match(/<h1\b/g)||[]).length,1,'Messages has one page heading and a subordinate inbox title');
+ assert.doesNotMatch(direct,/admin-page-heading/);assert.match(direct,/admin-messages-card/);assert.doesNotMatch(direct,/admin-contact-enquiries/);
+ assert.equal((direct.match(/<h1\b/g)||[]).length,1,'The inbox supplies the only Messages heading');
  const contact=render(React.createElement(AdminDashboard,{...props,tab:'contacts'}),{connected:true});
  assert.match(contact,/admin-contact-enquiries/);assert.match(contact,/Consultas de Contacto/);assert.doesNotMatch(contact,/kr-chat-inbox/);
  const deniedData={...snapshot,session:{...snapshot.session,role:'customer'},contactEnquiries:[{id:'private-form',message:'STAFF SECRET'}]};

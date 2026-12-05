@@ -1,3 +1,4 @@
+import {createKnownChatCustomerResolver,createKnownChatRecipientDirectory} from './chat-recipients.ts';
 import type {RequestHandler} from 'express';
 import {DashboardError} from './dashboard-domain.ts';
 import {isStaffIdentity} from '../src/auth/access.ts';
@@ -35,14 +36,7 @@ export function createChatProductionAuth(provider:any){
 /** Staff may start a conversation only for a verified customer already belonging
  * to Kraken. An arbitrary Firebase account from the shared project is insufficient. */
 export function createProductionChatCustomerResolver(store:Pick<ChatStore,'get'>,auth:{getUser(uid:string):Promise<any>}){
- return async(uid:string):Promise<DashboardActor>=>{
-  if(!/^[-_A-Za-z0-9]{1,128}$/.test(uid))throw new DashboardError('NOT_FOUND',404);
-  const profile=await store.get('kraken_dashboard_profiles',uid);
-  if(!profile||profile.id!==uid||profile.isTest!==false||!normalize(profile.email))throw new DashboardError('NOT_FOUND',404);
-  let user:any;try{user=await auth.getUser(uid);}catch(error:any){if(['SESSION_REQUIRED','auth/user-not-found','auth/user-disabled'].includes(error?.code))throw new DashboardError('NOT_FOUND',404);throw error;}
-  if(user.uid!==uid||user.emailVerified!==true||user.disabled===true||normalize(user.email)!==normalize(profile.email)||isStaffIdentity({email:user.email,emailVerified:true,admin:user.customClaims?.admin===true}))throw new DashboardError('NOT_FOUND',404);
-  return{uid,email:normalize(user.email),verified:true,admin:false,name:typeof user.displayName==='string'&&user.displayName?user.displayName.slice(0,120):typeof profile.name==='string'?profile.name.slice(0,120):normalize(user.email).split('@')[0],locale:['de','en','es','pt','it','fr'].includes(profile.locale)?profile.locale:'de'};
- };
+ return createKnownChatCustomerResolver(store,auth,false);
 }
 
 /** TEST stays isolated. Production uses the existing booking Firebase app and identities. */
@@ -69,7 +63,8 @@ export function createConnectedChatHandlers(options:{env?:NodeJS.ProcessEnv;getB
   }
   if(provider?.app?.options?.projectId&&provider.app.options.projectId!==production.projectId)throw new DashboardError('CHAT_PRODUCTION_PROJECT_MISMATCH',503);
   const auth=createChatProductionAuth(provider),store=createChatStore(booking.db,production);
-  const chat=createChatService({store,mode:'live',productionConfig:production,clock,resolveCustomer:createProductionChatCustomerResolver(store,auth)});
+  const resolveCustomer=createProductionChatCustomerResolver(store,auth);
+  const chat=createChatService({store,mode:'live',productionConfig:production,clock,resolveCustomer,recipientDirectory:createKnownChatRecipientDirectory(store,resolveCustomer,false)});
   const mediaConfig=readChatMediaConfig(env,production);
   const mediaStorage=mediaConfig?createChatSupabaseStorage(mediaConfig):null;
   const media=mediaConfig&&mediaStorage?createChatMediaService({store,storage:mediaStorage,config:mediaConfig,clock}):null;
@@ -83,7 +78,7 @@ export function createConnectedChatHandlers(options:{env?:NodeJS.ProcessEnv;getB
    return response.json({data:production});
   }
   // The production chat does not intercept bookings, payments or other dashboard routes.
-  if(['/api/kraken-dashboard/chat','/api/kraken-dashboard/chat/messages','/api/kraken-dashboard/chat/read','/api/kraken-dashboard/chat/preferences','/api/kraken-dashboard/chat/settings'].includes(request.path))return handler(request,response,next);
+  if(['/api/kraken-dashboard/chat','/api/kraken-dashboard/chat/messages','/api/kraken-dashboard/chat/read','/api/kraken-dashboard/chat/preferences','/api/kraken-dashboard/chat/settings','/api/kraken-dashboard/chat/recipients','/api/kraken-dashboard/chat/photos','/api/kraken-dashboard/chat/admin-queue'].includes(request.path))return handler(request,response,next);
   return next();
  };
  return{config:production,middleware,getRuntime,getAuth};

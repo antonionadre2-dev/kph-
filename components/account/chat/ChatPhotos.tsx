@@ -8,7 +8,7 @@ export type {ChatPhotoView} from '../../../src/chat/photo-presentation';
 
 export interface ChatPhotoUploadView {id:string;src?:string;alt?:string;progress:number;onCancel:()=>void}
 export interface ChatPhotosProps {
- photos:readonly ChatPhotoView[];uploads?:readonly ChatPhotoUploadView[];language?:string;owner?:boolean;
+ photos:readonly ChatPhotoView[];allThumbnails?:boolean;uploads?:readonly ChatPhotoUploadView[];language?:string;owner?:boolean;
  onSaveHome?:(photo:ChatPhotoView)=>boolean|void|Promise<boolean|void>;className?:string;
  onSourceError?:(id:string)=>void;
  onDeletePhoto?:(photo:ChatPhotoView)=>Promise<boolean>;
@@ -36,9 +36,9 @@ function PhotoImage({photo,thumbnail=false,language='de',onSourceError}:{photo:C
 }
 
 /** Controlled presentation only: no upload, storage, message or email request occurs. */
-export function ChatPhotos({photos,uploads=[],language='de',owner=false,onSaveHome,onSourceError,onDeletePhoto,className=''}:ChatPhotosProps){
+export function ChatPhotos({photos,allThumbnails=false,uploads=[],language='de',owner=false,onSaveHome,onSourceError,onDeletePhoto,className=''}:ChatPhotosProps){
  const origin=pageOrigin(),safe=useMemo(()=>safeChatPhotos(photos,origin),[photos,origin]),copy=words[chatLocale(language)];
- const [selected,setSelected]=useState<number|null>(null),opener=useRef<HTMLButtonElement>(null),grid=chatPhotoGridCount(safe.length);
+ const [selected,setSelected]=useState<number|null>(null),opener=useRef<HTMLButtonElement>(null),grid=allThumbnails?{visible:safe.length,additional:0,single:safe.length===1}:chatPhotoGridCount(safe.length);
  if(!safe.length&&!uploads.length)return null;
  return <div className={'kr-chat-photos-wrap '+className}>
   <div className={'kr-chat-photos'+(grid.visible+uploads.length===1?' is-single':'')}>

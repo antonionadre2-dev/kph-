@@ -1,19 +1,39 @@
-/* Messages uses the same sidebar, header, page padding and background as the
- * other admin sections. Only its conversation card manages internal scrolling. */
-.kr-account .admin-page-messages { min-width:0; }
-.kr-account .admin-page-messages>.admin-messages-card {
- min-width:0; height:clamp(520px,72dvh,820px); overflow:hidden;
- border:1px solid var(--line,#d9e6ee); border-radius:18px; background:#fff; box-shadow:var(--shadow);
-}
-.kr-account .admin-page-messages>.admin-messages-card>.kr-chat-inbox { height:100%; min-height:0; margin:0; border:0; border-radius:inherit; }
-.kr-account .kr-chat-inbox-title h2 { margin:0; flex:1; font-size:23px; letter-spacing:-.7px; line-height:1.3; font-weight:800; color:#0f172a; }
-.kr-account .owner-personal-messages { display:flex; justify-content:flex-end; margin:0 0 16px; }
-.kr-account .owner-personal-messages a { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:44px; padding:8px 14px; border:1px solid #d6e3ec; border-radius:12px; background:#fff; color:#062b49; font-size:14px; font-weight:650; text-decoration:none; }
-.kr-account .owner-personal-messages a:hover { background:#eff8f5; }
-@media(max-width:767px) {
- .kr-account .admin-page-messages>.admin-messages-card { height:clamp(480px,70dvh,720px); border-radius:16px; }
- .kr-account .kr-chat-inbox-title h2 { font-size:25px; }
- .kr-account .admin-page-messages .kr-chat-inbox-heading { padding-top:18px; }
- .kr-account .owner-personal-messages { justify-content:stretch; margin-bottom:14px; }
- .kr-account .owner-personal-messages a { width:100%; }
+/* The connected inbox is a bounded workspace. Other sections keep their normal flow. */
+body.kraken-messages-workspace,
+body.kraken-chat-dialog-open{overflow:hidden}
+body.kraken-messages-workspace #root,
+body.kraken-chat-dialog-open #root{height:100dvh;max-height:100dvh;overflow:hidden}
+body.kraken-messages-workspace .kraken-site-footer{display:none}
+.kr-account .admin-shell.is-messages-workspace{display:grid;grid-template-columns:72px minmax(0,1fr);gap:0;padding:0;margin:0;width:100%;max-width:none;height:100dvh;min-height:0;overflow:hidden;background:#fff}
+.kr-account .admin-shell.is-messages-workspace[data-viewport-constrained="true"]{position:fixed;inset:var(--kr-owner-chat-top,0px) 0 auto;height:var(--kr-owner-chat-height,100dvh)}
+.kr-account .is-messages-workspace>.sidebar{position:relative;inset:auto;display:flex;flex-direction:column;align-items:center;gap:8px;width:72px;height:100%;min-height:0;max-height:none;margin:0;padding:12px 8px;border:0;border-right:1px solid #d9e6ee;border-radius:0;box-shadow:none;overflow:hidden;background:#f8fcfd}
+.kr-account .is-messages-workspace .sidebar>.brand{flex:0 0 44px;justify-content:center;width:52px;min-height:44px;margin:0;padding:0;border:0}
+.kr-account .is-messages-workspace .sidebar .account-brand-logo{width:48px;aspect-ratio:2.35}
+.kr-account .is-messages-workspace .sidebar .account-brand-descriptor,
+.kr-account .is-messages-workspace .sidebar .profile-chip>span:last-child{display:none}
+.kr-account .is-messages-workspace .sidebar>nav{flex:1;min-height:0;width:100%;display:flex;flex-direction:column;gap:4px;margin:0;padding:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin}
+.kr-account .is-messages-workspace .sidebar>nav>button{position:relative;display:flex;justify-content:center;align-items:center;flex:0 0 44px;min-width:44px;min-height:44px;width:100%;gap:0;padding:10px;border-radius:12px}
+.kr-account .is-messages-workspace .sidebar>nav>button>span:not(.kr-chat-badge){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.kr-account .is-messages-workspace .sidebar>nav .kr-chat-badge{position:absolute;right:0;top:0;min-width:17px;min-height:17px;padding:1px 3px;font-size:10px}
+.kr-account .is-messages-workspace .sidebar-profile{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:6px;width:100%;margin:0;padding:8px 0 0;border-top:1px solid #d9e6ee}
+.kr-account .is-messages-workspace .sidebar-profile .profile-chip{gap:0}
+.kr-account .is-messages-workspace .sidebar-profile .avatar{width:36px;height:36px;font-size:12px}
+.kr-account .is-messages-workspace .sidebar-profile>.icon-button,
+.kr-account .is-messages-workspace .messages-personal-link{display:grid;place-items:center;min-width:44px;min-height:44px;width:44px;height:44px;border-radius:10px}
+.kr-account .is-messages-workspace .account-language-label{display:block;flex:0 0 44px;margin:0;max-width:100%}
+.kr-account .is-messages-workspace .account-language{width:52px;min-width:44px;min-height:44px;margin:0;padding:6px 2px;font-size:11px;color:#062b49;background:#fff}
+.kr-account .is-messages-workspace>.admin-content{min-width:0;min-height:0;width:100%;height:100%;padding:0;overflow:hidden}
+.kr-account .is-messages-workspace .admin-page-messages{display:flex;flex-direction:column;height:100%;min-width:0;min-height:0;margin:0;padding:0}
+.kr-account .admin-page-messages>.admin-messages-card{flex:1;min-width:0;min-height:0;height:100%;max-height:none;overflow:hidden;border:0;border-radius:0;background:#fff;box-shadow:none}
+.kr-account .admin-page-messages>.admin-messages-card>.kr-chat-inbox{height:100%;min-height:0;margin:0;border:0;border-radius:0}
+.kr-account .kr-chat-inbox-title h1{margin:0;flex:1;font-size:23px;letter-spacing:-.7px;line-height:1.3;font-weight:800;color:#0f172a}
+.kr-account .owner-personal-messages{display:flex;justify-content:flex-end;margin:0 0 16px}
+.kr-account .owner-personal-messages a{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:8px 14px;border:1px solid #d6e3ec;border-radius:12px;background:#fff;color:#062b49;font-size:14px;font-weight:650;text-decoration:none}
+.kr-account .owner-personal-messages a:hover{background:#eff8f5}
+@media(max-width:767px){
+ .kr-account .admin-shell.is-messages-workspace{grid-template-columns:minmax(0,1fr)}
+ .kr-account .is-messages-workspace>.sidebar{display:none}
+ .kr-account .kr-chat-inbox-title h1{font-size:25px}
+ .kr-account .owner-personal-messages{justify-content:stretch;margin-bottom:14px}
+ .kr-account .owner-personal-messages a{width:100%}
 }

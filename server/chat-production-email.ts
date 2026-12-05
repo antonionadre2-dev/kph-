@@ -1,3 +1,4 @@
+import {chatBookingReference} from './chat-booking-reference.ts';
 import crypto from 'node:crypto';
 import type {Firestore} from 'firebase-admin/firestore';
 import type {RequestHandler} from 'express';
@@ -37,6 +38,7 @@ export function createChatProductionEmailRuntime({config,db,auth,sendEmail,env,c
     const person=identity.get(job.conversationId),recipient=senderMailbox(contact?.email);
     const valid=conversation?.isTest===false&&contact?.isTest===false&&message?.isTest===false&&conversation.ownerUid===job.conversationId&&contact.ownerUid===job.conversationId&&message.ownerUid===job.conversationId&&message.conversationId===job.conversationId&&message.id===job.messageId&&message.sequence===job.sequence&&message.author===(audience==='owner'?'customer':'admin')&&typeof message.text==='string'&&message.text.length<=2000&&recipient&&(audience==='owner'||person?.uid===job.conversationId&&person.disabled!==true&&person.emailVerified===true&&senderMailbox(person.email)===recipient);
     if(!valid||Number(read)>=job.sequence||audience==='customer'&&conversation.emailNotifications===false){changes.push({id:job.id,value:{...job,status:'cancelled',finishedAt:stamp,reason:!valid?'identity_or_scope_changed':Number(read)>=job.sequence?'already_read':'notifications_disabled'}});continue;}
+    if(message.bookingId&&!message.bookingReference){const booking=await tx.get('kraken_bookings',message.bookingId);if(booking?.ownerUid===job.conversationId&&booking.mode==='live'&&booking.isTest!==true&&booking.dashboard?.isTest!==true&&chatBookingReference(booking.reference))message.bookingReference=booking.reference;}
     selected.push({job,message,contact});
    }
    for(const row of changes)tx.set(CHAT_MAIL_JOBS,row.id,row.value);
@@ -48,7 +50,7 @@ export function createChatProductionEmailRuntime({config,db,auth,sendEmail,env,c
   });
   if(!claimed)return{sent:0,unknown:0};
   const{selected,claimId,stamp}=claimed,first=selected[0];
-  const rendered=renderChatEmail({audience,locale:audience==='owner'?env.KRAKEN_CHAT_PRODUCTION_OWNER_LOCALE||'es':first.message.locale,origin:config.origin,isTest:false,messages:selected.map(row=>({text:row.message.text,name:row.contact.name,bookingId:row.message.bookingId}))});
+  const rendered=renderChatEmail({audience,locale:audience==='owner'?env.KRAKEN_CHAT_PRODUCTION_OWNER_LOCALE||'es':first.message.locale,origin:config.origin,isTest:false,messages:selected.map(row=>({text:row.message.text,name:row.contact.name,bookingId:row.message.bookingId,bookingReference:chatBookingReference(row.message.bookingReference),photoCount:row.message.photos?.length||0}))});
   let status:ChatEmailJob['status']='sent',providerId:string|undefined,reason:string|undefined;
   try{
    const result=await sendEmail!({...rendered,from,to:audience==='owner'?owner:first.contact.email,replyTo,idempotencyKey:`chat-production:${claimId}`,headers:{'Auto-Submitted':'auto-generated','X-Kraken-Chat-Notification':'1'}});

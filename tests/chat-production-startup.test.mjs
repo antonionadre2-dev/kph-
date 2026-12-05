@@ -31,3 +31,7 @@ test('actual Express production server contains an incomplete scheduler before m
 test('actual Express production server leaves missing mail secrets unavailable without stopping health',()=>{
  assert.deepEqual(check({...valid,KRAKEN_CHAT_PRODUCTION_EMAIL_ENABLED:'true'},'/api/kraken-dashboard/chat/email/maintenance'),{health:200,healthBody:{status:'ok'},chat:503,code:'CHAT_EMAIL_NOT_CONFIGURED',external:0});
 });
+
+test('actual Express LIVE webhook stays explicitly unconfigured before auth, mail enablement or optional configuration fallback',()=>{
+ for(const env of[base,valid,{...valid,KRAKEN_CHAT_PRODUCTION_EMAIL_ENABLED:'true'},{...valid,KRAKEN_CHAT_PRODUCTION_SCHEDULER_ENABLED:'true'}])assert.deepEqual(check(env,'/api/kraken-dashboard/chat/email/webhook'),{health:200,healthBody:{status:'ok'},chat:503,code:'CHAT_RECEIVING_NOT_CONFIGURED',external:0});
+});

@@ -1,3 +1,4 @@
+import {createKnownChatCustomerResolver,createKnownChatRecipientDirectory} from './chat-recipients.ts';
 import crypto from 'node:crypto';
 import type {Request,RequestHandler} from 'express';
 import {DashboardError} from './dashboard-domain.ts';
@@ -10,7 +11,7 @@ import {createChatSupabaseStorage} from './chat-media-supabase.ts';
 import {readChatWhatsAppTestPolicy} from './chat-whatsapp-connected-policy.ts';
 import {assertChatCloudTestDatabase,chatTestPublicCapability,readChatCloudTestServerConfig} from './chat-test-config.ts';
 
-const base='/api/kraken-dashboard/chat',paths=new Set([base,base+'/messages',base+'/read',base+'/preferences',base+'/settings']);
+const base='/api/kraken-dashboard/chat',paths=new Set([base,base+'/messages',base+'/read',base+'/preferences',base+'/settings',base+'/recipients',base+'/photos',base+'/admin-queue']);
 const normalizeEmail=(value:unknown)=>typeof value==='string'?value.trim().toLowerCase():'';
 const privateHeaders={'Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer'};
 const credentialErrors=new Set(['auth/argument-error','auth/invalid-argument','auth/invalid-id-token','auth/id-token-expired','auth/id-token-revoked','auth/user-disabled','auth/user-not-found']);
@@ -93,7 +94,8 @@ export function createConnectedChatTestHandlers({env=process.env,getBookingRunti
     phase='service';
     const auth=createChatTestAuth(provider,config.allowedEmails,diagnostic),store=createChatStore(booking.db,config);
     const whatsappPolicy=readChatWhatsAppTestPolicy(config,env,clock());
-    const chat=createChatService({store,mode:'test',clock,whatsappPolicy});
+    const resolveCustomer=createKnownChatCustomerResolver(store,auth,true);
+    const chat=createChatService({store,mode:'test',clock,whatsappPolicy,resolveCustomer,recipientDirectory:createKnownChatRecipientDirectory(store,resolveCustomer,true)});
     const mediaConfig=readChatMediaConfig(env,config);
     let media:ReturnType<typeof createChatMediaService>|null=null;
     let mediaStorage:ReturnType<typeof createChatSupabaseStorage>|null=null;

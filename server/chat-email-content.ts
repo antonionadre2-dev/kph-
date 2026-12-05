@@ -1,3 +1,4 @@
+import {chatBookingReference} from './chat-booking-reference.ts';
 import { businessHoursLabel, businessHoursTimeZoneLabel } from '../src/config/business-hours.mjs';
 import { publicHref } from '../src/routing/site-paths.ts';
 
@@ -13,14 +14,19 @@ const escape = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, c => 
 export const chatEmailLocale = (value: unknown): keyof typeof copy => typeof value === 'string' && Object.hasOwn(copy, value) ? value as keyof typeof copy : 'de';
 
 /** Plain text is escaped for HTML; messages never become email markup. */
-export function renderChatEmail(input: { audience: 'customer' | 'owner'; locale: string; origin: string; isTest?:boolean; messages: Array<{ text: string; name?: string; bookingId?: string | null }> }) {
+export function renderChatEmail(input: { audience: 'customer' | 'owner'; locale: string; origin: string; isTest?:boolean; messages: Array<{ text: string; name?: string; bookingId?: string | null;bookingReference?:string;photoCount?:number }> }) {
   const isTest=input.isTest!==false,brand=isTest?'Kraken PFM · TEST':'Kraken PFM';
   const locale = chatEmailLocale(input.locale), t = copy[locale], owner = input.audience === 'owner';
   const subject = owner ? t.owner : t.subject, intro = owner ? t.ownerIntro : t.intro;
   const url = new URL(publicHref(owner ? '/admin?tab=messages' : '/dashboard?tab=bookings&chat=1', locale), input.origin).href;
   const cta = owner ? t.ownerCta : t.cta;
   const hours = `${businessHoursLabel(locale)} · ${businessHoursTimeZoneLabel(locale)}`;
-  const blocks = input.messages.map(message => [owner && message.name ? message.name : '', message.bookingId ? `#${message.bookingId}` : '', message.text].filter(Boolean).join('\n'));
+  const photoLabel=({de:'Fotos',en:'photos',es:'fotos',pt:'fotografias',it:'foto',fr:'photos'} as const)[locale];
+  const blocks = input.messages.map(message => {
+    const count=Number.isSafeInteger(message.photoCount)&&message.photoCount!>0&&message.photoCount!<=8?message.photoCount:0;
+    const content=message.text||(count?`${count} ${photoLabel}`:'');
+    return [owner&&message.name?message.name:'',chatBookingReference(message.bookingReference)?`#${message.bookingReference}`:'',content].filter(Boolean).join('\n');
+  });
   return {
     subject: `${isTest?'[TEST] ':''}${subject}`,
     text: [brand, intro, ...blocks, `${cta}: ${url}`, t.privacy, owner ? '' : t.settings, hours].filter(Boolean).join('\n\n'),

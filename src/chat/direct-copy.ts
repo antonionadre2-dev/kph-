@@ -17,6 +17,8 @@ const copy={
  newMessages:['Neue Nachrichten','New messages','Nuevos mensajes','Novas mensagens','Nuovi messaggi','Nouveaux messages'],
  general:['Allgemein','General','General','Geral','Generale','Général'],
  clearBooking:['Auftragsbezug entfernen','Remove booking reference','Quitar referencia de encargo','Remover referência do serviço','Rimuovi riferimento al servizio','Retirer la référence de prestation'],
+ adminEmptyTitle:['Noch keine Nachrichten','No messages yet','Todavía no hay mensajes','Ainda não há mensagens','Nessun messaggio','Aucun message'],
+ adminEmptyBody:['Schreiben Sie Ihre erste Nachricht an {name}.','Write your first message to {name}.','Escriba su primer mensaje a {name}.','Escreva a sua primeira mensagem a {name}.','Scriva il primo messaggio a {name}.','Écrivez votre premier message à {name}.'],
  emptyTitle:['Ihr Zuhause. In guten Händen.','Your home. In good hands.','Su hogar. En buenas manos.','A sua casa. Em boas mãos.','La sua casa. In buone mani.','Votre foyer. Entre de bonnes mains.'],
  empty:['Schreiben Sie uns – wir antworten {hours}.','Write to us. We reply {hours}.','Escríbanos. Respondemos {hours}.','Escreva-nos. Respondemos {hours}.','Ci scriva. Rispondiamo {hours}.','Écrivez-nous. Nous répondons {hours}.'],
  changeDate:['Termin ändern','Change an appointment','Cambiar una cita','Alterar uma marcação','Cambiare un appuntamento','Modifier un rendez-vous'],
@@ -67,6 +69,11 @@ const copy={
  photoKeep:['Foto behalten','Keep photo','Conservar foto','Manter fotografia','Conserva foto','Conserver la photo'],
  photoDeleting:['Foto wird gelöscht…','Deleting photo…','Eliminando foto…','A eliminar fotografia…','Eliminazione della foto…','Suppression de la photo…'],
  photoDeleteFailed:['Das Foto konnte nicht gelöscht werden. Bitte versuchen Sie es erneut.','The photo could not be deleted. Please try again.','No se ha podido eliminar la foto. Vuelva a intentarlo.','Não foi possível eliminar a fotografia. Tente novamente.','Non è stato possibile eliminare la foto. Riprovi.','La photo n’a pas pu être supprimée. Veuillez réessayer.'],
+ morePhotos:['Weitere Fotos anzeigen','Show more photos','Ver más fotos','Ver mais fotografias','Mostrare altre foto','Voir plus de photos'],
+ photosLoading:['Fotos werden geladen…','Loading photos…','Cargando fotos…','A carregar fotografias…','Caricamento delle foto…','Chargement des photos…'],
+ photosPartial:['Hier sehen Sie die Fotos der geladenen Nachrichten.','Photos from the loaded messages are shown here.','Se muestran las fotos de los mensajes cargados.','São apresentadas as fotografias das mensagens carregadas.','Sono mostrate le foto dei messaggi caricati.','Les photos des messages chargés sont affichées.'],
+ photosLoadFailed:['Die geteilten Fotos konnten nicht geladen werden.','The shared photos could not be loaded.','No se han podido cargar las fotos compartidas.','Não foi possível carregar as fotografias partilhadas.','Non è stato possibile caricare le foto condivise.','Les photos partagées n’ont pas pu être chargées.'],
+ linkedBooking:['Verknüpfter Auftrag','Linked booking','Encargo vinculado','Serviço associado','Incarico collegato','Prestation liée'],
  photoDeleted:['Foto aus dem Chat gelöscht.','Photo deleted from the chat.','Foto eliminada del chat.','Fotografia eliminada do chat.','Foto eliminata dalla chat.','Photo supprimée du chat.'],
 } as const;
 export type DirectChatKey=keyof typeof copy;

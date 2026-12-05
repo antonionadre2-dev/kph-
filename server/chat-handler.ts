@@ -27,6 +27,18 @@ export function createChatHandler({getRuntime,getAuth,validCapture,clock=Date.no
       if(claims.email_verified!==true)throw new DashboardError('EMAIL_VERIFICATION_REQUIRED',403);
       const actor:DashboardActor={uid:claims.uid,email:claims.email.trim().toLowerCase(),name:typeof claims.name==='string'?claims.name.slice(0,120):claims.email.split('@')[0],verified:true,
         admin:isStaffIdentity({email:claims.email,emailVerified:true,admin:claims.admin}),locale:typeof claims.locale==='string'?claims.locale.split('-')[0]:'de'};
+      if(req.method==='GET'&&req.path===base+'/admin-queue'){
+        if(Object.keys(req.query||{}).length)throw new DashboardError('INVALID_CHAT_QUERY');
+        return res.json({data:await runtime.chat.adminQueue(actor)});
+      }
+      if(req.method==='GET'&&req.path===base+'/recipients'){
+        if(Object.keys(req.query||{}).some(key=>!['query','cursor'].includes(key))||Object.values(req.query||{}).some(value=>typeof value!=='string'))throw new DashboardError('INVALID_CHAT_QUERY');
+        return res.json({data:await runtime.chat.recipients(actor,{query:req.query.query as string|undefined,cursor:req.query.cursor as string|undefined})});
+      }
+      if(req.method==='GET'&&req.path===base+'/photos'){
+        if(Object.keys(req.query||{}).some(key=>!['conversationId','cursor'].includes(key))||typeof req.query.conversationId!=='string'||req.query.cursor!==undefined&&typeof req.query.cursor!=='string')throw new DashboardError('INVALID_CHAT_QUERY');
+        return res.json({data:await runtime.chat.conversationPhotos(actor,{conversationId:req.query.conversationId,cursor:req.query.cursor as string|undefined})});
+      }
       if(req.method==='GET'&&req.path===base){
         if(Object.keys(req.query||{}).some(key=>!['conversationId','before'].includes(key)))throw new DashboardError('INVALID_CHAT_QUERY');
         if(req.query.conversationId!==undefined&&typeof req.query.conversationId!=='string'||req.query.before!==undefined&&(typeof req.query.before!=='string'||!/^\d{1,12}$/.test(req.query.before)))throw new DashboardError('INVALID_CHAT_QUERY');

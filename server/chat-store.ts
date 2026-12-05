@@ -1,3 +1,4 @@
+import {chatBookingReference} from './chat-booking-reference.ts';
 import crypto from 'node:crypto';
 import type {Firestore} from 'firebase-admin/firestore';
 import {DashboardError,canonicalHash} from './dashboard-domain.ts';
@@ -16,7 +17,9 @@ export interface ChatTransaction {
 }
 export interface ChatStore {
   get(collection:string,id:string):Promise<any|null>;
+  customerProfiles?(afterId?:string,limit?:number):Promise<any[]>;
   conversations():Promise<any[]>;
+  adminConversations?():Promise<any[]>;
   messages(uid:string,before?:number):Promise<any[]>;
   legacyMessages(uid:string):Promise<any[]>;
   mediaCandidates?(now:number,limit:number):Promise<any[]>;
@@ -41,6 +44,8 @@ export function createChatStore(db:Firestore,connectedTest?:ChatServerConfig):Ch
   }
   return {
     async get(name,id){return(await col(name).doc(id).get()).data()||null;},
+    async customerProfiles(afterId,limit=100){let query:any=col('kraken_dashboard_profiles').orderBy('__name__');if(afterId)query=query.startAfter(afterId);if(typeof query.select==='function')query=query.select('id','name','email','locale','isTest');return(await query.limit(Math.max(1,Math.min(100,limit))).get()).docs.map((doc:any)=>({...doc.data(),id:doc.id}));},
+    async adminConversations(){let query:any=col(CHAT_COLLECTIONS.conversations);if(typeof query.select==='function')query=query.select('id','ownerUid','name','updatedAt','lastText','needsReply','isTest');const rows=(await query.limit(501).get()).docs;if(rows.length>500)throw new DashboardError('DATASET_LIMIT_REACHED',503);return rows.map((doc:any)=>doc.data());},
     async conversations(){return(await col(CHAT_COLLECTIONS.conversations).orderBy('updatedAt','desc').limit(200).get()).docs.map(doc=>doc.data());},
     async messages(uid,before){let q:any=col(chatMessagesPath(uid)).orderBy('sequence','desc');if(before!==undefined)q=q.where('sequence','<',before);return(await q.limit(31).get()).docs.map((doc:any)=>doc.data());},
     async mediaCandidates(now,limit){return(await col('kraken_chat_media').where('sweepAt','<=',now).orderBy('sweepAt','asc').limit(limit).get()).docs.map(doc=>doc.data());},
@@ -53,7 +58,7 @@ export function createChatStore(db:Firestore,connectedTest?:ChatServerConfig):Ch
         // A TEST runtime never reads a live booking's messages into its conversation.
         if(booking.ownerUid!==uid||booking.bookingId!==booking.id||!chatBookingInScope(booking,isTest))continue;
         const messages=await all(col('kraken_dashboard_messages').where('bookingId','==',booking.id).orderBy('__name__'));
-        rows.push(...messages.filter(row=>row.bookingId===booking.id).map(row=>({...row,ownerUid:uid})));
+        rows.push(...messages.filter(row=>row.bookingId===booking.id).map(row=>({...row,ownerUid:uid,...(chatBookingReference(booking.reference)?{bookingReference:booking.reference}:{})})));
       }
       return rows;
     },

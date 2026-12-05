@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { AdminAction, Booking, AdminCustomerGroup, Locale, PageProps, ThreadMessage } from '../../src/dashboard/types';
+import type {ChatAdminQueue} from '../../src/chat/types';
 import { effectiveTotal, refundableCents, ledgerSummary, GatewayError, TERMS_VERSION } from '../../src/dashboard/domain';
 import { Badge, Empty, ErrorText, FormField, Icon, Modal, Money } from './ui';
 import './admin.css';
@@ -57,6 +58,22 @@ export default function AdminDashboard(props: PageProps) {
   const DELIVERY_NAMES: Record<string, string> = { draft: t("Borrador"), queued: t("En cola"), sent: t("Enviado"), delivered: t("Entregado"), bounced: t("Rebotado"), unknown: t("Estado de envío por verificar"), failed: t("Incidencia de envío"), demo: t("Ejemplo TEST") };
   const TITLES: Record<string, string> = { today: t("Tu jornada de trabajo."), orders: t("Tus encargos, en orden."), agenda: t("Agenda de servicios"), customers: t("Tus clientes"), cash: t("Caja"), messages: t("Mensajes"), contacts:messagesShellText(language,'contacts'), settings: t("Ajustes del servicio") };
   const { data, gateway, tab, onTabChange, refresh, notify } = props;
+  const [messageQueue,setMessageQueue]=useState<ChatAdminQueue|null>(null),[messageQueueError,setMessageQueueError]=useState(false),[messageQueueRetry,setMessageQueueRetry]=useState(0);
+  const lastMessageQueue=useRef<string|null>(null),chatReady=chat?.admin===true&&chat.ready;
+  const queueReader=chat?.client.adminQueue;
+  const unansweredSignal=JSON.stringify(chat?.conversations.map(row=>[row.id,row.needsReply] as const).sort((a,b)=>a[0].localeCompare(b[0]))||[]);
+  useEffect(()=>{
+    // A return to Today refreshes previews even if the waiting customers did not change.
+    if(tab!=='today'){lastMessageQueue.current=null;return;}
+    if(data.session.role!=='admin'||!chatReady||!queueReader)return;
+    const signature=JSON.stringify([data.session.uid,unansweredSignal,messageQueueRetry]);
+    if(lastMessageQueue.current===signature)return;
+    let active=true;
+    // Read only canonical chat metadata; changes never reload financial records.
+    const timer=setTimeout(()=>{void queueReader().then(value=>{if(active){lastMessageQueue.current=signature;setMessageQueue(value);setMessageQueueError(value.unanswered===null);}}).catch(()=>{if(active)setMessageQueueError(true);});},500);
+    return()=>{active=false;clearTimeout(timer);};
+  },[data.session.uid,data.session.role,tab,chatReady,unansweredSignal,messageQueueRetry,queueReader]);
+  const todayData=data.adminWorkday&&(messageQueue||messageQueueError)?{...data,adminWorkday:{...data.adminWorkday,counts:{...data.adminWorkday.counts,unanswered:messageQueueError?null:messageQueue!.unanswered},queues:{...data.adminWorkday.queues,unanswered:messageQueueError?null:messageQueue!.queue}}}:data;
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [showTest,setShowTest]=useState(false);
@@ -182,13 +199,14 @@ export default function AdminDashboard(props: PageProps) {
       <div><p className="eyebrow">{t("KRAKEN · TU ESPACIO DE TRABAJO")}</p><h1>{TITLES[tab] || TITLES.today}</h1></div>
       <span className="admin-mode"><Icon name="shield" size={17}/>{t("Panel del propietario")}</span>
     </header>;
-  if(chat&&tab==='messages')return <div className="admin-page admin-page-messages">{pageHeading}<div className="admin-messages-card"><AdminChatInbox/></div></div>;
+  if(chat&&tab==='messages')return <div className="admin-page admin-page-messages"><div className="admin-messages-card"><AdminChatInbox/></div></div>;
   return <div className="admin-page">
     {pageHeading}
     <ErrorText error={action ? '' : error}/>
     <div className={showRail ? 'admin-workspace' : 'admin-workspace single'}>
       <div className="admin-main">
-        {showStats&&<AdminToday data={data} language={locale} onOpenBooking={booking=>{selectBooking(booking);onTabChange('orders');}} onOpenMessages={conversationId=>{if(conversationId){if(chat)chat.open(conversationId);else setPendingConversationId(conversationId);}onTabChange('messages');}}>
+        {showStats&&<AdminToday data={todayData} language={locale} onOpenBooking={booking=>{selectBooking(booking);onTabChange('orders');}} onOpenMessages={conversationId=>{if(conversationId){if(chat)chat.open(conversationId);else setPendingConversationId(conversationId);}onTabChange('messages');}}>
+          {messageQueueError&&<div className="admin-callout" role="status"><p>{d('messagesUnavailable')}</p><button type="button" className="button secondary" onClick={()=>setMessageQueueRetry(value=>value+1)}>{chatText(locale,'retry')}</button></div>}
           {urgentAlerts.length>0&&<section className="admin-urgent-alerts" aria-label={t('Atención urgente')}>
           <header className="admin-urgent-overview"><h2>{t('Atención urgente')}</h2><span>{urgentAlerts.length}</span></header>
           {urgentAlerts.slice(0,urgentVisible).map(({alert,booking})=>{const phone=(bookingDetailSnapshot(booking).customer.phone||'').replace(/[^+\d]/g,''),whatsapp=phone.replace(/\D/g,'');return <article className="admin-urgent-alert" key={alert.id}>

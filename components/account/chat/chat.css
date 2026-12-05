@@ -106,7 +106,7 @@ body.kraken-chat-dialog-open{overflow:hidden!important}
 .kr-account .kr-chat-context-clear{color:#869ba9}
 .kr-account .kr-chat-compose-row{display:flex;align-items:flex-end;gap:2px;min-height:44px;border-radius:25px;padding:0 5px;background:#fff;box-shadow:inset 0 0 0 1px #dce5eb}
 .kr-account .kr-chat-compose-row:focus-within{box-shadow:inset 0 0 0 1px #93adbf,0 0 0 2px #062b4905}
-.kr-account .kr-chat-compose-row textarea{min-width:0;flex:1;display:block;resize:none;height:42px;min-height:42px;max-height:125px;padding:10px 6px;border:0;border-radius:0;background:transparent;color:#183b50;outline:none;box-shadow:none;font:inherit;font-size:15px;line-height:22px;box-sizing:border-box;overflow-y:auto}
+.kr-account .kr-chat-compose-row textarea{min-width:0;flex:1;display:block;resize:none;height:44px;min-height:44px;max-height:130px;padding:10px 6px;border:0;border-radius:0;background:transparent;color:#183b50;outline:none;box-shadow:none;font:inherit;font-size:15px;line-height:22px;box-sizing:border-box;overflow-y:auto}
 .kr-account .kr-chat-compose-row textarea::placeholder{color:#98a6b2}
 .kr-account .kr-chat-compose-row .kr-chat-icon{align-self:flex-end}
 .kr-account .kr-chat-send{display:flex;align-items:center;justify-content:center;flex:none;min-width:60px;min-height:44px;height:44px;padding:0 7px;margin:0;border:0;border-radius:22px;background:transparent;color:#062b49;font-size:13px;font-weight:800;transition:background-color 150ms ease-out,transform 100ms ease-out;cursor:pointer}
@@ -196,7 +196,7 @@ body.kraken-chat-dialog-open{overflow:hidden!important}
  .kr-account .kr-chat-tiny-avatar{width:22px;height:22px}
  .kr-account .kr-chat-time-divider{margin:17px 0}
  .kr-account .kr-chat-composer{padding:4px 12px max(12px,env(safe-area-inset-bottom))}
- .kr-account .kr-chat-compose-row textarea{font-size:16px;min-height:42px;max-height:125px}
+ .kr-account .kr-chat-compose-row textarea{font-size:16px;min-height:44px;max-height:130px}
  .kr-account .kr-chat-quick-menu,.kr-account .kr-chat-photo-pending{right:12px;width:calc(100% - 24px)}
  .kr-account .kr-chat-inbox{display:block;width:100%;height:100%;min-height:0}
  .kr-account .kr-chat-inbox-list{display:flex;height:100%;min-height:0;max-height:none;border:0}
@@ -216,7 +216,7 @@ body.kraken-chat-dialog-open{overflow:hidden!important}
  .kr-account .kr-chat-info-scrim{display:none}
  .kr-account .kr-chat-thread.is-embedded .kr-chat-header{padding-top:0}
 }
-@media(max-height:520px) and (min-width:768px){.kr-account .kr-chat-inbox-list>header.kr-chat-inbox-heading{padding-top:14px}.kr-account .kr-chat-inbox-title{margin-bottom:9px}.kr-account .kr-chat-filters{margin-top:9px}.kr-account .kr-chat-header{height:56px;min-height:56px;padding-top:0;padding-bottom:0}.kr-account .kr-chat-header p{display:block}.kr-account .kr-chat-composer{padding-top:2px;padding-bottom:8px}.kr-account .kr-chat-log{padding-top:12px}.kr-account .kr-chat-compose-row textarea{min-height:42px;max-height:105px}}
+@media(max-height:520px) and (min-width:768px){.kr-account .kr-chat-inbox-list>header.kr-chat-inbox-heading{padding-top:14px}.kr-account .kr-chat-inbox-title{margin-bottom:9px}.kr-account .kr-chat-filters{margin-top:9px}.kr-account .kr-chat-header{height:56px;min-height:56px;padding-top:0;padding-bottom:0}.kr-account .kr-chat-header p{display:block}.kr-account .kr-chat-composer{padding-top:2px;padding-bottom:8px}.kr-account .kr-chat-log{padding-top:12px}.kr-account .kr-chat-compose-row textarea{min-height:44px;max-height:110px}}
 @media(prefers-reduced-motion:reduce){.kr-account .kr-chat-message,.kr-account .kr-chat-bubble,.kr-account .kr-chat-icon,.kr-account .kr-chat-send{animation:none!important;transition:none!important}.kr-account .kr-chat-message.show-time .kr-chat-bubble{transform:none}.kr-account .kr-chat-log{scroll-behavior:auto!important}}
 
 body.kraken-chat-dialog-open{height:100dvh;min-height:0;overflow:hidden!important;margin:0}
@@ -233,7 +233,7 @@ body.kraken-chat-dialog-open .kr-account{height:100dvh;min-height:0;overflow:hid
 .kr-account .kr-chat-thread:is([data-viewport-density="compact"],[data-viewport-density="tight"]) .kr-chat-header p,.kr-account .kr-chat-thread:is([data-viewport-density="compact"],[data-viewport-density="tight"]) .kr-chat-context{display:none}
 .kr-account .kr-chat-thread:is([data-viewport-density="compact"],[data-viewport-density="tight"]) .kr-chat-composer{padding:4px 12px}
 .kr-account .kr-chat-thread:is([data-viewport-density="compact"],[data-viewport-density="tight"]) .kr-chat-compose-row textarea{max-height:66px}
-.kr-account .kr-chat-thread[data-viewport-density="tight"] .kr-chat-compose-row textarea{max-height:42px}
+.kr-account .kr-chat-thread[data-viewport-density="tight"] .kr-chat-compose-row textarea{max-height:44px}
 .kr-account .kr-chat-thread:is([data-viewport-density="compact"],[data-viewport-density="tight"]) .kr-chat-reply-preview{height:44px;padding:0 4px;margin-bottom:4px}
 .kr-account .kr-chat-thread:is([data-viewport-density="compact"],[data-viewport-density="tight"]) .kr-chat-log{padding:6px 12px 4px}
 
@@ -270,3 +270,30 @@ body.kraken-chat-dialog-open .kr-account{height:100dvh;min-height:0;overflow:hid
 .kr-account .kr-chat-compose-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:6px}
 .kr-account .kr-chat-compose-actions .button{min-height:44px;font-size:13px;max-width:100%;padding:10px 14px}
 .kr-account .kr-chat-compose-dialog :is(button,select):focus-visible{outline:2px solid #062b49;outline-offset:3px}
+
+.kr-account .kr-chat-search{min-height:44px;height:44px}
+.kr-account .kr-chat-recipient-search{display:flex;align-items:center;gap:9px;min-height:44px;border:1px solid #c8d9e2;border-radius:12px;padding:0 12px;color:#526b7e}
+.kr-account .kr-chat-recipient-search input{width:100%;min-width:0;min-height:44px;border:0!important;padding:8px 0!important;background:transparent;box-shadow:none}
+.kr-account .kr-chat-directory-notice{font-size:12px;line-height:1.5;color:#536979;background:#f2f6f8;border-radius:10px;padding:10px}
+.kr-account .kr-chat-recipient-list{padding:0;margin:0;border:0;min-width:0;max-height:min(360px,40dvh);overflow:auto}
+.kr-account .kr-chat-recipient{display:flex;gap:11px;align-items:center;min-height:64px;padding:10px;border:1px solid #e1e9ee;border-radius:10px;margin:6px 0;cursor:pointer}
+.kr-account .kr-chat-recipient.selected{background:#effaf5;border-color:#5eac96}
+.kr-account .kr-chat-recipient input[type=radio]{width:20px;height:20px;min-height:20px;margin:0;flex:none}
+.kr-account .kr-chat-recipient>span{display:flex;flex-direction:column;gap:4px;min-width:0;overflow-wrap:anywhere}
+.kr-account .kr-chat-recipient strong{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px}
+.kr-account .kr-chat-recipient small{font-size:12px;color:#536979}
+.kr-account .kr-chat-recipient-status{display:flex;gap:8px;align-items:center;font-size:13px}
+.kr-account .kr-chat-recipient-error{color:#9c2929;font-size:13px}
+.kr-account .kr-chat-recipient-error button,.kr-account .kr-chat-directory-more{min-height:44px;border:0;background:transparent;color:#123f5a;text-decoration:underline;cursor:pointer}
+.kr-account .kr-chat-compose-dialog:focus-visible{outline:0}
+
+.kr-account .kr-chat-bubble.has-photos,.kr-account .kr-chat-message.own .kr-chat-bubble.has-photos{padding:0;background:transparent;color:#0f172a}
+.kr-account .kr-chat-bubble.has-photos>p{margin-top:6px;padding:8px 12px;border-radius:18px;background:#eff3f6;color:#0f172a}
+.kr-account .kr-chat-message.own .kr-chat-bubble.has-photos>p{background:#062b49;color:#fff}
+.kr-account .kr-chat-bubble.has-photos .kr-chat-quoted{background:#eff3f6;color:#17394e;padding:8px 12px;border-radius:12px}
+.kr-account .kr-chat-header p,.kr-account .kr-chat-time-divider,.kr-account .kr-chat-message time.kr-chat-exact-time,.kr-account .kr-chat-message footer.kr-chat-message-meta,.kr-account .kr-chat-row-preview,.kr-account .kr-chat-row-bottom time,.kr-account .kr-chat-empty,.kr-account .kr-chat-empty small,.kr-account .kr-chat-inbox-empty,.kr-account .kr-chat-quick-menu span{color:#607382}
+.kr-account .kr-chat-compose-row textarea::placeholder,.kr-account .kr-chat-search input::placeholder{color:#607382}
+.kr-account .kr-chat-shared-gallery>p{display:flex;gap:7px;align-items:center}
+.kr-account .kr-chat-shared-gallery>p[role=alert]{display:block;color:#9c2929}
+.kr-account .kr-chat-shared-gallery>p button,.kr-account .kr-chat-gallery-more{min-height:44px;border:0;background:transparent;color:#123f5a;text-decoration:underline;cursor:pointer}
+.kr-account .kr-chat-system,.kr-account .kr-chat-booking-divider,.kr-account .kr-chat-booking-divider button{color:#607382}

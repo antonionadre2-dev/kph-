@@ -3,7 +3,7 @@ import type {Customer} from '../dashboard/types';
 import {isStaffIdentity} from '../auth/access';
 
 export type InboxLanguage='de'|'es';
-type InboxRow=Pick<ChatConversation,'id'|'name'|'lastText'|'updatedAt'|'unreadAdmin'|'needsReply'>;
+type InboxRow=Pick<ChatConversation,'id'|'name'|'lastText'|'updatedAt'|'unreadAdmin'|'needsReply'>&{email?:string};
 type PreviewRow=Pick<ChatConversation,'lastText'|'lastSequence'>&{lastAuthor?:ChatMessage['author'];lastPhotoCount?:number};
 const zone='Europe/Zurich';
 const folded=(value:string)=>value.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLocaleLowerCase().trim();
@@ -22,7 +22,7 @@ export function inboxInitials(name:string){return name.trim().split(/\s+/).filte
 /** Filtering never changes the live source, and unread conversations stay first. */
 export function inboxRows<T extends InboxRow>(rows:readonly T[],query:string,unansweredOnly=false):T[]{
  const term=folded(query);
- return rows.filter(row=>(!unansweredOnly||row.needsReply)&&(!term||folded(row.name+' '+row.lastText).includes(term)))
+ return rows.filter(row=>(!unansweredOnly||row.needsReply)&&(!term||folded(row.name+' '+row.lastText+' '+(row.email||'')).includes(term)))
   .sort((a,b)=>Number(b.unreadAdmin>0)-Number(a.unreadAdmin>0)||b.updatedAt.localeCompare(a.updatedAt)||a.id.localeCompare(b.id));
 }
 

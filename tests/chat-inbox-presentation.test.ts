@@ -24,12 +24,13 @@ test('relative inbox time follows Zurich midnight and calendar dates rather than
 
 test('search handles names with accents, unread sort is stable, and filters do not mutate snapshots',()=>{
  const rows=[
-  {id:'a',name:'Marta López',lastText:'Gracias',updatedAt:'2026-12-04T09:00:00Z',unreadAdmin:0,needsReply:false},
+  {id:'a',name:'Marta López',email:'marta@example.test',lastText:'Gracias',updatedAt:'2026-12-04T09:00:00Z',unreadAdmin:0,needsReply:false},
   {id:'b',name:'Jonas Müller',lastText:'Confirmar cita',updatedAt:'2026-12-04T08:00:00Z',unreadAdmin:2,needsReply:true},
   {id:'c',name:'Ana',lastText:'Pregunta',updatedAt:'2026-12-04T07:00:00Z',unreadAdmin:1,needsReply:false},
  ];
  assert.deepEqual(inboxRows(rows,'').map(row=>row.id),['b','c','a']);
  assert.deepEqual(inboxRows(rows,' LOPEZ ').map(row=>row.id),['a']);
+ assert.deepEqual(inboxRows(rows,'MARTA@EXAMPLE.TEST').map(row=>row.id),['a']);
  assert.deepEqual(inboxRows(rows,'confirmar',true).map(row=>row.id),['b']);
  assert.deepEqual(inboxRows(rows,'marta',true),[]);
  assert.deepEqual(rows.map(row=>row.id),['a','b','c']);

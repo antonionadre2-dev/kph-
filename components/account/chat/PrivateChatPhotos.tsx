@@ -5,7 +5,7 @@ import {directChatText} from '../../../src/chat/direct-copy';
 import {ChatPhotos,type ChatPhotoView} from './ChatPhotos';
 type HomeChoice={id:string;name:string};
 const deletedPhotoEvent='kraken-chat-photo-deleted';
-export function PrivateChatPhotos({photos,media,language,owner=false,canDelete=false,homes=[]}:{key?:string;photos:readonly ChatPhotoReference[];media?:ChatMediaClient;language:string;owner?:boolean;canDelete?:boolean;homes?:readonly HomeChoice[]}){
+export function PrivateChatPhotos({photos,media,language,owner=false,canDelete=false,homes=[],allThumbnails=false}:{key?:string;photos:readonly ChatPhotoReference[];media?:ChatMediaClient;language:string;allThumbnails?:boolean;owner?:boolean;canDelete?:boolean;homes?:readonly HomeChoice[]}){
  const [access,setAccess]=useState<ChatMediaAccess[]>([]),[failed,setFailed]=useState(false),[version,setVersion]=useState(0),[savePhoto,setSavePhoto]=useState<ChatPhotoView|null>(null),[homeId,setHomeId]=useState(''),[saving,setSaving]=useState(false),[saveError,setSaveError]=useState(''),[saved,setSaved]=useState(false);
  const dialog=useRef<HTMLDialogElement>(null),complete=useRef<((saved:boolean)=>void)|null>(null),lastErrorRefresh=useRef(0),deleted=useRef(new Set<string>()),ids=photos.map(photo=>photo.id).join('\0');
  const [deletedVersion,setDeletedVersion]=useState(0);
@@ -22,7 +22,7 @@ export function PrivateChatPhotos({photos,media,language,owner=false,canDelete=f
  async function save(){if(!media||!savePhoto||!homes.some(home=>home.id===homeId)||saving)return;setSaving(true);setSaveError('');try{await media.saveProperty(savePhoto.id,homeId,'save-photo-'+savePhoto.id+'-'+homeId);setSaved(true);setSaving(false);setSavePhoto(null);complete.current?.(true);complete.current=null;}catch{setSaveError(d('photoSaveFailed'));setSaving(false);}}
  async function remove(photo:ChatPhotoView){if(!media||!canDelete||!photos.some(reference=>reference.id===photo.id))return false;const result=await media.cancel(photo.id,'delete-chat-photo-'+photo.id);if(result.deleted!==true)return false;deleted.current.add(photo.id);setAccess(previous=>previous.filter(value=>value.id!==photo.id));setDeletedVersion(value=>value+1);window.dispatchEvent(new CustomEvent(deletedPhotoEvent,{detail:photo.id}));requestAnimationFrame(()=>deletedStatus.current?.focus({preventScroll:true}));return true;}
  return <div className="kr-chat-private-photos">
-  {views.length>0&&<ChatPhotos photos={views} language={language} owner={owner} onSourceError={refresh} onDeletePhoto={canDelete&&media?remove:undefined} onSaveHome={owner&&homes.length&&media?photo=>new Promise<boolean>(resolve=>{complete.current=resolve;setSavePhoto(photo);setHomeId('');setSaveError('');setSaved(false);}):undefined}/>}
+  {views.length>0&&<ChatPhotos photos={views} allThumbnails={allThumbnails} language={language} owner={owner} onSourceError={refresh} onDeletePhoto={canDelete&&media?remove:undefined} onSaveHome={owner&&homes.length&&media?photo=>new Promise<boolean>(resolve=>{complete.current=resolve;setSavePhoto(photo);setHomeId('');setSaveError('');setSaved(false);}):undefined}/>}
   {!views.length&&!failed&&photos.some(photo=>!deleted.current.has(photo.id))&&<p role="status">{d('photoLoading')}</p>}
   {photos.some(photo=>deleted.current.has(photo.id))&&<p ref={deletedStatus} className="kr-chat-photo-deleted" role="status" tabIndex={-1}>{d('photoDeleted')}</p>}
   {failed&&<p role="status">{d('photoUnavailable')} <button type="button" onClick={()=>setVersion(value=>value+1)}>{d('photoRetry')}</button></p>}

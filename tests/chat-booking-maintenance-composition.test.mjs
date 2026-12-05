@@ -43,7 +43,7 @@ async function bundle(){
    'chat-production-runtime.ts':`import{readChatCloudTestServerConfig}from${JSON.stringify(path.join(root,'server/chat-test-config.ts'))};import{harness}from'phase1-maintenance-state';
     export function createConnectedChatHandlers({env}){const config=readChatCloudTestServerConfig(env);return{config,getRuntime:async()=>{const s=harness();s.runtimeReads++;return{config,db:s.ledger.db};},getAuth:async()=>{throw Error('No auth provider may run');},middleware:(_q,_s,next)=>next()};}
     export function createUnavailableChatHandlers(){throw Error('Unexpected fail-open fallback');}`,
-   'chat-connected-routes.ts':`import{harness}from'phase1-maintenance-state';export function createConnectedChatMailRoutes(){return{enabled:harness().mailEnabled,mountEarly(){},async runDue(){const s=harness();s.order.push('chat');if(s.mailFailure)throw Error('Synthetic chat transport failure');}};}`,
+   'chat-connected-routes.ts':`import{harness}from'phase1-maintenance-state';export const CHAT_TEST_MAIL_WEBHOOK='/api/kraken-dashboard/chat/email/webhook';export function createConnectedChatMailRoutes(){return{enabled:harness().mailEnabled,mountEarly(){},async runDue(){const s=harness();s.order.push('chat');if(s.mailFailure)throw Error('Synthetic chat transport failure');}};}`,
    'chat-whatsapp-routes.ts':`export const createConnectedChatWhatsAppRoutes=()=>({enabled:false,mountEarly(){},runDue:async()=>{throw Error('No WhatsApp provider may run');}});`,
    'chat-test-runtime.ts':`export const validChatTestCapture=()=>false;`,
    'chat-media-ingest.ts':`export const createChatMediaIngestRoutes=()=>(_q,_s,next)=>next();`,

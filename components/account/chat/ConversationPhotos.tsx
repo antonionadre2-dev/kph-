@@ -1,0 +1,14 @@
+import {useEffect,useRef,useState} from 'react';
+import {LoaderCircle} from 'lucide-react';
+import type {ChatMediaClient,ChatPhotoReference} from '../../../src/chat/types';
+import {PrivateChatPhotos} from './PrivateChatPhotos';
+import {directChatText} from '../../../src/chat/direct-copy';
+const merge=(left:ChatPhotoReference[],right:ChatPhotoReference[])=>[...new Map([...left,...right].map(photo=>[photo.id,photo])).values()];
+/** History pagination and private media access stay separate: this list stores IDs only. */
+export default function ConversationPhotos({conversationId,media,language,homes,fallback}:{key?:string;conversationId:string;media?:ChatMediaClient;language:string;homes:{id:string;name:string}[];fallback:ChatPhotoReference[]}){
+ const d=(key:Parameters<typeof directChatText>[1])=>directChatText(language,key),[photos,setPhotos]=useState<ChatPhotoReference[]>([]),[cursor,setCursor]=useState<string|null>(null),[busy,setBusy]=useState(Boolean(media?.conversationPhotos)),[failed,setFailed]=useState(false),[retry,setRetry]=useState(0),generation=useRef(0),lock=useRef(false);
+ useEffect(()=>{const serial=++generation.current;setPhotos([]);setCursor(null);setFailed(false);lock.current=false;if(!media?.conversationPhotos){setBusy(false);return;}setBusy(true);void media.conversationPhotos(conversationId).then(value=>{if(serial===generation.current){setPhotos(value.photos);setCursor(value.nextCursor);}}).catch(()=>{if(serial===generation.current)setFailed(true);}).finally(()=>{if(serial===generation.current)setBusy(false);});return()=>{generation.current++;};},[conversationId,media,retry]);
+ async function more(){if(!media?.conversationPhotos||!cursor||busy||lock.current)return;const serial=generation.current;lock.current=true;setBusy(true);setFailed(false);try{const value=await media.conversationPhotos(conversationId,cursor);if(serial===generation.current){setPhotos(previous=>merge(previous,value.photos));setCursor(value.nextCursor);}}catch{if(serial===generation.current)setFailed(true);}finally{if(serial===generation.current){lock.current=false;setBusy(false);}}}
+ const values=media?.conversationPhotos?photos:fallback;
+ return <div className="kr-chat-shared-gallery">{!media?.conversationPhotos&&<p className="kr-chat-directory-notice">{d('photosPartial')}</p>}{values.length>0?<PrivateChatPhotos photos={values} media={media} language={language} owner canDelete allThumbnails homes={homes}/>:!busy&&!failed&&!cursor?<p>{d('emptyPhotos')}</p>:null}{busy&&<p role="status"><LoaderCircle size={16} className="kr-chat-spin"/>{d('photosLoading')}</p>}{failed&&<p role="alert">{d('photosLoadFailed')} <button type="button" onClick={()=>cursor?void more():setRetry(value=>value+1)}>{d('photoRetry')}</button></p>}{cursor&&<button type="button" className="kr-chat-gallery-more" disabled={busy} onClick={()=>void more()}>{d('morePhotos')}</button>}</div>;
+}
