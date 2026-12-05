@@ -125,6 +125,17 @@ test('customer mail batches thirty owned IDs, preserves delivery metadata and ke
  assert.equal(f.metrics.writes,0);assert.deepEqual(f.providers,{checkout:0,refund:0,email:0});
 });
 
+test('a fifty-row mixed batch replaces incomplete buckets without duplicate or missing mail',async()=>{
+ const f=await createCustomerDashboardTestRuntime({latencyMs:1}),ids=['mixed-a','mixed-b','mixed-c'];
+ for(let index=0;index<25;index++)for(const bookingId of ids){const id=bookingId+'-'+index;f.values.set(C.mail+'/'+id,{id,bookingId,status:'sent'});}
+ const expected=(await Promise.all(ids.map(id=>f.store.customerMailForBooking(id)))).flat();
+ f.resetMetrics();const rows=await f.store.customerMailForBookings(ids);
+ assert.deepEqual(rows,expected);assert.equal(rows.length,75);assert.equal(new Set(rows.map(row=>row.id)).size,75);
+ assert.equal(f.metrics.reads.filter(read=>read.filters[0][1]==='in').length,1);
+ assert.equal(f.metrics.reads.filter(read=>read.filters[0][1]==='==').length,3);
+ assert.ok(f.metrics.reads.every(read=>read.bound===50));assert.ok(f.metrics.peak<=6);assert.equal(f.metrics.writes,0);
+});
+
 test('a saturated shared mail query preserves every booking and the previous fifty-row limit',async()=>{
  const f=await createCustomerDashboardTestRuntime({latencyMs:1}),ids=Array.from({length:65},(_,index)=>'customer-large-history-'+index);
  // Saturate all three groups before other booking mail is encountered. This
