@@ -33,19 +33,22 @@ export function createChatMediaRoutes({getRuntime,getAuth,validCapture}:{
    if(!claims||!id.test(claims.uid)||typeof claims.email!=='string')throw new DashboardError('SESSION_REQUIRED',401);
    if(claims.email_verified!==true)throw new DashboardError('EMAIL_VERIFICATION_REQUIRED',403);
    const actor:DashboardActor={uid:claims.uid,email:claims.email.trim().toLowerCase(),name:typeof claims.name==='string'?claims.name.slice(0,120):claims.email.split('@')[0],verified:true,admin:isStaffIdentity({email:claims.email,emailVerified:true,admin:claims.admin}),locale:typeof claims.locale==='string'?claims.locale.split('-')[0]:'de'};
-   if(req.method==='GET'&&req.path===base+'/config'){if(Object.keys(req.query).length)throw new DashboardError('INVALID_CHAT_QUERY',400);return res.json({data:{enabled:!!runtime.media,maxBytes:CHAT_MEDIA_MAX_BYTES,maxFiles:8,monthlyLimit:50}});}
+   if(req.method==='GET'&&req.path===base+'/config'){if(Object.keys(req.query).length)throw new DashboardError('INVALID_CHAT_QUERY',400);return res.json({data:{enabled:!!runtime.media,maxBytes:CHAT_MEDIA_MAX_BYTES,maxFiles:8,maxPropertyFiles:12,monthlyLimit:50}});}
    if(!runtime.media)throw new DashboardError('CHAT_MEDIA_NOT_CONFIGURED',503);
    const property=/^\/property\/([A-Za-z0-9_-]{1,128})$/.exec(req.path.slice(base.length));
    if(req.method==='GET'&&property){if(Object.keys(req.query).length)throw new DashboardError('INVALID_CHAT_QUERY',400);return res.json({data:await runtime.media.propertyPhotos(actor,property[1])});}
-   const target=/^\/([a-f0-9]{32})(?:\/(access|finalize|save-property))?$/.exec(req.path.slice(base.length));
+   const target=/^\/([a-f0-9]{32})(?:\/(access|finalize|save-property|property-label))?$/.exec(req.path.slice(base.length));
    if(req.method==='GET'&&target?.[2]==='access'){if(Object.keys(req.query).length)throw new DashboardError('INVALID_CHAT_QUERY',400);return res.json({data:await runtime.media.access(actor,target[1])});}
-   if(!['POST','DELETE'].includes(req.method))throw new DashboardError('METHOD_NOT_ALLOWED',405);
+   if(!['POST','PATCH','DELETE'].includes(req.method))throw new DashboardError('METHOD_NOT_ALLOWED',405);
    if(req.get('Origin')!==runtime.origin||!validCapture(req,runtime))throw new DashboardError('CSRF_REQUIRED',403);
    if(!req.is('application/json'))throw new DashboardError('JSON_REQUIRED',415);
    if(Buffer.byteLength(JSON.stringify(req.body||{}))>16384)throw new DashboardError('BODY_TOO_LARGE',413);
    const key=req.get('Idempotency-Key');if(!key||!/^[A-Za-z0-9._:-]{8,160}$/.test(key))throw new DashboardError('INVALID_IDEMPOTENCY_KEY',400);
    let data:any;
+   const propertyReservation=/^\/property\/([A-Za-z0-9_-]{1,128})\/reservations$/.exec(req.path.slice(base.length));
    if(req.method==='POST'&&req.path===base+'/reservations')data=await runtime.media.reserve(actor,key,req.body);
+   else if(req.method==='POST'&&propertyReservation)data=await runtime.media.reserveProperty(actor,key,propertyReservation[1],req.body);
+   else if(req.method==='PATCH'&&target?.[2]==='property-label')data=await runtime.media.updatePropertyLabel(actor,key,target[1],req.body);
    else if(req.method==='POST'&&target?.[2]==='finalize')data=await runtime.media.finalize(actor,key,target[1],req.body);
    else if(req.method==='POST'&&target?.[2]==='save-property')data=await runtime.media.saveProperty(actor,key,target[1],req.body);
    else if(req.method==='DELETE'&&target&&!target[2]){if(Object.keys(req.body||{}).length)throw new DashboardError('INVALID_BODY',400);data=await runtime.media.cancel(actor,key,target[1]);}

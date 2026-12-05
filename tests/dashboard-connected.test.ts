@@ -72,3 +72,21 @@ test('an identity switch during onboarding capture cannot write another account 
  const gateway=createConnectedDashboardGateway({uid:'uid-one',origin,currentIdentity:()=>identity,signOut:async()=>{},fetcher:async(input)=>{calls.push(String(input));identity={uid:'uid-two'};return Response.json({});}});
  await assert.rejects(gateway.writeOnboarding!(1,'dismissed'),{code:'SESSION_CHANGED'});assert.deepEqual(calls,[origin+'/api/booking/config']);
 });
+
+test('financial response namespace is a trusted constructor option with strict LIVE/TEST matching and unchanged HTTPS requirements',async()=>{
+ const options={getIdToken:async()=>'synthetic-token',signOut:async()=>{}};
+ for(const unsafe of ['http://krakenpfm.ch','http://preview.example.test','http://127.0.0.1.example.test','https://user:secret@preview.example.test'])assert.throws(()=>createHttpGateway({...options,origin:unsafe,allowLoopbackHttp:true,expectedIsTest:true}),{code:'HTTPS_REQUIRED'});
+ assert.ok(createHttpGateway({...options,origin:'https://private-preview.example.test',expectedIsTest:true}));
+ assert.ok(createConnectedDashboardGateway({uid:'uid-one',currentIdentity:()=>({uid:'uid-one',getIdToken:options.getIdToken}),signOut:options.signOut,origin:'https://private-preview.example.test',expectedIsTest:true}));
+ for(const hostname of ['127.0.0.1','localhost','[::1]'])assert.ok(createHttpGateway({...options,origin:`http://${hostname}:4359`,allowLoopbackHttp:true,expectedIsTest:true}));
+ for(const expected of [false,true])for(const actual of [false,true]){
+  const origin='https://private-preview.example.test';
+  const price={totalCents:45000,currency:'CHF',pricingVersion:'local'};
+  const quote:any={id:'quote-one',price,expiresAt:'2026-12-30T10:00:00Z',propertyRevision:1,requiresReview:false,isTest:actual};
+  const booking:any={id:'booking-one',customerId:'uid-one',isTest:actual,revision:1,paidCents:0,refundedCents:0,price,confirmedPrice:null};
+  // Omitted configuration is always LIVE; enabling TEST is an explicit fixture constructor call.
+  const gateway=createHttpGateway({...options,origin,...(expected?{expectedIsTest:true}:{}),fetchImpl:async input=>Response.json({data:String(input).endsWith('/quotes')?quote:String(input).endsWith('/bookings')?booking:{url:null,isTest:actual,message:'No money moved'}})});
+  if(expected===actual){assert.equal((await gateway.quote({} as any)).isTest,expected);assert.equal((await gateway.requestBooking({} as any,'namespace-booking-key')).isTest,expected);assert.equal((await gateway.checkout('booking-one',1,'namespace-checkout-key')).isTest,expected);}
+  else{await assert.rejects(gateway.quote({} as any),{code:'INVALID_QUOTE_RESPONSE'});await assert.rejects(gateway.requestBooking({} as any,'namespace-booking-key'),{code:'INVALID_BOOKING_RESPONSE'});await assert.rejects(gateway.checkout('booking-one',1,'namespace-checkout-key'),{code:'INVALID_CHECKOUT_RESPONSE'});}
+ }
+});

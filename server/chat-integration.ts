@@ -4,6 +4,7 @@ import {validChatTestCapture} from './chat-test-runtime.ts';
 import {createConnectedChatMailRoutes} from './chat-connected-routes.ts';
 import {createConnectedChatWhatsAppRoutes} from './chat-whatsapp-routes.ts';
 import {createChatMaintenanceRoutes,claimChatTestRunnerInvocation,finishChatTestRunnerInvocation} from './chat-maintenance.ts';
+import {runAccountMaintenance} from './account-maintenance.ts';
 import {createChatMediaIngestRoutes} from './chat-media-ingest.ts';
 import {createChatMediaRoutes} from './chat-media-routes.ts';
 
@@ -28,6 +29,7 @@ export function createChatApplicationIntegration({env=process.env,getBookingRunt
       // Prepare distant reminders before the provider's 72-hour scheduling window.
       // The same signed, replay-protected ten-minute runner owns this handoff.
       await runtime.service.runDue({limit:6,deadlineAt:performance.now()+22000});
+      await runAccountMaintenance(runtime);
      }
     }
    }:undefined,

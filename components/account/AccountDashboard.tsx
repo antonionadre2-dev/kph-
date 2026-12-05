@@ -26,6 +26,10 @@ import {ConnectedChatTestBoundary} from './chat/ConnectedChatTestBoundary';
 import {personalOwnerMessagesEnabled} from './messages-shell-copy';
 import {dashboardRecoveryCopy,dashboardRecoveryDelays} from './dashboard-recovery-copy';
 import {scheduleDashboardRetries} from '../../src/dashboard/retry-schedule';
+import ConfirmSignOut from './ConfirmSignOut';
+import {hasDashboardUnsaved,clearDashboardUnsaved} from '../../src/dashboard/unsaved';
+import {hasCustomerRequestDraft,clearAllCustomerRequestDrafts} from '../../src/dashboard/request-draft';
+import {rememberSignOut,rememberAccountNotice} from '../../src/account/sign-out-notice';
 
 /** Fixed local copy only; provider details and previous account data never render here. */
 export function DashboardLoadError({language,error,denied,onRetry,onAccess,onSignOut,sessionPresent=false}:{language:string;error:string;denied:boolean;onRetry:()=>Promise<void>|void;onAccess:()=>void;onSignOut:()=>void;sessionPresent?:boolean}){
@@ -65,6 +69,7 @@ export default function AccountDashboard({admin=false,onNavigate,onReady}:{admin
   if(canonicalSnapshot.current?.session.uid!==uid)canonicalSnapshot.current=null;
   const preview=useMemo(()=>!admin&&uid&&user?.emailVerified?readDashboardPreview(uid):null,[admin,uid,user?.emailVerified]);
   const [search,setSearch]=useState(()=>window.location.search),[notice,setNotice]=useState('');
+  const [logoutPrompt,setLogoutPrompt]=useState<{uid:string;dirty:boolean}|null>(null);
   const toastTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
   const dashboardFocus=useRef<HTMLElement|null>(null),tourWork=useRef(new Set<AbortController>()),navigateRef=useRef(onNavigate);
   navigateRef.current=onNavigate;
@@ -114,7 +119,11 @@ export default function AccountDashboard({admin=false,onNavigate,onReady}:{admin
   },[uid,connected,user?.emailVerified,loading,admin,refresh]);
   useEffect(()=>{onReady?.(!loading&&(!user||!user.emailVerified||Boolean(error)||!busy&&Boolean(data)));},[loading,user?.uid,user?.emailVerified,error,busy,Boolean(data),onReady]);
   const notify=useCallback((message:string)=>{if(!alive.current)return;setNotice(message);if(toastTimer.current)clearTimeout(toastTimer.current);toastTimer.current=setTimeout(()=>{if(alive.current)setNotice('');},6000);},[]);
-  async function signOut(){try{await connected?.signOut();setData(null);onNavigate('/login');}catch{notify(t('logoutError'));}}
+  useEffect(()=>{setLogoutPrompt(null);},[uid]);
+  useEffect(()=>{let finishing=false;const deleted=(event:Event)=>{const detail=(event as CustomEvent)?.detail;if(finishing||detail?.uid!==uid||!['deleted','cleanup_pending'].includes(detail.status))return;finishing=true;void logout().catch(()=>{/* Server has already confirmed deletion of this identity. */}).finally(()=>{clearAllCustomerRequestDrafts();clearDashboardUnsaved();setData(null);rememberAccountNotice(detail.status);onNavigate(publicHref('/',language));});};window.addEventListener('kraken-account-deleted',deleted);return()=>window.removeEventListener('kraken-account-deleted',deleted);},[uid,logout,onNavigate,language]);
+  async function signOut(){await(connected?connected.signOut():logout());clearAllCustomerRequestDrafts();clearDashboardUnsaved();setData(null);setLogoutPrompt(null);rememberSignOut();onNavigate(publicHref('/',language));}
+  function requestSignOut(){setLogoutPrompt({uid,dirty:hasDashboardUnsaved(uid)||hasCustomerRequestDraft(uid)});}
+  const logoutDialog=logoutPrompt?.uid===uid?<ConfirmSignOut language={language} dirty={logoutPrompt.dirty} onCancel={()=>setLogoutPrompt(null)} onConfirm={signOut} onError={()=>{}} errorText={t('logoutError')}/>:null;
   // Keep a resolved guest's form mounted during sign-in. Unmounting it aborts
   // its Google operation and loses password failures before they can be shown.
   // Startup restoration and an existing identity still keep private data gated.
@@ -123,14 +132,14 @@ export default function AccountDashboard({admin=false,onNavigate,onReady}:{admin
   if(!user.emailVerified||['EMAIL_NOT_VERIFIED','EMAIL_VERIFICATION_REQUIRED'].includes(error))return <div className="kr-account"><VerificationPanel onNavigate={onNavigate}/></div>;
   if(busy||!data&&!error)return admin?<div className="kr-account"><main id="main" className="loading-screen" role="status"><Icon name="loading" className="spinner" size={36}/><h1>{t('loading')}</h1></main></div>:<DashboardSkeleton language={language} preview={auth.currentUser?.uid===uid?preview:null}/>;
   const denied=admin&&(error==='FORBIDDEN'||data&&data.session.role!=='admin');
-  if(error||!data||!connected||denied)return <DashboardLoadError language={language} error={error} denied={denied} sessionPresent={Boolean(user)} onRetry={async()=>{try{await refresh();}catch(cause){if(alive.current&&auth.currentUser?.uid===uid)setError(cause instanceof GatewayError?cause.code:'DASHBOARD_UNAVAILABLE');}}} onAccess={()=>onNavigate(denied?'/dashboard':'/login')} onSignOut={()=>void signOut()}/>;
+  if(error||!data||!connected||denied)return <><DashboardLoadError language={language} error={error} denied={denied} sessionPresent={Boolean(user)} onRetry={async()=>{try{await refresh();}catch(cause){if(alive.current&&auth.currentUser?.uid===uid)setError(cause instanceof GatewayError?cause.code:'DASHBOARD_UNAVAILABLE');}}} onAccess={()=>onNavigate(denied?'/dashboard':'/login')} onSignOut={requestSignOut}/>{logoutDialog}</>;
   const guide=!admin&&onboardingPersistence?<KrakenOnboarding locale={accountLocale(language)} user={{uid,name:data.session.name}} readiness="ready" eligible={data.session.role==='customer'&&data.onboarding?.eligible===true} persistence={onboardingPersistence} steps={tourSteps} welcomeImage="/account-experience/kai-welcome-compact.webp" returnFocusRef={dashboardFocus} onPersistenceError={()=>{if(alive.current&&auth.currentUser?.uid===uid)notify(onboardingPreferenceNotice[accountLocale(language)]);}}/>:undefined;
   const invoiceSection=data.capabilities?.invoices===true?{label:invoiceAccountText(accountLocale(language),'invoices'),content:<div key={uid}><ConnectedInvoices data={data} gateway={connected} admin={admin} locale={accountLocale(language)} refreshDashboard={refresh}/></div>}:undefined;
   const connectedMessages=Boolean(chatTestBrowserConfig||chatProductionBrowserConfig);
   const ownerMessagesEntry=personalOwnerMessagesEnabled(admin,data.session.role,connectedMessages);
   const tab=dashboardTab(search,admin,Boolean(invoiceSection),connectedMessages);
-  const shell=<DashboardShell data={data} gateway={connected} tab={tab} admin={admin} connectedMessages={connectedMessages} ownerMessagesEntry={ownerMessagesEntry} onNavigate={onNavigate} onSignOut={signOut} refresh={refresh} notify={notify} guide={guide} contentRef={dashboardFocus} invoiceSection={invoiceSection}/>;
+  const shell=<DashboardShell data={data} gateway={connected} tab={tab} admin={admin} connectedMessages={connectedMessages} ownerMessagesEntry={ownerMessagesEntry} onNavigate={onNavigate} onSignOut={async()=>requestSignOut()} refresh={refresh} notify={notify} guide={guide} contentRef={dashboardFocus} invoiceSection={invoiceSection}/>;
   // A staff member's personal area keeps its private projection and offers the
   // owner inbox explicitly. It never loads an invented conversation with itself.
-  return <div className="kr-account" lang={language}>{ownerMessagesEntry?shell:<ConnectedChatTestBoundary data={data} admin={admin} search={search}>{shell}</ConnectedChatTestBoundary>}{!(admin&&tab==='messages'&&connectedMessages)&&new URLSearchParams(search).get('profile')==='pending'&&<p className="info-note">{t('profilePending')}</p>}{notice&&<div className="toast" role="status"><Icon name="check"/>{notice}<button className="icon-button" type="button" aria-label={t('close')} onClick={()=>setNotice('')}><Icon name="close"/></button></div>}</div>;
+  return <div className="kr-account" lang={language}>{ownerMessagesEntry?shell:<ConnectedChatTestBoundary data={data} admin={admin} search={search}>{shell}</ConnectedChatTestBoundary>}{logoutDialog}{!(admin&&tab==='messages'&&connectedMessages)&&new URLSearchParams(search).get('profile')==='pending'&&<p className="info-note">{t('profilePending')}</p>}{notice&&<div className="toast" role="status"><Icon name="check"/>{notice}<button className="icon-button" type="button" aria-label={t('close')} onClick={()=>setNotice('')}><Icon name="close"/></button></div>}</div>;
 }

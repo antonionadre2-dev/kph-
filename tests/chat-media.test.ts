@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import {canonicalHash,DashboardError} from '../server/dashboard-domain.ts';
-import {CHAT_COLLECTIONS as C,chatMessagesPath,type ChatStore,type ChatTransaction} from '../server/chat-store.ts';
+import {CHAT_COLLECTIONS as C,chatMessagesPath,createChatStore,type ChatStore,type ChatTransaction} from '../server/chat-store.ts';
 import {createChatService} from '../server/chat-service.ts';
 import {createChatMediaService,CHAT_MEDIA_COLLECTIONS as M,chatPhotoRetentionDeadline,type ChatMediaStorage} from '../server/chat-media-service.ts';
 import {CHAT_MEDIA_MAX_BYTES,readChatMediaConfig,signChatMediaToken,verifyChatMediaToken} from '../server/chat-media-config.ts';
@@ -22,7 +22,7 @@ function fixture(){
  const rows=new Map<string,any>(),objects=new Map<string,{data:Buffer;generation:string;mime:string;sha256:string}>();
  const get=(c:string,id:string)=>clone(rows.get(c+'/'+id)||null);
  const entries=(c:string)=>[...rows].filter(([path])=>path.startsWith(c+'/')&&!path.slice(c.length+1).includes('/')).map(([,v])=>clone(v));
- const store:ChatStore={get:async(c,id)=>get(c,id),conversations:async()=>entries(C.conversations),messages:async(uid,before)=>entries(chatMessagesPath(uid)).filter(m=>!before||m.sequence<before).sort((x,y)=>y.sequence-x.sequence).slice(0,31),legacyMessages:async()=>[],mediaCandidates:async(now,limit)=>entries(M.media).filter(row=>row.sweepAt<=now).sort((a,b)=>a.sweepAt-b.sweepAt).slice(0,limit),propertyMedia:async(propertyId)=>entries(M.media).filter(row=>row.propertyId===propertyId),
+ const store:ChatStore={get:async(c,id)=>get(c,id),conversations:async()=>entries(C.conversations),messages:async(uid,before)=>entries(chatMessagesPath(uid)).filter(m=>!before||m.sequence<before).sort((x,y)=>y.sequence-x.sequence).slice(0,31),legacyMessages:async()=>[],mediaCandidates:async(now,limit)=>entries(M.media).filter(row=>row.sweepAt<=now).sort((a,b)=>a.sweepAt-b.sweepAt).slice(0,limit),propertyMedia:async(propertyId)=>entries(M.media).filter(row=>row.propertyId===propertyId),ownerMedia:async(uid,afterId,limit=101)=>entries(M.media).filter(row=>row.ownerUid===uid&&(!afterId||row.id>afterId)).sort((a,b)=>a.id.localeCompare(b.id)).slice(0,limit),
   async transact(actor,operation,key,payload,work){let release:()=>void;const prev=lock;lock=new Promise(resolve=>release=resolve);await prev;try{const path=C.operations+'/'+canonicalHash({actor,operation,key}),p=rows.get(path),fingerprint=canonicalHash(payload);if(p){if(p.fingerprint!==fingerprint)throw new DashboardError('IDEMPOTENCY_MISMATCH',409);return{replay:true,data:clone(p.data)};}
    const writes:{path:string;value:any;create?:boolean}[]=[];const tx:ChatTransaction={get:async(c,id)=>get(c,id),set:(c,id,value)=>writes.push({path:c+'/'+id,value:clone(value)}),create:(c,id,value)=>writes.push({path:c+'/'+id,value:clone(value),create:true})};const data=await work(tx);for(const w of writes){if(w.create)assert.ok(!rows.has(w.path));rows.set(w.path,w.value);}rows.set(path,{fingerprint,data:clone(data)});return{replay:false,data:clone(data)};}finally{release!();}}
  };
@@ -154,4 +154,81 @@ test('browser sends only prepared JPEG to its own authenticated endpoint with ca
  const file={size:100,type:'image/heic'} as File,reservation={id:'a'.repeat(32),ticket:'signed-ticket',url:'http://127.0.0.1:4140/api/kraken-dashboard/chat/media/upload',expiresAt:Date.now()+300000},signal=new AbortController(),progress:number[]=[],phases:string[]=[];
  await assert.rejects(client.media!.upload(file,{...reservation,url:'https://evil.example/upload'}),{code:'INVALID_SERVER_DATA'});
  const result=client.media!.upload(file,reservation,{signal:signal.signal,onProgress:value=>progress.push(value),onPhase:value=>phases.push(value)});await new Promise(resolve=>setImmediate(resolve));assert.equal(sent,prepared);assert.equal(capture,true);assert.equal(xhr.withCredentials,true);assert.equal(headers.Authorization,'Bearer fresh-id-token');assert.equal(headers['X-Kraken-Upload-Ticket'],'signed-ticket');assert.equal(headers['Content-Type'],'image/jpeg');assert.deepEqual(phases,['preparing','uploading']);assert.deepEqual(progress,[0,10,55]);signal.abort();await assert.rejects(result,{code:'CHAT_MEDIA_CANCELLED'});assert.equal(aborted,true);
+});
+
+const propertyFiles=(count=1)=>Array.from({length:count},()=>({bytes:100,type:'image/jpeg'}));
+const seedHome=(f:ReturnType<typeof fixture>,id='home-a',uid=a.uid)=>{const property={id,ownerId:uid,archived:false,isTest:true};f.seed('kraken_dashboard_properties',id,property);return property;};
+async function homeUpload(f:ReturnType<typeof fixture>,actor=a,home='home-a',key=crypto.randomUUID()){const [reserved]=await f.media.reserveProperty(actor,key,home,{files:propertyFiles()});const photo=await f.media.finalize(actor,key+'-final',reserved.id,{receipt:f.receipt(reserved.id)});return photo;}
+test('property direct upload does not require a conversation, attaches immediately and persists only private references',async()=>{
+ const f=fixture();seedHome(f);seedHome(f,'home-b',b.uid);
+ await assert.rejects(f.media.reserveProperty(b,'other-home-reserve','home-a',{files:propertyFiles()}),{code:'NOT_FOUND'});
+ await assert.rejects(f.media.reserveProperty({...a,verified:false},'unverified-home-key','home-a',{files:propertyFiles()}),{code:'SESSION_REQUIRED'});
+ const photo=await homeUpload(f);assert.equal(f.get(M.media,photo.id).state,'attached');assert.deepEqual(await f.media.propertyPhotos(a,'home-a'),[photo]);assert.equal(f.entries(C.conversations).length,0);
+ await assert.rejects(f.chat.send(a,'property-not-chat-message',{conversationId:a.uid,text:'',photoIds:[photo.id]}),{code:'NOT_FOUND'});
+ const labeled=await f.media.updatePropertyLabel(a,'home-label-kitchen',photo.id,{label:'kitchen'});assert.equal(labeled.label,'kitchen');assert.ok(validChatPhotoReference(labeled));
+ assert.deepEqual(Object.keys(labeled).sort(),['height','id','label','width']);await assert.rejects(f.media.updatePropertyLabel(b,'home-label-other',photo.id,{label:'bathroom'}),{code:'NOT_FOUND'});
+ await assert.rejects(f.media.updatePropertyLabel(a,'home-label-forged',photo.id,{label:'https://example.test/secret'}),{code:'PROPERTY_PHOTO_LABEL_INVALID'});
+ assert.equal((await f.media.updatePropertyLabel(a,'home-label-clear',photo.id,{label:null})).label,undefined);
+ const staffPhoto=await homeUpload(f,owner,'home-a');await f.media.cancel(a,'owner-delete-staff-photo',staffPhoto.id);await f.media.cancel(a,'owner-delete-staff-photo',staffPhoto.id);assert.equal(f.get(M.media,staffPhoto.id).state,'deleted');
+});
+test('property capacity includes simultaneous leases, releases cancellations and expires abandoned uploads',async()=>{
+ const f=fixture();seedHome(f);const result=await Promise.allSettled([f.media.reserveProperty(a,'capacity-seven','home-a',{files:propertyFiles(7)}),f.media.reserveProperty(a,'capacity-six','home-a',{files:propertyFiles(6)})]);
+ assert.equal(result.filter(r=>r.status==='fulfilled').length,1);assert.equal((result.find(r=>r.status==='rejected') as PromiseRejectedResult).reason.code,'PROPERTY_PHOTO_LIMIT');
+ const reservations=(result.find(r=>r.status==='fulfilled') as PromiseFulfilledResult<any[]>).value;await f.media.cancel(a,'cancel-one-property-lease',reservations[0].id);
+ const more=await f.media.reserveProperty(a,'capacity-fill','home-a',{files:propertyFiles(6)});assert.equal(more.length,6);await assert.rejects(f.media.reserveProperty(a,'capacity-thirteen','home-a',{files:propertyFiles()}),{code:'PROPERTY_PHOTO_LIMIT'});
+ f.advance(900001);assert.equal((await f.media.reserveProperty(a,'capacity-expired-leases','home-a',{files:propertyFiles(12)})).length,12);
+ await assert.rejects(f.media.reserveProperty(a,'oversized-property','home-a',{files:[{bytes:10485761,type:'image/jpeg'}]}),{code:'CHAT_MEDIA_FILE_INVALID'});
+});
+test('a home archived during upload cannot finalize; deleting photos frees capacity for later replacements',async()=>{
+ const f=fixture(),property=seedHome(f);const [reservation]=await f.media.reserveProperty(a,'archive-race-reserve','home-a',{files:propertyFiles()});const receipt=f.receipt(reservation.id);f.seed('kraken_dashboard_properties','home-a',{...property,archived:true});
+ await assert.rejects(f.media.finalize(a,'archive-race-finalize',reservation.id,{receipt}),{code:'NOT_FOUND'});assert.deepEqual(await f.media.archivePropertyPhotos({propertyId:'home-a',ownerUid:a.uid}),{deleted:1,remaining:0});assert.equal(f.objects.size,0);
+ f.seed('kraken_dashboard_properties','home-a',property);for(let i=0;i<15;i++){const photo=await homeUpload(f);await f.media.cancel(a,'replace-property-photo-'+i,photo.id);}assert.equal((await f.media.propertyPhotos(a,'home-a')).length,0);
+});
+test('account photo purge is post-auth only, paginated, mode scoped and keeps immutable booking snapshots',async()=>{
+ const f=fixture();seedHome(f);const photos=await Promise.all([homeUpload(f),homeUpload(f),homeUpload(f)]);const record={bookingId:'booking-photo-retained',ownerUid:a.uid,mode:'test',createdAt:f.time(),status:'awaiting_confirmation'};
+ const copied=await f.media.snapshotBookingPhotos({record,actor:a,propertyId:'home-a',photoIds:[photos[0].id]});f.seed('kraken_bookings',record.bookingId,{...record,intakeSnapshot:{version:1,photos:copied}});
+ const customerAccess=await f.media.access(a,copied[0].id),staffAccess=await f.media.access(owner,copied[0].id);
+ f.seed('kraken_account_deletions',a.uid,{status:'auth_pending',mode:'test'});await assert.rejects(f.media.removeAccountPhotos({ownerUid:a.uid}),{code:'ACCOUNT_DELETION_NOT_READY'});await assert.rejects(f.media.access(a,copied[0].id),{code:'ACCOUNT_DELETION_IN_PROGRESS'});await assert.rejects(f.media.content(copied[0].id,new URL(customerAccess.src,origin).searchParams.get('token')),{code:'ACCOUNT_DELETION_IN_PROGRESS'});
+ f.seed('kraken_account_deletions',a.uid,{status:'auth_deleted',mode:'test'});let cursor: string|undefined,deleted=0;for(let page=0;page<10;page++){const value=await f.media.removeAccountPhotos({ownerUid:a.uid,afterId:cursor,limit:1});deleted+=value.deleted;if(!value.remaining)break;cursor=value.nextAfter;}
+ assert.equal(deleted,3);assert.equal(f.get(M.media,copied[0].id).state,'attached');assert.equal(f.objects.size,2);assert.ok((await f.media.content(copied[0].id,new URL(staffAccess.src,origin).searchParams.get('token'))).data.length);
+});
+
+test('property reservation and labels travel through authenticated same-origin HTTP with narrow payloads',async()=>{
+ const f=fixture();seedHome(f);const handler=createChatMediaRoutes({getRuntime:async()=>({media:f.media,mode:'test',origin}),getAuth:async()=>({verifyIdToken:async()=>({uid:a.uid,email:a.email,email_verified:true})}),validCapture:()=>true});
+ const call=async(path:string,method='GET',body:any={},extra:Record<string,string>={})=>{let status=200,data:any;const headers:Record<string,string>={Authorization:'Bearer '+'a'.repeat(30),Origin:origin,'Idempotency-Key':crypto.randomUUID(),...extra};const request={path:'/api/kraken-dashboard/chat/media'+path,method,body,query:{},get:(name:string)=>headers[name],is:(type:string)=>type==='application/json'} as any;const response={set:()=>{},status:(value:number)=>{status=value;return response;},json:(value:any)=>{data=value;return response;}} as any;await handler(request,response,()=>{});return{status,data};};
+ const reserved=await call('/property/home-a/reservations','POST',{files:propertyFiles()});assert.equal(reserved.status,200);const id=reserved.data.data[0].id;
+ const finalized=await call('/'+id+'/finalize','POST',{receipt:f.receipt(id)});assert.equal(finalized.status,200);
+ const labeled=await call('/'+id+'/property-label','PATCH',{label:'windows'});assert.equal(labeled.status,200);assert.equal(labeled.data.data.label,'windows');
+ assert.equal((await call('/'+id+'/property-label','PATCH',{label:'kitchen',ownerUid:b.uid})).status,400);assert.equal((await call('/'+id+'/property-label','PATCH',{label:'kitchen'},{Origin:'https://other.example.test'})).status,403);
+ assert.deepEqual((await call('/property/home-a')).data.data,[labeled.data.data]);
+});
+test('property client validates canonical metadata and never accepts persistent image URLs',async()=>{
+ const calls:any[]=[],id='a'.repeat(32),label={id,width:200,height:100,label:'balcony'};let answer:any={id,url:'http://127.0.0.1:4140/api/kraken-dashboard/chat/media/upload',ticket:'signed-test-ticket',expiresAt:Date.now()+300000};
+ const client=createChatClient({uid:a.uid,identity:()=>({uid:a.uid,getIdToken:async()=>'fresh-test-token'}),origin:'http://127.0.0.1:4140',app:{options:{projectId:'demo-kraken-chat-phase4'}} as any,fetcher:async(url,init)=>{if(String(url).endsWith('/api/booking/config'))return Response.json({});calls.push({url:String(url),init});return Response.json({data:String(url).endsWith('/reservations')?[answer]:label});}});
+ const rows=await client.media!.reserveProperty!('home-a',propertyFiles(),'reserve-property-client');assert.equal(rows[0].id,id);assert.deepEqual(JSON.parse(calls[0].init.body),{files:propertyFiles()});
+ assert.deepEqual(await client.media!.updatePropertyLabel!(id,'balcony','label-property-client'),label);assert.equal(calls[1].init.method,'PATCH');assert.equal(calls[1].init.headers['Idempotency-Key'],'label-property-client');
+ assert.equal(validChatPhotoReference({...label,src:'https://private.example.test/image'}),false);assert.equal(validChatPhotoReference({...label,label:'Unknown arbitrary room'}),false);
+ answer={...answer,id:'../foreign'};await assert.rejects(client.media!.reserveProperty!('home-a',propertyFiles(),'forged-property-response'),{code:'INVALID_SERVER_DATA'});
+});
+test('deletion intent blocks staff messages/read and stale customer access without recreating a purged conversation',async()=>{
+ const f=fixture();await f.chat.load(a);f.seed('kraken_account_settings',b.uid,{mode:'test',revision:1,emailNotifications:false});assert.equal((await f.chat.load(b)).preferences.emailNotifications,false);
+ f.seed('kraken_account_deletions',a.uid,{status:'chat_pending',mode:'test'});
+ await assert.rejects(f.chat.send(owner,'deleted-owner-message',{conversationId:a.uid,text:'Do not recreate',locale:'de'}),{code:'ACCOUNT_DELETION_IN_PROGRESS'});
+ await assert.rejects(f.chat.markRead(owner,'deleted-owner-read',{conversationId:a.uid,sequence:0}),{code:'ACCOUNT_DELETION_IN_PROGRESS'});await assert.rejects(f.chat.load(a),{code:'ACCOUNT_DELETION_IN_PROGRESS'});
+ assert.equal(f.entries(chatMessagesPath(a.uid)).length,0);await assert.rejects(f.chat.markRead(b,'other-owner-deletion-query',{conversationId:a.uid,sequence:0}),{code:'NOT_FOUND'});
+});
+
+test('failed archive/object cleanup retries keep discoverable tombstones until private bytes are removed',async()=>{
+ const f=fixture(),property=seedHome(f),photo=await homeUpload(f),remove=f.storage.remove;let failed=true;f.storage.remove=async(...args)=>{if(failed)throw Error('temporary isolated storage failure');return remove(...args);};
+ f.seed('kraken_dashboard_properties','home-a',{...property,archived:true});assert.deepEqual(await f.media.archivePropertyPhotos({propertyId:'home-a',ownerUid:a.uid}),{deleted:0,remaining:1});assert.equal(f.get(M.media,photo.id).state,'deleted');assert.equal(f.get(M.media,photo.id).propertyId,'home-a');
+ await assert.rejects(f.media.access(a,photo.id),{code:'NOT_FOUND'});failed=false;assert.deepEqual(await f.media.archivePropertyPhotos({propertyId:'home-a',ownerUid:a.uid}),{deleted:1,remaining:0});assert.equal(f.get(M.media,photo.id).propertyId,null);assert.equal(f.objects.size,0);
+});
+
+test('native ChatStore checks deleting owner before a cached administrator replay and before any write',async()=>{
+ const previous=process.env.FIRESTORE_EMULATOR_HOST;process.env.FIRESTORE_EMULATOR_HOST='127.0.0.1:9198';
+ try{const rows=new Map<string,any>(),reads:string[]=[],writes:any[]=[];const db={projectId:'demo-kraken-chat-phase4',collection:(name:string)=>({doc:(id:string)=>({path:name+'/'+id})}),runTransaction:async(work:any)=>work({get:async(ref:any)=>{reads.push(ref.path);return{data:()=>rows.get(ref.path)};},set:(...args:any[])=>writes.push(args),create:(...args:any[])=>writes.push(args)})} as any;
+  const store=createChatStore(db),operationId=crypto.createHash('sha256').update(owner.uid+'\nchat-send\nstable-replay-key').digest('hex'),payload={conversationId:a.uid,text:'old cached message'};rows.set(C.operations+'/'+operationId,{fingerprint:canonicalHash(payload),data:{private:'cached'}});
+  rows.set('kraken_account_deletions/'+a.uid,{status:'chat_pending'});let workCalled=0;await assert.rejects(store.transact(owner.uid,'chat-send','stable-replay-key',payload,async()=>{workCalled++;return null;}),{code:'ACCOUNT_DELETION_IN_PROGRESS'});assert.equal(workCalled,0);assert.equal(writes.length,0);assert.ok(reads.includes('kraken_account_deletions/'+a.uid));assert.ok(!reads.includes(C.operations+'/'+operationId));
+  rows.delete('kraken_account_deletions/'+a.uid);assert.deepEqual((await store.transact(owner.uid,'chat-send','stable-replay-key',payload,async()=>{throw Error('must replay');})).data,{private:'cached'});
+ }finally{if(previous===undefined)delete process.env.FIRESTORE_EMULATOR_HOST;else process.env.FIRESTORE_EMULATOR_HOST=previous;}
 });

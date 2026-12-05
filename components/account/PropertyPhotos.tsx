@@ -1,0 +1,49 @@
+import {useEffect,useId,useRef,useState} from 'react';
+import {Camera,Images,Trash2} from 'lucide-react';
+import type {ChatMediaReservation,ChatPhotoReference} from '../../src/chat/types';
+import {PROPERTY_PHOTO_LIMIT,PROPERTY_PHOTO_LABELS,type PropertyPhotoLabel} from '../../src/chat/property-photo';
+import {setDashboardUnsaved} from '../../src/dashboard/unsaved';
+import {useKrakenChat} from './chat/ChatProvider';
+import {PrivateChatPhotos} from './chat/PrivateChatPhotos';
+import {propertyPhotosCopy,propertyPhotoLabel} from './property-photos-copy';
+import './property-photos.css';
+export type PropertyPhotoReference=ChatPhotoReference;
+type Draft={id:string;file:File;progress:number;phase:'preparing'|'uploading'|'finalizing'|'failed';reservation?:ChatMediaReservation;receipt?:string;controller?:AbortController;attempt:number;finalizeAttempted?:boolean;cancelled?:boolean};
+type Props={propertyId:string;language:string;selectedIds?:string[];onSelectionChange?:(ids:string[])=>void;onPhotosChange?:(photos:PropertyPhotoReference[])=>void;disabled?:boolean};
+/** Attach immediately to the owned home; only IDs/labels leave this private component. */
+export default function PropertyPhotos({propertyId,language,selectedIds,onSelectionChange,onPhotosChange,disabled=false}:Props){
+ const chat=useKrakenChat(),media=chat?.client.media,uid=chat?.data.session.uid||'',c=propertyPhotosCopy(language),instance=useId(),uploadEnabled=Boolean(media?.reserveProperty&&chat?.mediaLimits.enabled);
+ const [photos,setPhotos]=useState<ChatPhotoReference[]>([]),[drafts,setDrafts]=useState<Draft[]>([]),[loading,setLoading]=useState(true),[failed,setFailed]=useState(false),[error,setError]=useState(''),[busy,setBusy]=useState<string[]>([]),[version,setVersion]=useState(0);
+ const camera=useRef<HTMLInputElement>(null),gallery=useRef<HTMLInputElement>(null),alive=useRef(false),rows=useRef<Draft[]>([]),photoRef=useRef<ChatPhotoReference[]>([]),callbacks=useRef({onSelectionChange,onPhotosChange,selectedIds});callbacks.current={onSelectionChange,onPhotosChange,selectedIds};
+ const changed=()=>{if(alive.current)setDrafts([...rows.current]);};
+ const publish=(next:ChatPhotoReference[])=>{photoRef.current=next;if(alive.current){setPhotos(next);callbacks.current.onPhotosChange?.(next);}};
+ useEffect(()=>{alive.current=true;photoRef.current=[];setPhotos([]);rows.current=[];setDrafts([]);setError('');return()=>{alive.current=false;for(const row of rows.current){row.cancelled=true;row.controller?.abort();if(row.reservation&&!row.finalizeAttempted)void media?.cancel(row.reservation.id,'property-abandon-'+row.id).catch(()=>{});}rows.current=[];};},[propertyId,media]);
+ useEffect(()=>{let active=true;setLoading(true);setFailed(false);if(!media){setLoading(false);setFailed(true);return;}void media.propertyPhotos(propertyId).then(value=>{if(active)publish(value);}).catch(()=>{if(active)setFailed(true);}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[propertyId,media,version]);
+ const dirty=drafts.length>0||busy.length>0;useEffect(()=>{const source='property-photos:'+propertyId+':'+instance;setDashboardUnsaved(uid,source,dirty);return()=>setDashboardUnsaved(uid,source,false);},[uid,propertyId,instance,dirty]);
+ const selected=selectedIds===undefined?photos.map(photo=>photo.id):selectedIds;
+ const selection=(id:string,checked:boolean)=>callbacks.current.onSelectionChange?.(checked?[...new Set([...(callbacks.current.selectedIds??photoRef.current.map(photo=>photo.id)),id])]:(callbacks.current.selectedIds??photoRef.current.map(photo=>photo.id)).filter(value=>value!==id));
+ async function run(row:Draft){
+  if(!media?.reserveProperty||row.controller||row.cancelled)return;row.controller=new AbortController();row.phase=row.receipt?'finalizing':'preparing';changed();
+  try{
+   if(!row.reservation||row.reservation.expiresAt<=Date.now()&&!row.receipt){if(row.reservation)await media.cancel(row.reservation.id,'property-expired-'+row.id+'-'+row.attempt);row.reservation=(await media.reserveProperty(propertyId,[{bytes:row.file.size,type:row.file.type}],row.id+'-reserve-'+(++row.attempt)))[0];}
+   if(row.cancelled||row.controller.signal.aborted){if(row.reservation)await media.cancel(row.reservation.id,'property-abandon-'+row.id);return;}
+   if(!row.receipt)row.receipt=await media.upload(row.file,row.reservation,{signal:row.controller.signal,onProgress:progress=>{row.progress=progress;changed();},onPhase:phase=>{row.phase=phase;changed();}});
+   if(row.cancelled||row.controller.signal.aborted)return;row.phase='finalizing';row.finalizeAttempted=true;changed();
+   const photo=await media.finalize(row.reservation.id,row.receipt,row.id+'-finalize-'+row.attempt);
+   if(row.cancelled)return;
+   if(alive.current){const next=[...photoRef.current.filter(value=>value.id!==photo.id),photo];publish(next);selection(photo.id,true);rows.current=rows.current.filter(value=>value!==row);changed();}
+  }catch(cause:any){if(!row.cancelled){if(['CHAT_MEDIA_RESERVATION_EXPIRED','CHAT_MEDIA_TOKEN_INVALID'].includes(cause?.code)){row.receipt=undefined;row.finalizeAttempted=false;}row.phase='failed';changed();}}
+  finally{row.controller=undefined;}
+ }
+ function add(files:FileList|null){if(!files||disabled||!uploadEnabled)return;setError('');const incoming=[...files];if(photoRef.current.length+rows.current.length+incoming.length>PROPERTY_PHOTO_LIMIT){setError(c.limit);return;}if(incoming.some(file=>!file.size||file.size>10485760||!['image/jpeg','image/png','image/heic','image/heif',''].includes(file.type)||!file.type&&!/\.(?:jpe?g|png|heic|heif)$/i.test(file.name))){setError(c.invalid);return;}const next=incoming.map(file=>({id:crypto.randomUUID(),file,progress:0,phase:'preparing' as const,attempt:0}));rows.current.push(...next);changed();for(const row of next)void run(row);}
+ async function cancel(row:Draft){row.cancelled=true;row.controller?.abort();try{if(row.reservation)await media?.cancel(row.reservation.id,'property-cancel-'+row.id);}catch{row.cancelled=false;row.phase='failed';changed();return;}rows.current=rows.current.filter(value=>value!==row);changed();}
+ async function remove(photo:ChatPhotoReference){if(!media||disabled||busy.includes(photo.id))return;setBusy(value=>[...value,photo.id]);setError('');try{await media.cancel(photo.id,'property-delete-'+photo.id);publish(photoRef.current.filter(value=>value.id!==photo.id));selection(photo.id,false);}catch{setError(c.deleteError);}finally{setBusy(value=>value.filter(id=>id!==photo.id));}}
+ async function label(photo:ChatPhotoReference,value:PropertyPhotoLabel|null){if(!media?.updatePropertyLabel||disabled)return;setBusy(ids=>[...ids,photo.id]);setError('');try{const updated=await media.updatePropertyLabel(photo.id,value,crypto.randomUUID());publish(photoRef.current.map(row=>row.id===photo.id?updated:row));}catch{setError(c.labelError);}finally{setBusy(ids=>ids.filter(id=>id!==photo.id));}}
+ const input=(capture:boolean)=><input ref={capture?camera:gallery} className="kr-property-photo-input" tabIndex={-1} aria-label={capture?c.camera:c.gallery} type="file" accept="image/jpeg,image/png,image/heic,image/heif,.heic,.heif" {...(capture?{capture:'environment' as const}:{multiple:true})} disabled={disabled||!uploadEnabled||loading} onChange={event=>{add(event.target.files);event.target.value='';}}/>;
+ return <section className="kr-property-photos" aria-label={c.title}><h4>{c.title} <span>{photos.length}/{PROPERTY_PHOTO_LIMIT}</span></h4><p>{c.help}</p>{onSelectionChange&&<p>{c.selectHelp}</p>}
+  <div className="kr-property-photo-actions">{input(true)}{input(false)}<button type="button" className="button secondary" disabled={disabled||loading||!uploadEnabled||photos.length+drafts.length>=PROPERTY_PHOTO_LIMIT} onClick={()=>camera.current?.click()}><Camera size={18}/>{c.camera}</button><button type="button" className="button secondary" disabled={disabled||loading||!uploadEnabled||photos.length+drafts.length>=PROPERTY_PHOTO_LIMIT} onClick={()=>gallery.current?.click()}><Images size={18}/>{c.gallery}</button></div>
+  {loading&&<p role="status">{c.loading}</p>}{failed&&<p role="alert">{c.unavailable} <button type="button" onClick={()=>setVersion(value=>value+1)}>{c.retry}</button></p>}{!loading&&!failed&&!photos.length&&!drafts.length&&<p>{c.empty}</p>}{error&&<p role="alert">{error}</p>}
+  <div className="kr-property-photo-grid">{photos.map(photo=><article key={photo.id} className="kr-property-photo-card"><PrivateChatPhotos photos={[photo]} media={media} language={language}/>{onSelectionChange&&<label className="kr-property-photo-select"><input type="checkbox" checked={selected.includes(photo.id)} disabled={disabled} onChange={event=>selection(photo.id,event.target.checked)}/>{c.selected}</label>}<label>{c.label}<select value={photo.label||''} disabled={disabled||busy.includes(photo.id)||!media?.updatePropertyLabel} onChange={event=>void label(photo,event.target.value?event.target.value as PropertyPhotoLabel:null)}><option value="">{c.none}</option>{PROPERTY_PHOTO_LABELS.map(value=><option value={value} key={value}>{propertyPhotoLabel(language,value)}</option>)}</select></label><button type="button" className="button secondary" disabled={disabled||busy.includes(photo.id)} onClick={()=>void remove(photo)}><Trash2 size={16}/>{c.remove}</button></article>)}</div>
+  {drafts.map(row=><div key={row.id} className="kr-property-photo-upload"><span>{row.file.name}</span><p role="status">{row.phase==='failed'?c.failed:c[row.phase]}</p>{row.phase!=='failed'&&<progress max={100} value={row.progress} aria-label={row.phase==='finalizing'?c.finalizing:c.uploading}/>}<div>{row.phase==='failed'&&<button type="button" disabled={disabled} onClick={()=>void run(row)}>{c.retry}</button>}<button type="button" disabled={row.phase==='finalizing'} onClick={()=>void cancel(row)}>{c.cancel}</button></div></div>)}
+ </section>;
+}

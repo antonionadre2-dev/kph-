@@ -1,10 +1,11 @@
+import {assertPhotoAccountActive} from './property-media-cleanup.ts';
 import crypto from 'node:crypto';
 import {validChatRuntimeMode} from './chat-production-config.ts';
 import express from 'express';
 import type {Request,RequestHandler} from 'express';
 import {Jimp,JimpMime} from 'jimp';
 import {DashboardError} from './dashboard-domain.ts';
-import {assertChatMediaConfig,CHAT_MEDIA_PREPARED_MAX_BYTES,signChatMediaToken,verifyChatMediaToken,type ChatMediaConfig,type ChatMediaObject,type ChatMediaReceiptClaims,type ChatMediaUploadClaims} from './chat-media-config.ts';
+import {assertChatMediaConfig,CHAT_MEDIA_MAX_BYTES,CHAT_MEDIA_PREPARED_MAX_BYTES,signChatMediaToken,verifyChatMediaToken,type ChatMediaConfig,type ChatMediaObject,type ChatMediaReceiptClaims,type ChatMediaUploadClaims} from './chat-media-config.ts';
 import type {ChatMediaManifest,ChatMediaStorage} from './chat-media-service.ts';
 import type {ChatStore} from './chat-store.ts';
 import {isStaffIdentity} from '../src/auth/access.ts';
@@ -20,7 +21,7 @@ function dimensions(data:Buffer):{width:number;height:number;format:'jpeg'|'png'
  throw new DashboardError('CHAT_MEDIA_FILE_INVALID',415);
 }
 export async function sanitizeChatMediaImage(data:Buffer,contentType:string){
- if(!Buffer.isBuffer(data)||!data.length||data.length>CHAT_MEDIA_PREPARED_MAX_BYTES)throw new DashboardError('CHAT_MEDIA_FILE_TOO_LARGE',413);
+ if(!Buffer.isBuffer(data)||!data.length||data.length>CHAT_MEDIA_MAX_BYTES)throw new DashboardError('CHAT_MEDIA_FILE_TOO_LARGE',413);
  const header=dimensions(data);if(!header.width||!header.height||header.width>2000||header.height>2000||header.width*header.height>4000000||contentType!==(header.format==='jpeg'?'image/jpeg':'image/png'))throw new DashboardError('CHAT_MEDIA_FILE_INVALID',415);
  try{
   const decoded=await Jimp.read(data);if(decoded.bitmap.width>2000||decoded.bitmap.height>2000||decoded.bitmap.width*decoded.bitmap.height>4000000||decoded.bitmap.data.length!==decoded.bitmap.width*decoded.bitmap.height*4)throw new Error();
@@ -40,7 +41,7 @@ export function createChatMediaIngestRoutes({getRuntime,getAuth,validCapture,clo
  getRuntime:()=>Promise<{mode:string;origin:string;config?:unknown;mediaConfig?:ChatMediaConfig|null;mediaStorage?:ChatMediaStorage|null;mediaStore?:Pick<ChatStore,'get'>|null}>;
  getAuth:()=>Promise<any>;validCapture:(request:Request,runtime:any)=>boolean;clock?:()=>number;
 }):RequestHandler {
- const raw=express.raw({type:()=>true,limit:CHAT_MEDIA_PREPARED_MAX_BYTES});
+ const raw=express.raw({type:()=>true,limit:CHAT_MEDIA_MAX_BYTES});
  return async(req,res,next)=>{
   if(req.path!==CHAT_MEDIA_INGEST_PATH)return next();res.set({'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow'});
   try{
@@ -55,12 +56,13 @@ export function createChatMediaIngestRoutes({getRuntime,getAuth,validCapture,clo
    const keys=['v','purpose','projectId','bucket','aud','origin','mediaId','ownerUid','conversationId','uploaderUid','nonce','objectPrefix','iat','exp','maxBytes'];
    if(Object.keys(claims).sort().join(',')!==keys.sort().join(',')||claims.projectId!==config.projectId||claims.bucket!==config.bucket||claims.aud!==config.origin||claims.origin!==config.origin||claims.uploaderUid!==identity.uid||claims.ownerUid!==claims.conversationId||!/^[A-Za-z0-9_-]{1,128}$/.test(claims.ownerUid)||!/^[a-f0-9]{32}$/.test(claims.mediaId)||!/^[A-Za-z0-9_-]{32}$/.test(claims.nonce)||claims.objectPrefix!==`chat/${claims.ownerUid}/${claims.mediaId}`||claims.maxBytes!==CHAT_MEDIA_PREPARED_MAX_BYTES)throw new DashboardError('CHAT_MEDIA_TOKEN_INVALID',403);
    if(claims.ownerUid!==identity.uid&&!isStaffIdentity({email:identity.email,emailVerified:true,admin:identity.admin}))throw new DashboardError('NOT_FOUND',404);
+   await assertPhotoAccountActive(store,identity.uid);await assertPhotoAccountActive(store,claims.ownerUid);
    const manifest=()=>store.get('kraken_chat_media',claims.mediaId) as Promise<ChatMediaManifest|null>;
    if(!validManifest(await manifest(),claims,clock(),config.isTest))throw new DashboardError('CHAT_MEDIA_RESERVATION_EXPIRED',409);
    const type=req.get('Content-Type')?.split(';')[0];if(!['image/jpeg','image/png'].includes(type||''))throw new DashboardError('CHAT_MEDIA_FILE_INVALID',415);
    await new Promise<void>((resolve,reject)=>raw(req,res,error=>error?reject(error):resolve()));
-   if(!Buffer.isBuffer(req.body)||req.body.length>CHAT_MEDIA_PREPARED_MAX_BYTES)throw new DashboardError('CHAT_MEDIA_FILE_TOO_LARGE',413);
-   const clean=await sanitizeChatMediaImage(req.body,type!);if(!validManifest(await manifest(),claims,clock(),config.isTest))throw new DashboardError('CHAT_MEDIA_RESERVATION_EXPIRED',409);
+   if(!Buffer.isBuffer(req.body)||req.body.length>CHAT_MEDIA_MAX_BYTES)throw new DashboardError('CHAT_MEDIA_FILE_TOO_LARGE',413);
+   const clean=await sanitizeChatMediaImage(req.body,type!);await assertPhotoAccountActive(store,identity.uid);await assertPhotoAccountActive(store,claims.ownerUid);if(!validManifest(await manifest(),claims,clock(),config.isTest))throw new DashboardError('CHAT_MEDIA_RESERVATION_EXPIRED',409);
    const objects:{}&Record<string,ChatMediaObject>={};
    for(const [name,filename]of[['full','full.jpg'],['thumbnail','thumb.jpg']] as const){const image=clean[name],path=claims.objectPrefix+'/'+filename,digest=sha(image.data),written=await storage.putClean(path,image.data,digest,claims.nonce);if(!hex.test(written.generation))throw new DashboardError('CHAT_MEDIA_OBJECT_INVALID',503);objects[name]={path,generation:written.generation,bytes:image.data.length,width:image.width,height:image.height,sha256:digest,mime:'image/jpeg'};}
    const current=await manifest(),matchesFinalized=!!current&&['ready','attached'].includes(current.state)&&(['full','thumbnail']as const).every(name=>current[name]?.generation===objects[name].generation&&current[name]?.sha256===objects[name].sha256);

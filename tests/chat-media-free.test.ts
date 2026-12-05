@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import express from 'express';
 import sharp from 'sharp';
 import {Jimp} from 'jimp';
-import {readChatMediaConfig,CHAT_MEDIA_PREPARED_MAX_BYTES,signChatMediaToken,verifyChatMediaToken} from '../server/chat-media-config.ts';
+import {readChatMediaConfig,CHAT_MEDIA_MAX_BYTES,CHAT_MEDIA_PREPARED_MAX_BYTES,signChatMediaToken,verifyChatMediaToken} from '../server/chat-media-config.ts';
 import {createChatSupabaseStorage} from '../server/chat-media-supabase.ts';
 import {createChatMediaIngestRoutes,sanitizeChatMediaImage,CHAT_MEDIA_INGEST_PATH} from '../server/chat-media-ingest.ts';
 
@@ -38,7 +38,7 @@ test('PNG transparency is flattened to white and oversized or forged formats fai
  await assert.rejects(sanitizeChatMediaImage(png,'image/jpeg'),{code:'CHAT_MEDIA_FILE_INVALID'});
  await assert.rejects(sanitizeChatMediaImage(Buffer.from('<svg></svg>'),'image/jpeg'),{code:'CHAT_MEDIA_FILE_INVALID'});
  await assert.rejects(sanitizeChatMediaImage(Buffer.from([0xff,0xd8,0xff,0xff,0xff,0xff,0xff]),'image/jpeg'),{code:'CHAT_MEDIA_FILE_INVALID'});
- await assert.rejects(sanitizeChatMediaImage(Buffer.alloc(CHAT_MEDIA_PREPARED_MAX_BYTES+1),'image/jpeg'),{code:'CHAT_MEDIA_FILE_TOO_LARGE'});
+ await assert.rejects(sanitizeChatMediaImage(Buffer.alloc(10*1024*1024+1),'image/jpeg'),{code:'CHAT_MEDIA_FILE_TOO_LARGE'});
  const huge=Buffer.from(png);huge.writeUInt32BE(100000,16);await assert.rejects(sanitizeChatMediaImage(huge,'image/png'),{code:'CHAT_MEDIA_FILE_INVALID'});
 });
 test('Supabase adapter uses only server apikey, checks private bucket and preserves immutable idempotent bytes',async()=>{
@@ -87,3 +87,5 @@ test('cancellation during ingest removes the late objects while a finalized sibl
   const response=await f.post(await jpeg());assert.equal(response.status,state==='deleted'?409:200);assert.equal(f.objects.size,state==='deleted'?0:2);
  }finally{await f.close();}}
 });
+
+test('server accepts a valid input above the prepared size but strips padding and keeps clean output bounded',async()=>{const original=await jpeg();const padded=Buffer.concat([original,Buffer.alloc(CHAT_MEDIA_PREPARED_MAX_BYTES)]);const cleaned=await sanitizeChatMediaImage(padded,'image/jpeg');assert.ok(cleaned.full.data.length<CHAT_MEDIA_PREPARED_MAX_BYTES);assert.ok(cleaned.thumbnail.width<=400);assert.equal((await sharp(cleaned.full.data).metadata()).exif,undefined);});

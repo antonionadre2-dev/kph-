@@ -10,6 +10,7 @@ import {adminCopy,adminServices} from '../adminCopy';
 import {useKrakenChat} from './ChatProvider';
 import {PrivateChatPhotos} from './PrivateChatPhotos';
 import {useChatPhotoUploads} from './useChatPhotoUploads';
+import {setDashboardUnsaved} from '../../../src/dashboard/unsaved';
 
 type Props={key?:string;onClose?:()=>void;embedded?:boolean;onInfo?:()=>void;informationOpen?:boolean};
 function Message({message,own,joinPrevious,joinNext,status,language,name,customerLabel,onReply,onCopy}:{message:ChatMessage;own:boolean;joinPrevious:boolean;joinNext:boolean;status?:string;language:string;name:string;customerLabel:string;onReply:(message:ChatMessage)=>void;onCopy:(text:string)=>void}){
@@ -36,6 +37,7 @@ export function ChatThread({onClose,embedded=false,onInfo,informationOpen=false}
  const t=(key:Parameters<typeof chatText>[1],values?:Record<string,string|number>)=>chatText(language,key,values),d=(key:DirectChatKey,values?:Record<string,string|number>)=>directChatText(language,key,values);
  const [text,setText]=useState(''),[reply,setReply]=useState<ChatMessage|null>(null),[loadingEarlier,setLoadingEarlier]=useState(false),[quickOpen,setQuickOpen]=useState(false),[photoOpen,setPhotoOpen]=useState(false),[notice,setNotice]=useState(''),[newMessages,setNewMessages]=useState(0);
  const uploads=useChatPhotoUploads(chat.client.media,chat.mediaLimits,chat.selected,chat.bookingId),galleryInput=useRef<HTMLInputElement>(null),cameraInput=useRef<HTMLInputElement>(null);
+ useEffect(()=>{const uid=chat.data.session.uid,source='chat:'+chat.selected;setDashboardUnsaved(uid,source,Boolean(text.trim()||uploads.rows.length||chat.pending.length));return()=>setDashboardUnsaved(uid,source,false);},[chat.data.session.uid,chat.selected,text,uploads.rows.length,chat.pending.length]);
  const p=(key:DirectChatKey)=>directChatText(active,key);
  const uploadError=(code:string)=>p(code==='CHAT_MEDIA_FILE_TYPE'?'photoFileType':code==='CHAT_MEDIA_FILE_SIZE'?'photoFileSize':code==='CHAT_MEDIA_FILE_LIMIT'?'photoFileLimit':code.includes('QUOTA')?'photoQuota':/PREPAR|IMAGE_/.test(code)?'photoPreparationFailed':'photoUploadFailed');
  const list=useRef<HTMLDivElement>(null),end=useRef<HTMLDivElement>(null),input=useRef<HTMLTextAreaElement>(null),quickButton=useRef<HTMLButtonElement>(null),previousConversation=useRef(chat.selected),lastCount=useRef(0),lastSequenceSeen=useRef(0),nearBottom=useRef(true),initialScrollDone=useRef(false),preserve=useRef<{height:number;top:number;firstSequence:number;finished:boolean;anchorId:string|null;anchorOffset:number}|null>(null),thread=useRef<HTMLElement>(null),followLatest=useRef<()=>void>(()=>{});

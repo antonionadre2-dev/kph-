@@ -1,4 +1,8 @@
+import {createDashboardAccountService} from './dashboard-account.ts';
+import {createAccountDeletionService,createFirestoreAccountDeletionState,firebaseSelfDelete,accountDeletionFirebaseKey} from './dashboard-account-deletion.ts';
+import {customerActionOwnerJob,eligibleCustomerActionOwner,customerActionOwnerEnvelope} from './booking-customer-action-email.ts';
 import crypto from 'node:crypto';
+import {runAccountMaintenance} from './account-maintenance.ts';
 import {createBookingReference} from './booking-reference.ts';
 import {normalizeLocalityLabel} from '../src/booking/postcodeLocation.ts';
 import {verifiedPayrexxMethods, paymentMethodsVerifiedAt} from '../src/config/payment-methods.ts';
@@ -126,6 +130,7 @@ export function createBookingService({store,tokenSecret,origin,mode='unconfigure
     if(!record)return false;
     if(job.kind==='urgent_payment_owner')return eligibleUrgentPaymentOwner(record,job);
     if(job.kind==='owner_request')return eligibleOwnerRequest(record,job);
+    if(job.kind==='customer_action_owner')return eligibleCustomerActionOwner(record,job);
     if(['payment_ready','payment_reminder'].includes(job.kind))return canCheckout(record)&&(!record.dashboard||(job.kind==='payment_ready'?record.dashboard.paymentReadyJobId===job.id:record.dashboard.reminderJobId===job.id))&&(!job.paymentDueAt||job.paymentDueAt===record.payment.paymentDueAt);
     if(job.kind==='extra_payment_ready')return usesFullPrepayment(record)&&record.payment.extraPayment?.status==='pending'&&!['cancelled','expired'].includes(record.status);
     if(job.kind==='receipt')return ['paid','test_paid'].includes(record.payment.status);
@@ -170,6 +175,7 @@ export function createBookingService({store,tokenSecret,origin,mode='unconfigure
     setCustomerAccessLink(value:(email:string,language:string)=>Promise<string>){createCustomerAccessLink=value;},
     setInvoiceIntegration(value:ReturnType<typeof createBookingInvoiceLifecycle>){invoiceIntegration=value;},
     setOwnerRequestPhotoHydrator(hydrator:NonNullable<typeof ownerRequestPhotoHydrator>){ownerRequestPhotoHydrator=hydrator;},
+    newCustomerActionOwnerJob(record:any,kind:'date_request'|'cancellation'){return urgentPaymentOwner?customerActionOwnerJob(record,kind,clock()):null;},
     newRequestOwnerJob(record:any){return urgentPaymentOwner?ownerRequestJob(record,clock()):null;},
     async dispatchNewRequestOwner(id:string){
       if(!urgentPaymentOwner)return;
@@ -510,8 +516,8 @@ export function createBookingService({store,tokenSecret,origin,mode='unconfigure
         if(job.kind==='customer_access' && ((!job.message&&job.accessProvider!=='firebase') || job.expiresAt<=clock())) {await store.finishMail(job.id,'cancelled',null);continue;}
         if(!eligibleNotification(record,job)){await store.finishMail(job.id,'cancelled',null);continue;}
         let ownerEnvelope:any;
-        if(job.kind==='urgent_payment_owner'||job.kind==='owner_request'){
-          try{ownerEnvelope=job.kind==='owner_request'?ownerRequestEnvelope(record,job,urgentPaymentOwner,origin,sender):urgentPaymentOwnerEnvelope(record,job,urgentPaymentOwner,origin,sender);}
+        if(job.kind==='urgent_payment_owner'||job.kind==='owner_request'||job.kind==='customer_action_owner'){
+          try{ownerEnvelope=job.kind==='customer_action_owner'?customerActionOwnerEnvelope(record,job,urgentPaymentOwner,origin,sender):job.kind==='owner_request'?ownerRequestEnvelope(record,job,urgentPaymentOwner,origin,sender):urgentPaymentOwnerEnvelope(record,job,urgentPaymentOwner,origin,sender);}
           catch{await store.finishMail(job.id,'failed',null,undefined,{code:job.kind==='owner_request'?'OWNER_REQUEST_NOTICE_NOT_CONFIGURED':'URGENT_OWNER_NOTICE_NOT_CONFIGURED'});continue;}
         }
         const recipient=ownerEnvelope?.to||job.email||record.customer.email;
@@ -589,7 +595,7 @@ export function createBookingService({store,tokenSecret,origin,mode='unconfigure
   return service;
 }
 
-interface Runtime { dashboard?:ReturnType<typeof createDashboardService>; bankPayments?:ReturnType<typeof createBookingBankPayments>; invoiceCash?:ReturnType<typeof createBookingInvoiceCash>; dashboardFailure?:ReturnType<typeof createDashboardFailureMonitor>; invoices?:ReturnType<typeof createBookingInvoicesService>; invoiceDocuments?:ReturnType<typeof createBookingInvoiceDocuments>; invoiceLifecycle?:ReturnType<typeof createBookingInvoiceLifecycle>; service:ReturnType<typeof createBookingService>|null; recovery:any; handleRecovery:any; store:BookingStore|null; auth:any; origin:string; mode:string; paymentReady:boolean; emailReady:boolean; customerAccess:boolean; secret:string; db?:import('firebase-admin/firestore').Firestore; sendEmail?:any; }
+interface Runtime { account?:ReturnType<typeof createDashboardAccountService>; accountDeletion?:ReturnType<typeof createAccountDeletionService>; accountDeletionState?:ReturnType<typeof createFirestoreAccountDeletionState>; dashboard?:ReturnType<typeof createDashboardService>; bankPayments?:ReturnType<typeof createBookingBankPayments>; invoiceCash?:ReturnType<typeof createBookingInvoiceCash>; dashboardFailure?:ReturnType<typeof createDashboardFailureMonitor>; invoices?:ReturnType<typeof createBookingInvoicesService>; invoiceDocuments?:ReturnType<typeof createBookingInvoiceDocuments>; invoiceLifecycle?:ReturnType<typeof createBookingInvoiceLifecycle>; service:ReturnType<typeof createBookingService>|null; recovery:any; handleRecovery:any; store:BookingStore|null; auth:any; origin:string; mode:string; paymentReady:boolean; emailReady:boolean; customerAccess:boolean; secret:string; db?:import('firebase-admin/firestore').Firestore; sendEmail?:any; }
 export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.now,schedulePaymentEmails,getIntakePhotoRuntime}:{env?:NodeJS.ProcessEnv;fetcher?:typeof fetch;clock?:()=>number;schedulePaymentEmails?:PaymentEmailScheduler;getIntakePhotoRuntime?:()=>Promise<{media?:any}>}={}) {
   let initialization:Promise<Runtime>|null=null;
   let operatorAuth:Promise<import('firebase-admin/auth').Auth>|null=null;
@@ -661,7 +667,12 @@ export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.
       const checkoutOrigins=paymentReady?[`https://${env.PAYREXX_INSTANCE}.payrexx.com`,`https://${env.PAYREXX_INSTANCE}.payrexx.ch`]:[];
       const dashboardStore=createDashboardStore(db);
       const dashboard=createDashboardService({store:dashboardStore,bookingService:service,bookingStore:store,origin,mode,paymentReady,emailReady,emailReplies:emailReady&&emailCollection.enabled,allowedCheckoutOrigins:checkoutOrigins,validateAppointment,validatePropertyLocality:createDashboardLocalityValidator({clock}),clock,invoicesEnabled:Boolean(invoices),onInvoiceConfirmed:invoiceLifecycle?.capture});
+      const accountDeletionKey=accountDeletionFirebaseKey(env,String(app.options?.projectId||''),origin);
+      const account=createDashboardAccountService({store:dashboardStore,mode,clock,deletionAvailable:Boolean(accountDeletionKey),resolveDeletion:uid=>accountDeletion.resolveStatus(uid)});
+      const accountDeletionState=createFirestoreAccountDeletionState(db);
+      const accountDeletion=createAccountDeletionService({store:dashboardStore,state:accountDeletionState,mode,clock,available:Boolean(accountDeletionKey),deleteIdentity:firebaseSelfDelete(accountDeletionKey||'',fetcher),getUser:async uid=>(await getOperatorAuth()).getUser(uid),removePhotos:getIntakePhotoRuntime?async input=>{const media=(await getIntakePhotoRuntime()).media;if(!media?.removeAccountPhotos)throw new BookingError('ACCOUNT_PHOTOS_UNAVAILABLE',503);return media.removeAccountPhotos(input);}:undefined});
       if(getIntakePhotoRuntime){
+        dashboard.setPropertyPhotoArchiver(async input=>{const media=(await getIntakePhotoRuntime()).media;if(!media?.archivePropertyPhotos)throw new BookingError('BOOKING_PHOTOS_UNAVAILABLE',503);return media.archivePropertyPhotos(input);});
         dashboard.setIntakePhotoSnapshotter(async input=>{
           const media=(await getIntakePhotoRuntime()).media;
           if(!media?.snapshotBookingPhotos)throw new BookingError('BOOKING_PHOTOS_UNAVAILABLE',503);
@@ -702,7 +713,7 @@ export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.
         return session&&remote?{rateKey:remote}:null;
       }}:{})});
       diagnostic('ready');
-      return {service,dashboard,bankPayments,invoiceCash,dashboardFailure,invoices,invoiceDocuments,invoiceLifecycle,recovery,store,auth,origin,mode,paymentReady,emailReady,customerAccess,handleRecovery,secret,db,sendEmail};
+      return {service,dashboard,account,accountDeletion,accountDeletionState,bankPayments,invoiceCash,dashboardFailure,invoices,invoiceDocuments,invoiceLifecycle,recovery,store,auth,origin,mode,paymentReady,emailReady,customerAccess,handleRecovery,secret,db,sendEmail};
     }catch(cause){diagnostic(phase,cause);return disabled;}
   })();
   const getOperatorAuth=()=>operatorAuth||=(async()=>{
@@ -739,6 +750,7 @@ export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.
         const booking=await runtime.service.runDue({limit:6,deadlineAt});
         const recovery=await runtime.recovery?.runDue({limit:6,deadlineAt})||{sent:0,cancelled:0,deferred:0,failed:0,unknown:0};
         await authEmail.runDue(5,deadlineAt);
+        await runAccountMaintenance(runtime);
         return res.json({booking:{sent:booking.sent,unknown:booking.unknown},recovery});
       }
       const runtime=await initialize();
@@ -883,7 +895,7 @@ export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.
       return res.json(await applyVerifiedSuppression({event,id,fingerprint:digest(req.body.toString('utf8')),domain,store:runtime.store,recovery:runtime.recovery,now:clock()}));
     }catch(cause){return res.status(cause instanceof BookingError?cause.status:503).json({code:cause instanceof BookingError?cause.code:'EMAIL_WEBHOOK_UNAVAILABLE'});}
   };
-  return {middleware:middleware as RequestHandler,webhook,emailWebhook,initialize,async runDue(){const runtime=await initialize();const deadlineAt=performance.now()+180000;await runtime.dashboard?.runEffects(3);const result={booking:await runtime.service?.runDue({limit:6,deadlineAt})||{disabled:true},recovery:await runtime.recovery?.runDue({limit:6,deadlineAt})||{disabled:true}};await authEmail.runDue(5,deadlineAt);return result;}};
+  return {middleware:middleware as RequestHandler,webhook,emailWebhook,initialize,async runDue(){const runtime=await initialize();const deadlineAt=performance.now()+180000;await runtime.dashboard?.runEffects(3);const result={booking:await runtime.service?.runDue({limit:6,deadlineAt})||{disabled:true},recovery:await runtime.recovery?.runDue({limit:6,deadlineAt})||{disabled:true}};await authEmail.runDue(5,deadlineAt);await runAccountMaintenance(runtime);return result;}};
 }
 
 function cookieSession(header:string,secret:string,now:number) {

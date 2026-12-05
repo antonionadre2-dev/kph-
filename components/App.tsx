@@ -5,6 +5,7 @@ import { toLegacyPath } from '../src/routing/site-paths';
 import { readPrivateCart, writePrivateCart } from '../src/booking/privateStorage';
 import Header from './Header';
 import ApprovedHome from './home/ApprovedHome';
+import SignedOutNotice from './account/SignedOutNotice';
 import ApprovedHeader from './home/ApprovedHeader';
 import { clientSeoState, protectPrivateHead, createClientSeoScheduler } from '../src/seo/client-state';
 import {AccountLocaleBoundary} from './account/AccountLocaleBoundary';
@@ -425,6 +426,7 @@ const App: React.FC = () => {
       
       {!isReviewPage && !isApprovedHome && !isAccountPage && <Header onNavigate={handleNavigate} currentPage={page as any} />}
       {isLocalSeo && <div className="kraken-home"><ApprovedHeader onNavigate={handleNavigate} page={page === 'tenancy-hub' ? 'moveout' : 'local'} /></div>}
+      {page==='home'&&<SignedOutNotice/>}
       {isAccountPage ? <AccountLocaleBoundary language={language}>{renderPage()}</AccountLocaleBoundary> : renderPage()}
       {page==='login'||page==='register' ? <MinimalAccountFooter/> : !isEmailActionPage && (page!=='dashboard'||dashboardReady) && <Footer onNavigate={handleNavigate} contactPage={page === 'kontakt'} />}
       {mounted && !isReviewPage && !isEmailActionPage && (

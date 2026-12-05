@@ -7,7 +7,7 @@ import { createEmailLinkLogin } from '../components/Auth.tsx';
 type Person = { uid: string };
 const deferred = <T>() => { let resolve!: (value: T) => void; let reject!: (error: unknown) => void; const promise = new Promise<T>((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
 const flush = () => new Promise<void>(resolve => setImmediate(resolve));
-function harness(resolve: (person: Person) => Promise<Person> = async person => person, load?: () => Promise<void>) {
+function harness(resolve: (person: Person) => Promise<Person> = async person => person, load?: () => Promise<void>, signOut?: () => Promise<void>) {
   const states: SessionState<Person>[] = [], observers = new Set<(person: Person | null) => void>();
   const sdk = { person: null as Person | null };
   let loads = 0, subscriptions = 0, signsOut = 0;
@@ -17,7 +17,7 @@ function harness(resolve: (person: Person) => Promise<Person> = async person => 
     current: sdk => sdk.person,
     resolve,
     subscribe: (_sdk, receive) => { subscriptions++; observers.add(receive); receive(sdk.person); return () => observers.delete(receive); },
-    signOut: async () => { signsOut++; emit(null); },
+    signOut: async () => { signsOut++; await signOut?.(); emit(null); },
     changed: state => states.push(state),
   });
   return { session, sdk, states, emit, observers, get loads() { return loads; }, get subscriptions() { return subscriptions; }, get signsOut() { return signsOut; } };
@@ -80,6 +80,45 @@ test('logout serializes behind an in-flight login and suppresses its stale compl
   assert.equal(h.sdk.person, null); assert.equal(h.signsOut, 1);
   assert.equal(h.states.filter(state => 'user' in state).at(-1)?.user, null);
   assert.equal(h.states.some(state => state.user?.uid === 'late-login'), false);
+  h.session.unmount();
+});
+
+test('a failed sign-out keeps the confirmed identity mounted and permits a later retry', async () => {
+  const gate = deferred<void>(); let fail = true;
+  const h = harness(undefined, undefined, async () => { if (fail) { await gate.promise; throw Error('offline'); } });
+  h.session.mount(); await h.session.start(); h.emit({ uid: 'customer' }); await flush();
+  const before = h.states.length, logout = h.session.logout(), rejected = assert.rejects(logout, /offline/);
+  await flush();
+  assert.equal(h.states.slice(before).some(state => state.user === null || state.loading === true), false);
+  gate.resolve(); await rejected; await flush();
+  assert.equal(h.sdk.person?.uid, 'customer');
+  assert.equal(h.states.filter(state => 'user' in state).at(-1)?.user?.uid, 'customer');
+  assert.equal(h.states.slice(before).some(state => state.user === null), false);
+  assert.equal(h.states.at(-1)?.loading, false);
+  fail = false; await h.session.logout(); await flush();
+  assert.equal(h.sdk.person, null); assert.equal(h.states.filter(state => 'user' in state).at(-1)?.user, null);
+  h.session.unmount();
+});
+
+test('failure loading sign-out preserves the existing identity and token observer', async () => {
+  let fail = false;
+  const h = harness(undefined, async () => { if (fail) throw Error('load unavailable'); });
+  h.session.mount(); await h.session.start(); h.emit({ uid: 'customer' }); await flush();
+  fail = true; await assert.rejects(h.session.logout(), /load unavailable/); await flush();
+  assert.equal(h.sdk.person?.uid, 'customer');
+  assert.equal(h.states.filter(state => 'user' in state).at(-1)?.user?.uid, 'customer');
+  fail = false; h.emit({ uid: 'other-customer' }); await flush();
+  assert.equal(h.states.filter(state => 'user' in state).at(-1)?.user?.uid, 'other-customer');
+  h.session.unmount();
+});
+
+test('if a rejecting sign-out did clear the SDK session, the UI reconciles that actual state', async () => {
+  let rejectSignOut!: () => Promise<void>;
+  const h = harness(undefined, undefined, () => rejectSignOut());
+  rejectSignOut = async () => { h.emit(null); throw Error('persistence unavailable'); };
+  h.session.mount(); await h.session.start(); h.emit({ uid: 'customer' }); await flush();
+  await assert.rejects(h.session.logout(), /persistence unavailable/); await flush();
+  assert.equal(h.sdk.person, null); assert.equal(h.states.filter(state => 'user' in state).at(-1)?.user, null);
   h.session.unmount();
 });
 

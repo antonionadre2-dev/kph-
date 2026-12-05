@@ -1,4 +1,4 @@
-import type { AdminAction, Booking, BookingRequest, Checkout, Customer, DashboardData, Gateway, Property, PropertyInput, Quote, QuoteInput } from './types';
+import type { AccountSettings, AccountDeletionResult, CustomerCancellationQuote, AdminAction, Booking, BookingRequest, Checkout, Customer, DashboardData, Gateway, Property, PropertyInput, Quote, QuoteInput } from './types';
 import { GatewayError, isCents } from './domain';
 
 export interface HttpGatewayOptions {
@@ -10,6 +10,8 @@ export interface HttpGatewayOptions {
   origin?: string;
   /** Solo desarrollo local explícito; nunca habilitar HTTP en un dominio público. */
   allowLoopbackHttp?: boolean;
+  /** Trusted fixture constructor option; never read from browser URL, request data or roles. */
+  expectedIsTest?: boolean;
   fetchImpl?: typeof fetch;
   getCsrfToken?: () => Promise<string | null>;
   /** Orígenes HTTPS exactos del checkout verificados en la configuración de producción. */
@@ -40,7 +42,10 @@ export function createHttpGateway(options: HttpGatewayOptions): Gateway {
   const rawOrigin = options.origin ?? (typeof window !== 'undefined' ? window.location.origin : '');
   let origin: URL;
   try { origin = new URL(rawOrigin); } catch { throw new GatewayError('INVALID_API_ORIGIN', 'Configura el origen HTTPS real de la aplicación.'); }
-  const explicitLoopback = options.allowLoopbackHttp === true && origin.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname);
+  const loopbackHost = ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname);
+  const explicitLoopback = options.allowLoopbackHttp === true && origin.protocol === 'http:' && loopbackHost;
+  const expectedIsTest=options.expectedIsTest===true;
+  if(options.expectedIsTest!==undefined&&typeof options.expectedIsTest!=='boolean')throw new GatewayError('INVALID_GATEWAY_CONFIG','A trusted response namespace must be a boolean.');
   if ((origin.protocol !== 'https:' && !explicitLoopback) || origin.username || origin.password || origin.pathname !== '/' || origin.search || origin.hash) {
     throw new GatewayError('HTTPS_REQUIRED', 'El modo conectado requiere un origen HTTPS exacto.');
   }
@@ -161,17 +166,18 @@ export function createHttpGateway(options: HttpGatewayOptions): Gateway {
     },
     async quote(input: QuoteInput) {
       const quote = await request<Quote>('/quotes', 'POST', input, newKey());
-      if (!quote || quote.isTest !== false || !record(quote.price) || quote.price.currency !== 'CHF' || !(quote.price.totalCents === null || isCents(quote.price.totalCents))) throw new GatewayError('INVALID_QUOTE_RESPONSE', 'El servidor no devolvió una cotización real válida.', 502);
+      if (!quote || quote.isTest !== expectedIsTest || !record(quote.price) || quote.price.currency !== 'CHF' || !(quote.price.totalCents === null || isCents(quote.price.totalCents))) throw new GatewayError('INVALID_QUOTE_RESPONSE', 'El servidor no devolvió una cotización real válida.', 502);
       return quote;
     },
     async requestBooking(input: BookingRequest, key) {
       const booking = await request<Booking>('/bookings', 'POST', input, key);
       assertBooking(booking);
+      if(booking.isTest!==expectedIsTest)throw new GatewayError('INVALID_BOOKING_RESPONSE','The booking response belongs to another environment.',502);
       return booking;
     },
     async checkout(bookingId, revision, key) {
       const checkout = await request<Checkout>(`/bookings/${pathId(bookingId)}/checkout`, 'POST', { expectedRevision: revision }, key, revision);
-      if (!checkout || checkout.isTest !== false || typeof checkout.message !== 'string' || !(checkout.url === null || typeof checkout.url === 'string')) throw new GatewayError('INVALID_CHECKOUT_RESPONSE', 'El servidor no confirmó un checkout real.', 502);
+      if (!checkout || checkout.isTest !== expectedIsTest || typeof checkout.message !== 'string' || !(checkout.url === null || typeof checkout.url === 'string')) throw new GatewayError('INVALID_CHECKOUT_RESPONSE', 'El servidor no confirmó un checkout real.', 502);
       if (checkout.url !== null) {
         let target: URL;
         try { target = new URL(checkout.url); } catch { throw new GatewayError('INVALID_CHECKOUT_URL', 'El enlace de pago no es válido.', 502); }
@@ -189,6 +195,12 @@ export function createHttpGateway(options: HttpGatewayOptions): Gateway {
     },
     async adminAction(bookingId: string, revision: number, action: AdminAction, key: string) { await request(`/admin/bookings/${pathId(bookingId)}/actions`, 'POST', { action, expectedRevision: revision }, key, revision); },
     async saveCustomerNote(id: string, expectedRevision: number, text: string, key: string) { await request(`/admin/customers/${pathId(id)}/notes`, 'PATCH', { text, expectedRevision }, key, expectedRevision); },
+    async cancellationQuote(id) { return request<CustomerCancellationQuote>(`/bookings/${pathId(id)}/cancellation-quote`); },
+    async cancelBooking(id, revision, input, key) { await request(`/bookings/${pathId(id)}/cancel`, 'POST', { ...input, expectedRevision: revision }, key, revision); },
+    async requestDateChange(id, revision, input, key) { await request(`/bookings/${pathId(id)}/date-requests`, 'POST', { ...input, expectedRevision: revision }, key, revision); },
+    async accountSettings() { return request<AccountSettings>('/account'); },
+    async updateAccountPreferences(expectedRevision, emailNotifications, key) { await request('/account/preferences','PATCH',{expectedRevision,emailNotifications},key,expectedRevision); },
+    async deleteAccount(expectedRevision, confirmed, key) { const result=await request<AccountDeletionResult>('/account/delete','POST',{expectedRevision,confirmed},key,expectedRevision); if(!result||!['deleted','cleanup_pending','verification_required','preparing','verification_pending'].includes(result.status)||result.uid!==options.expectedUid&&options.expectedUid)throw new GatewayError('INVALID_SERVER_DATA','Invalid account deletion confirmation.',502); return result; },
     async signOut() { await options.signOut(); unresolvedKeys.clear(); },
   };
 }

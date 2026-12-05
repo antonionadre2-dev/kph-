@@ -1,3 +1,4 @@
+import {ACCOUNT_DELETIONS,accountUnavailable} from './dashboard-account.ts';
 import crypto from 'node:crypto';
 import type {Firestore} from 'firebase-admin/firestore';
 import {DashboardError,canonicalHash} from './dashboard-domain.ts';
@@ -7,7 +8,7 @@ export const DASHBOARD_COLLECTIONS={profiles:'kraken_dashboard_profiles',propert
 const clean=(v:any)=>JSON.parse(JSON.stringify(v));
 const PROFILE_FIELDS=['name','phone','locale','onboarding'];
 const PROPERTY_FIELDS=['id','ownerId','name','type','street','number','postalCode','city','rooms','areaM2','bathrooms','floor','elevator','fragranceFree','pets','notes','favoriteService','archived','revision','snapshotIncomplete'];
-export const CUSTOMER_BOOKING_FIELDS=['intakeSnapshot','customer.name','customer.email','customer.phone','bookingId','reference','ownerUid','selection','customer.address','customer.postalCode','customer.city','dashboard.service','dashboard.propertySnapshot','dashboard.scopeSnapshot','dashboard.price','dashboard.confirmedPrice','dashboard.requestedStart','dashboard.proposal.start','dashboard.requiresCustomerAcceptance','dashboard.locale','dashboard.refundRequest.status','dashboard.isTest','originalQuote.totalCents','originalQuote.pricingVersion','quote.totalCents','quote.pricingVersion','payment.status','payment.amountPaidCents','payment.refundedCents','payment.transactionId','payment.totalDueCents','payment.model','payment.refunds','payment.billingMode','payment.billingPeriod','payment.paymentDueAt','payment.immediatePayment','payment.deadlineRule','checkout.status','status','scheduling','dashboardExecution.startedAt','workSettlement.finalTotalCents','confirmedAt','cancelledAt','termsVersion','termsAcceptance.acceptedAt','termsAcceptedAt','createdAt','revision','isTest','mode','language'];
+export const CUSTOMER_BOOKING_FIELDS=['intakeSnapshot','customer.name','customer.email','customer.phone','bookingId','reference','ownerUid','selection','customer.address','customer.postalCode','customer.city','dashboard.customerDateRequest','dashboard.customerCancellation','dashboard.service','dashboard.propertySnapshot','dashboard.scopeSnapshot','dashboard.price','dashboard.confirmedPrice','dashboard.requestedStart','dashboard.proposal.start','dashboard.requiresCustomerAcceptance','dashboard.locale','dashboard.refundRequest.status','dashboard.isTest','originalQuote.totalCents','originalQuote.pricingVersion','quote.totalCents','quote.pricingVersion','payment.status','payment.amountPaidCents','payment.refundedCents','payment.transactionId','payment.totalDueCents','payment.model','payment.refunds','payment.billingMode','payment.billingPeriod','payment.paymentDueAt','payment.immediatePayment','payment.deadlineRule','checkout.status','status','scheduling','dashboardExecution.startedAt','workSettlement.finalTotalCents','confirmedAt','cancelledAt','termsVersion','termsAcceptance.acceptedAt','termsAcceptedAt','createdAt','revision','isTest','mode','language'];
 const MESSAGE_FIELDS=['id','bookingId','author','text','createdAt','delivery','locale','mailJobId'];
 const AUDIT_FIELDS=['id','bookingId','action','createdAt','actor','actorName','isTest'];
 const MAIL_FIELDS=['id','bookingId','kind','audience','status','providerId','actorName','createdAt','preparedAt','sentAt','delivery.state','delivery.at','notification.languageSnapshot.language','notification.templateId'];
@@ -73,6 +74,7 @@ export function createDashboardStore(db:Firestore){
    for(const batch of batches(ids,100))linked.push(...await db.runTransaction(async native=>{
     const refs=batch.map(id=>collection(DASHBOARD_COLLECTIONS.bookings).doc(id)),auditIds=batch.map(id=>crypto.createHash('sha256').update(`guest-account-link:${id}:${owner.uid}`).digest('hex'));
     const auditRefs=auditIds.map(id=>collection(DASHBOARD_COLLECTIONS.audit).doc(id));
+    if(accountUnavailable((await native.get(collection(ACCOUNT_DELETIONS).doc(owner.uid))).data()))throw new DashboardError('ACCOUNT_UNAVAILABLE',401);
     const [records,audits]=await Promise.all([
      typeof native.getAll==='function'?native.getAll(...refs,{fieldMask:[...CUSTOMER_BOOKING_FIELDS,'customer.email','accountLink']}):Promise.all(refs.map(ref=>native.get(ref))),
      typeof native.getAll==='function'?native.getAll(...auditRefs,{fieldMask:['id']}):Promise.all(auditRefs.map(ref=>native.get(ref))),
@@ -97,6 +99,7 @@ export function createDashboardStore(db:Firestore){
   async transact(actor:string,operation:string,key:string,payload:any,work:(tx:any)=>Promise<any>){
    const operationId=crypto.createHash('sha256').update(`${actor}\n${operation}\n${key}`).digest('hex'),fingerprint=canonicalHash(payload),ref=collection(DASHBOARD_COLLECTIONS.operations).doc(operationId);
    return db.runTransaction(async native=>{
+    if(operation!=='account:delete'&&accountUnavailable((await native.get(collection(ACCOUNT_DELETIONS).doc(actor))).data()))throw new DashboardError('ACCOUNT_UNAVAILABLE',401);
     const previous=(await native.get(ref)).data();
     if(previous){if(previous.fingerprint!==fingerprint)throw new DashboardError('IDEMPOTENCY_MISMATCH',409);return{replay:true,data:previous.result,effect:previous.effect||null,operationId};}
     const writes:any[]=[];

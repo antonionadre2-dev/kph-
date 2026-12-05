@@ -1,3 +1,5 @@
+import {assertAccountAvailable} from './dashboard-account.ts';
+import {customerBooking,customerCancellationQuote} from './dashboard-customer-actions.ts';
 import crypto from 'node:crypto';
 import {createBookingReference} from './booking-reference.ts';
 import {normalizeLocalityLabel} from '../src/booking/postcodeLocation.ts';
@@ -69,13 +71,17 @@ export function createDashboardService({store,bookingService,bookingStore,origin
   if(current?.id!==effectId||current.effectAttempt!==attempt||!['processing','unknown'].includes(current.status))return row;
   return{...row,dashboard:{...row.dashboard,refundRequest:{...current,status,updatedAt:clock()}}};
  });
- let intakePhotoSnapshotter:((input:{record:any;actor:DashboardActor;propertyId:string})=>Promise<Array<{id:string;width:number;height:number}>>)|null=null;
+ let propertyPhotoArchiver:((input:{propertyId:string;ownerUid:string})=>Promise<{remaining:number}>)|null=null;
+ let intakePhotoSnapshotter:((input:{record:any;actor:DashboardActor;propertyId:string;photoIds?:string[]})=>Promise<Array<{id:string;width:number;height:number}>>)|null=null;
  const service={
   capabilities,
+  setPropertyPhotoArchiver(archiver:NonNullable<typeof propertyPhotoArchiver>){propertyPhotoArchiver=archiver;},
+  async cleanupArchivedProperties(limit=3){if(!propertyPhotoArchiver)return{processed:0};const rows=(await store.list(C.properties,'mediaCleanupPending',true)).slice(0,limit);for(const row of rows){try{const result=await propertyPhotoArchiver({propertyId:row.id,ownerUid:row.ownerId});if(result.remaining===0)await store.transact(row.ownerId,'property:media-cleanup',`${row.id}:${row.revision}`,{},async tx=>{const current=await tx.get(C.properties,row.id);if(current?.archived)tx.set(C.properties,row.id,{...current,mediaCleanupPending:false});return{data:null};});}catch{/* Durable marker is retried by maintenance. */}}return{processed:rows.length};},
   setIntakePhotoSnapshotter(snapshotter:NonNullable<typeof intakePhotoSnapshotter>){intakePhotoSnapshotter=snapshotter;},
   async load(actor:DashboardActor,options:CustomerDashboardLoadOptions={}):Promise<DashboardData>{
    if(!actor.verified)throw new DashboardError('EMAIL_VERIFICATION_REQUIRED',403);
-   if(!actor.admin)return loadCustomerDashboard({actor,store,mode,capabilities,clock,options});
+   const accountIntent=await assertAccountAvailable(store,actor.uid,true);
+   if(!actor.admin)return loadCustomerDashboard({actor,store,mode,capabilities,clock,options:accountIntent?{...options,confirmGuestIdentity:undefined}:options});
    const [profile,properties,records,messages,events,profiles,contacts,conversations,customerNotes]=await Promise.all([
     store.get(C.profiles,actor.uid),store.list(C.properties,actor.admin?undefined:'ownerId',actor.uid),store.list(C.bookings,actor.admin?undefined:'ownerUid',actor.uid),
     store.list(C.messages,actor.admin?undefined:'ownerUid',actor.uid),store.list(C.audit,actor.admin?undefined:'ownerUid',actor.uid),actor.admin?store.list(C.profiles):Promise.resolve([]),actor.admin?store.listContactEnquiries():Promise.resolve([]),typeof store.adminConversations==='function'?store.adminConversations().catch(()=>null):Promise.resolve(null),typeof store.adminCustomerNotes==='function'?store.adminCustomerNotes():Promise.resolve([])]);
@@ -140,9 +146,9 @@ export function createDashboardService({store,bookingService,bookingStore,origin
    if(!archive&&!actor.admin&&validatePropertyLocality)await validatePropertyLocality(value.postalCode as string,value.city as string);
    return store.transact(actor.uid,id?`property:${id}:${archive?'archive':'edit'}`:'property:create',key,{input:archive?null:input,id,expected,archive},async tx=>{
     let next:any;
-    if(id){const row=own(await tx.get(C.properties,id),actor,'ownerId');if(row.ownerId!==actor.uid)throw new DashboardError('NOT_FOUND',404);rev(row,expected!);if(row.archived)throw new DashboardError('PROPERTY_ARCHIVED',409);next={...row,...(archive?{archived:true}:value),revision:row.revision+1};}
+    if(id){const row=own(await tx.get(C.properties,id),actor,'ownerId');if(row.ownerId!==actor.uid)throw new DashboardError('NOT_FOUND',404);rev(row,expected!);if(row.archived)throw new DashboardError('PROPERTY_ARCHIVED',409);next={...row,...(archive?{archived:true,mediaCleanupPending:true}:value),revision:row.revision+1};}
     else next={...value,id:propertyId,ownerId:actor.uid,archived:false,revision:1};
-    tx.set(C.properties,propertyId,next);return{data:archive?null:next};
+    tx.set(C.properties,propertyId,next);return{data:archive?null:next,...(archive?{effect:{kind:'property_archive',propertyId,ownerUid:actor.uid}}:{})};
    });
   },
   async profile(actor:DashboardActor,key:string,input:any){
@@ -164,7 +170,7 @@ export function createDashboardService({store,bookingService,bookingStore,origin
    }
    only(input,['name','phone','locale']);const value={name:text(input.name,120,2),phone:text(input.phone,40),locale:locale(input.locale)};
    if(value.phone&&!/^\+?[0-9 ()-]{7,40}$/.test(value.phone))throw new DashboardError('INVALID_PHONE');
-   return store.transact(actor.uid,'profile:update',key,input,async tx=>{const old=await tx.get(C.profiles,actor.uid);tx.set(C.profiles,actor.uid,{id:actor.uid,email:actor.email,...value,...(old?.onboarding!==undefined?{onboarding:dashboardOnboarding(old.onboarding)}:{}),isTest:mode==='test',revision:(old?.revision||0)+1});return{data:null};});
+   return store.transact(actor.uid,'profile:update',key,input,async tx=>{const old=await tx.get(C.profiles,actor.uid);tx.set(C.profiles,actor.uid,{...old,id:actor.uid,email:actor.email,...value,...(old?.onboarding!==undefined?{onboarding:dashboardOnboarding(old.onboarding)}:{}),isTest:mode==='test',revision:(old?.revision||0)+1});return{data:null};});
   },
   async quote(actor:DashboardActor,key:string,input:any){
    const value=quoteInput(input),id=uidId();
@@ -176,7 +182,7 @@ export function createDashboardService({store,bookingService,bookingStore,origin
    });
   },
   async request(actor:DashboardActor,key:string,input:any){
-   only(input,['propertyId','service','scope','locale','quoteId','requestedStart','termsVersion','acceptTerms']);const value=quoteInput({propertyId:input.propertyId,service:input.service,scope:input.scope,locale:input.locale});
+   only(input,['propertyId','service','scope','locale','quoteId','requestedStart','termsVersion','acceptTerms','photoIds']);if(input.photoIds!==undefined&&(!Array.isArray(input.photoIds)||input.photoIds.length>12||new Set(input.photoIds).size!==input.photoIds.length||input.photoIds.some((id:any)=>typeof id!=='string'||!/^[a-f0-9]{32}$/.test(id))))throw new DashboardError('INVALID_PHOTO_SELECTION');const value=quoteInput({propertyId:input.propertyId,service:input.service,scope:input.scope,locale:input.locale});
    // Media copies use a stable ID before the final transaction. Existing
    // replays do not re-read a home that may since have changed or been archived.
    const id=canonicalHash({actor:actor.uid,key,operation:'booking-intake:v1'}).slice(0,36);
@@ -194,7 +200,7 @@ export function createDashboardService({store,bookingService,bookingStore,origin
     if(!actor.admin&&!['00','30'].includes(start.time.slice(3)))throw new DashboardError('INVALID_DATE');
     if(!profile?.phone||!/^\+?[0-9 ()-]{7,40}$/.test(profile.phone))throw new DashboardError('PROFILE_PHONE_REQUIRED',409);
     text(profile.name||actor.name,120,2);
-    photos=await intakePhotoSnapshotter({record:{bookingId:id,ownerUid:actor.uid,mode,createdAt:clock()},actor,propertyId:value.propertyId});
+    photos=await intakePhotoSnapshotter({record:{bookingId:id,ownerUid:actor.uid,mode,createdAt:clock()},actor,propertyId:value.propertyId,...(input.photoIds!==undefined?{photoIds:input.photoIds}:{})});
    }
    const existing=(await store.list(C.bookings,'customer.email',actor.email)).filter((record:any)=>record.mode===mode).length;
    return store.transact(actor.uid,'booking:request',key,input,async tx=>{
@@ -212,6 +218,31 @@ export function createDashboardService({store,bookingService,bookingStore,origin
     tx.create(C.bookings,id,r);const job=mail(tx,r,'request','request_received',`${id}:requested:1`,`${id}:request:1`);
     const ownerJob=bookingService.newRequestOwnerJob?.(r);if(ownerJob)tx.create(C.mail,digest(ownerJob.id),ownerJob);
     audit(tx,actor,r,'requested');return{data:bookingDTO(r),effect:{kind:'mail',bookingId:id,jobId:job}};
+   });
+  },
+  async cancellationQuote(actor:DashboardActor,id:string){return customerCancellationQuote(customerBooking(await store.get(C.bookings,id),actor,mode),clock());},
+  async cancelBooking(actor:DashboardActor,id:string,expected:number,key:string,input:any){
+   only(input,['quoteId','confirmed','reason']);if(input.confirmed!==true||typeof input.quoteId!=='string')throw new DashboardError('CONFIRMATION_REQUIRED');const reason=text(input.reason||'',2000);
+   return store.transact(actor.uid,`booking:${id}:customer-cancel`,key,{expected,input},async tx=>{
+    const record=customerBooking(await tx.get(C.bookings,id),actor,mode);rev(record,expected);const quote=customerCancellationQuote(record,clock());
+    if(!quote.eligible)throw new DashboardError(quote.reason||'CANCELLATION_NOT_ALLOWED',409);
+    if(quote.quoteId!==input.quoteId)throw new DashboardError('CANCELLATION_QUOTE_CHANGED',409);
+    const action={quote,reason,createdAt:new Date(clock()).toISOString(),revision:record.revision+1};
+    const next={...record,status:'cancelled',cancelledAt:clock(),cancelledBy:actor.uid,cancellationReason:reason,revision:record.revision+1,scheduling:{...record.scheduling,status:'cancelled'},dashboard:{...record.dashboard,customerCancellation:action}};
+    tx.set(C.bookings,id,next);audit(tx,actor,next,'cancelled');const jobId=mail(tx,next,'cancellation','cancellation_confirmed',`${id}:customer-cancel:${next.revision}`);
+    const owner=bookingService.newCustomerActionOwnerJob?.(next,'cancellation');if(owner)tx.create(C.mail,digest(owner.id),owner);
+    return{data:null,effect:{kind:'cancelled',bookingId:id,jobId,ownerJobId:owner?.id||null}};
+   });
+  },
+  async requestDateChange(actor:DashboardActor,id:string,expected:number,key:string,input:any){
+   only(input,['requestedStart','note']);const requested=isoStart(input.requestedStart,clock(),validateAppointment);if(!['00','30'].includes(requested.time.slice(3)))throw new DashboardError('INVALID_DATE');const note=text(input.note||'',2000);
+   return store.transact(actor.uid,`booking:${id}:date-request`,key,{expected,input},async tx=>{
+    const record=customerBooking(await tx.get(C.bookings,id),actor,mode);rev(record,expected);
+    if(!usesFullPrepayment(record)||['cancelled','completed','in_progress'].includes(record.status)||record.dashboardExecution?.startedAt)throw new DashboardError('DATE_REQUEST_NOT_ALLOWED',409);
+    const action={requestedStart:requested.start,note,createdAt:new Date(clock()).toISOString(),status:'requested',revision:record.revision+1};
+    const next={...record,revision:record.revision+1,dashboard:{...record.dashboard,customerDateRequest:action}};tx.set(C.bookings,id,next);audit(tx,actor,next,'date_change_requested');
+    const owner=bookingService.newCustomerActionOwnerJob?.(next,'date_request');if(owner)tx.create(C.mail,digest(owner.id),owner);
+    return{data:null,effect:{kind:'customer_date_request',bookingId:id,ownerJobId:owner?.id||null}};
    });
   },
   async admin(actor:DashboardActor,id:string,expected:number,key:string,action:any){
@@ -335,6 +366,7 @@ export function createDashboardService({store,bookingService,bookingStore,origin
   },
   async after(effect:any){
    if(!effect)return;
+   if(effect.kind==='property_archive'){await service.cleanupArchivedProperties();return;}
    if(effect.kind==='confirmed'&&onInvoiceConfirmed){try{await onInvoiceConfirmed(effect.bookingId,effect.revision);}catch{console.warn('[booking:invoice]',{phase:'confirmation_pending'});}}
    const jobId=effect.kind==='confirmed'?`${effect.bookingId}:payment-ready:${effect.revision}`:effect.jobId;
    try{
@@ -344,7 +376,7 @@ export function createDashboardService({store,bookingService,bookingStore,origin
     // A reminder-provider failure must not postpone the already committed customer message.
     // The exact durable job and its original provider key also make replay safe.
     try{if(jobId)await bookingService.runDue({jobId,limit:1});}
-    finally{if(effect.kind==='mail'&&jobId===`${effect.bookingId}:request:1`)await bookingService.dispatchNewRequestOwner?.(effect.bookingId);}
+    finally{if(effect.ownerJobId)await bookingService.runDue({jobId:effect.ownerJobId,limit:1});if(effect.kind==='mail'&&jobId===`${effect.bookingId}:request:1`)await bookingService.dispatchNewRequestOwner?.(effect.bookingId);}
    }
   },
   async runEffects(limit=5){const pending=(await Promise.all(['queued','processing','unknown'].map(status=>store.list(C.effects,'status',status)).concat(['processing','unknown'].map(status=>store.list(C.effects,'result.status',status))))).flat();const jobs=[...new Map(pending.map((job:any)=>[job.id,job])).values()].filter((job:any)=>job.kind==='refund'&&(job.status!=='done'||job.result?.status!=='verified')).slice(0,Math.max(0,Math.min(10,limit)));for(const job of jobs)if(job.kind==='refund')await service.dispatchEffect(job.id);return{processed:jobs.filter((j:any)=>j.kind==='refund').length};},

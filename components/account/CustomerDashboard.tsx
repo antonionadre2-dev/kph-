@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import type { Booking, BookingRequest, Customer, Locale, PageProps, Property, PropertyInput, Quote, Scope, ServiceId } from '../../src/dashboard/types';
+import type { Booking, BookingRequest, Locale, PageProps, Property, PropertyInput, Quote, Scope, ServiceId } from '../../src/dashboard/types';
 import { canPay, GatewayError, validateProperty } from '../../src/dashboard/domain';
 import { Empty, ErrorText, FormField, Icon, Money, dateLabel } from './ui';
 import Modal from './CustomerModal';
@@ -14,14 +14,19 @@ import { getRegularMinimumHours, PRICING_LIMITS, pricingConfig, type BookingSele
 import { customerText, customerServiceLabels, customerExtraLabel, customerError, type CustomerTranslator } from './customerCopy';
 import { myKrakenName } from '../../src/account/brand';
 import { clearRegistrationDraft, readRegistrationDraft } from '../../src/account/registration-draft';
-import {ChatEntry,ChatPreferences,useKrakenChat} from './chat/ChatProvider';
+import {ChatEntry,useKrakenChat} from './chat/ChatProvider';
 import {chatLocale} from '../../src/chat/copy';
+import {phase4Text} from './phase4-copy';
+import CustomerCancellation from './CustomerCancellation';
+import CustomerAccountSettings from './CustomerAccountSettings';
+import CustomerBookingProgress,{customerProgressState} from './CustomerBookingProgress';
+import {setDashboardUnsaved} from '../../src/dashboard/unsaved';
+import {readCustomerRequestDraft,saveCustomerRequestDraft,clearCustomerRequestDraft,type CustomerRequestDraftSeed} from '../../src/dashboard/request-draft';
+import {PrivateChatPhotos} from './chat/PrivateChatPhotos';
+import PropertyPhotos from './PropertyPhotos';
+import type {ChatPhotoReference} from '../../src/chat/types';
 import { onlineCheckoutOffered } from '../../src/config/payment-methods';
 const SERVICES: ServiceId[] = ['windows', 'regular', 'deep', 'moveout', 'construction', 'moving'];
-const LANGUAGES: Array<[
-    Locale,
-    string
-]> = [['es', 'Español'], ['de', 'Deutsch'], ['en', 'English'], ['fr', 'Français'], ['it', 'Italiano'], ['pt', 'Português']];
 const EMPTY_SCOPE: Scope = { extras: [], notes: '' };
 function errorMessage(error: unknown, t: CustomerTranslator): string { return customerError(error, t); }
 function actionKey(keys: Map<string, string>, payload: unknown): string {
@@ -74,14 +79,7 @@ function CustomerPrice({cents}:{cents:number|null}) {
     const {language}=useTranslation();
     return cents===null?<span className="customer-price-pending">{customerText(language,'Kraken confirmará el precio')}</span>:<Money cents={cents}/>;
 }
-interface WizardSeed {
-    propertyId?: string;
-    service?: ServiceId;
-    scope?: Scope;
-    locale?: Locale;
-    date?: string;
-    time?: string;
-}
+type WizardSeed=CustomerRequestDraftSeed;
 type CustomerDialog = {
     kind: 'property';
     property?: Property;
@@ -118,6 +116,8 @@ export default function CustomerDashboard({ data, gateway, tab, onTabChange, ref
         .sort((a, b) => new Date(b.confirmedStart ?? b.requestedStart).getTime() - new Date(a.confirmedStart ?? a.requestedStart).getTime())[0];
     const [dialog, setDialog] = useState<CustomerDialog>(null);
     const [pageError, setPageError] = useState('');
+    const [requestDraft,setRequestDraft]=useState<WizardSeed|null>(null);
+    useEffect(()=>{setRequestDraft(readCustomerRequestDraft(data.session.uid,activeProperties.map(property=>property.id)));},[data.session.uid,activeProperties.map(property=>property.id).join('|')]);
     const [bookingFilter, setBookingFilter] = useState<'all' | 'active' | 'completed' | 'cancelled'>('all');
     const [archiveBusy, setArchiveBusy] = useState(false);
     const [archiveError, setArchiveError] = useState('');
@@ -146,7 +146,8 @@ export default function CustomerDashboard({ data, gateway, tab, onTabChange, ref
             return;
         }
         const chosen=property??(activeProperties.length===1?activeProperties[0]:undefined);
-        setDialog({ kind: 'wizard', seed: { propertyId: chosen?.id, service: chosen?.favoriteService } });
+        const saved=!property?readCustomerRequestDraft(data.session.uid,activeProperties.map(item=>item.id)):null;
+        setDialog({kind:'wizard',seed:saved||{propertyId:chosen?.id,service:chosen?.favoriteService}});
     }
     function openBooking(booking: Booking) { setDialog({ kind: 'booking', id: booking.id, fallback: booking }); }
     useEffect(() => {
@@ -186,6 +187,7 @@ export default function CustomerDashboard({ data, gateway, tab, onTabChange, ref
       <h3>{property.name}</h3><p>{property.city} · {property.type === 'apartment' ? t("Apartamento") : t("Casa")}</p>
       {property.snapshotIncomplete ? <p className="customer-property-facts">{t('Características pendientes de completar.')}</p> : <p className="customer-property-facts"><span><Icon name="bed" size={17}/>{property.rooms.toLocaleString(language)}{" " + t("habitaciones")}</span><span><Icon name="layers" size={17}/>{property.areaM2} m²</span><span><Icon name="bath" size={17}/>{property.bathrooms} {property.bathrooms === 1 ? t("ba\u00F1o") : t("ba\u00F1os")}</span></p>}
       <div className="customer-property-tags"><span><Icon name={property.favoriteService} size={15}/>{SERVICE_LABELS[property.favoriteService]}</span>{property.fragranceFree && <span><Icon name="leaf" size={15}/>{t("Sin perfumes")}</span>}{property.pets && <span>{t("Con mascotas")}</span>}</div>
+      {tab==='properties'&&<PropertyPhotos propertyId={property.id} language={language}/>}
       <div className="customer-property-actions"><button className="button" onClick={() => startRequest(property)}><Icon name="home" size={18}/>{t("Usar esta vivienda")}</button><button className="button secondary" onClick={() => setDialog({ kind: 'property', property })}><Icon name="edit" size={17}/>{t("Editar")}</button>{tab === 'properties' && <button className="icon-button" aria-label={t('Archivar {name}', { name: property.name })} onClick={() => { setArchiveError(''); setDialog({ kind: 'archive', property }); }}><Icon name="trash" size={18}/></button>}</div>
     </div>
   </article>;
@@ -198,6 +200,7 @@ export default function CustomerDashboard({ data, gateway, tab, onTabChange, ref
         <div><p className="customer-eyebrow">{t("Hola,") + " "}{customer?.name ?? data.session.name}</p><h1>{t("Tu hogar, ya preparado.")}</h1><p>{t("Tus datos guardados. Tu pr\u00F3xima solicitud, m\u00E1s f\u00E1cil.")}</p><button className="button" data-kraken-tour="new-request" onClick={() => startRequest()}><Icon name="plus"/>{t("Solicitar un servicio")}</button></div>
         <div className="customer-hero-art" aria-hidden="true"><span className="customer-mint-wave"/><img src="/dashboard-approved/kai-compact.webp" alt="" width="320" height="320" decoding="async"/></div>
       </section>
+      {requestDraft&&<p className="customer-request-draft"><span>{phase4Text(language,'draftAvailable')}</span><button type="button" className="button secondary" onClick={()=>setDialog({kind:'wizard',seed:requestDraft})}>{phase4Text(language,'resumeDraft')}</button></p>}
       <div className="customer-overview-grid">
         <section className="card customer-next-service"><div className="section-heading"><span className="icon-tile mint"><Icon name="calendar"/></span><h2>{t("Pr\u00F3ximo servicio")}</h2></div>
           {upcoming ? <div className="customer-next-body"><span className="customer-service-illustration"><Icon name={upcoming.service} size={47}/></span><div><h3>{SERVICE_LABELS[upcoming.service]}</h3><p>{upcoming.propertySnapshot.name} · {upcoming.propertySnapshot.city}</p><p className="customer-icon-line"><Icon name="calendar" size={17}/>{t(bookingDate(upcoming).label)}: {dateLabel(bookingDate(upcoming).start, language)}</p><CustomerStatus booking={upcoming}/><p className="muted customer-small">{upcoming.status === 'requested' ? t("Kraken revisar\u00E1 el alcance y confirmar\u00E1 la fecha.") : upcoming.requiresCustomerAcceptance ? t("Tienes una propuesta pendiente de aceptar.") : t("Consulta el estado y todos los detalles de tu solicitud.")}</p></div><button className="customer-text-link" onClick={() => openBooking(upcoming)}>{t("Ver solicitud") + " "}<Icon name="right" size={18}/></button></div>
@@ -226,26 +229,27 @@ export default function CustomerDashboard({ data, gateway, tab, onTabChange, ref
 
     {tab === 'account' && <>
       <header className="customer-page-heading" data-kraken-tour="account"><div><p className="customer-eyebrow">{t("Tu informaci\u00F3n")}</p><h1>{t("Mi cuenta")}</h1><p>{t("Mant\u00E9n tus datos de contacto al d\u00EDa.")}</p></div></header>
-      <ProfileForm customer={customer ?? { id: data.session.uid, name: data.session.name, email: data.session.email, phone: '', locale: data.session.locale, isTest: false }} gateway={gateway} onSaved={async () => { notify(t("Perfil actualizado.")); await refreshAfterMutation(); }}/>
-      <ChatPreferences/><section className="card customer-account-help"><h2>{t("\u00BFNecesito una cuenta para pedir un servicio?")}</h2><p>{t("Este panel utiliza una cuenta para guardar viviendas e historial. La") + " "}<a href={quoteUrl}>{t("calculadora p\u00FAblica")}</a>{" " + t("permite continuar como invitado.")}</p><p className="muted">{t("Cambiar el idioma preferido guarda tu elecci\u00F3n para las comunicaciones. La interfaz conserva el idioma elegido en la web.")}</p></section>
+      <CustomerAccountSettings customer={customer ?? {id:data.session.uid,name:data.session.name,email:data.session.email,phone:'',locale:data.session.locale,isTest:false}} data={data} gateway={gateway} refresh={refreshAfterMutation} notify={notify}/>
+      <section className="card customer-account-help"><h2>{t("\u00BFNecesito una cuenta para pedir un servicio?")}</h2><p>{t("Este panel utiliza una cuenta para guardar viviendas e historial. La") + " "}<a href={quoteUrl}>{t("calculadora p\u00FAblica")}</a>{" " + t("permite continuar como invitado.")}</p><p className="muted">{t("Cambiar el idioma preferido guarda tu elecci\u00F3n para las comunicaciones. La interfaz conserva el idioma elegido en la web.")}</p></section>
     </>}
 
-    {dialog?.kind === 'property' && <PropertyEditor property={dialog.property} initial={dialog.initial} continuing={Boolean(dialog.repeat)} requesting={Boolean(dialog.requestSeed)} gateway={gateway} onClose={() => setDialog(null)} onSaved={async (property) => {
+    {dialog?.kind === 'property' && <PropertyEditor ownerUid={data.session.uid} property={dialog.property} initial={dialog.initial} continuing={Boolean(dialog.repeat)} requesting={Boolean(dialog.requestSeed)} gateway={gateway} onClose={() => setDialog(null)} onSaved={async (property) => {
                 const repeat = dialog.repeat;
                 const requestSeed = dialog.requestSeed;
                 notify(t("Vivienda guardada."));
                 await refreshAfterMutation();
                 setDialog(repeat ? { kind: 'wizard', seed: { propertyId: property.id, service: repeat.service, scope: cloneScope(repeat.scopeSnapshot) } }
-                    : requestSeed ? { kind: 'wizard', seed: { ...requestSeed, propertyId: property.id, service: requestSeed.service ?? property.favoriteService } } : null);
+                    : requestSeed ? { kind: 'wizard', seed: { ...requestSeed, propertyId: property.id,photoIds:undefined, service: requestSeed.service ?? property.favoriteService } } : null);
             }}/>}
     {dialog?.kind === 'archive' && <Modal title={t('Archivar {name}', { name: dialog.property.name })} onClose={() => { if (!archiveBusy)
         setDialog(null); }}><div className="stack"><p>{t("Esta vivienda dejar\u00E1 de estar disponible para nuevas solicitudes. Los encargos, mensajes y pagos anteriores se conservar\u00E1n.")}</p><ErrorText error={archiveError}/><div className="customer-dialog-actions"><button className="button secondary" disabled={archiveBusy} onClick={() => setDialog(null)}>{t("Conservar vivienda")}</button><button className="button" disabled={archiveBusy} onClick={() => { void archiveProperty(); }}>{archiveBusy ? <Icon name="loading"/> : <Icon name="trash"/>}{t("Archivar vivienda")}</button></div></div></Modal>}
-    {dialog?.kind === 'wizard' && <BookingWizard properties={activeProperties} seed={dialog.seed} gateway={gateway} locale={customer?.locale ?? data.session.locale} keys={keys.current} onClose={() => setDialog(null)} onCreated={async (booking) => { notify(t("Solicitud recibida. La fecha a\u00FAn requiere confirmaci\u00F3n.")); await refreshAfterMutation(); setDialog({ kind: 'booking', id: booking.id, fallback: booking }); }} onAddProperty={seed => setDialog({ kind: 'property', requestSeed: seed })}/>}
+    {dialog?.kind === 'wizard' && <BookingWizard ownerUid={data.session.uid} properties={activeProperties} seed={dialog.seed} gateway={gateway} locale={customer?.locale ?? data.session.locale} keys={keys.current} onClose={() => {setRequestDraft(readCustomerRequestDraft(data.session.uid,activeProperties.map(property=>property.id)));setDialog(null);}} onCreated={async (booking) => { clearCustomerRequestDraft(data.session.uid);setRequestDraft(null);notify(t("Solicitud recibida. La fecha a\u00FAn requiere confirmaci\u00F3n.")); await refreshAfterMutation(); setDialog({ kind: 'booking', id: booking.id, fallback: booking }); }} onAddProperty={seed => setDialog({ kind: 'property', requestSeed: seed })}/>}
     {dialog?.kind === 'repeat' && <RepeatService booking={dialog.booking} properties={activeProperties} onClose={() => setDialog(null)} onUseCurrent={property => setDialog({ kind: 'wizard', seed: { propertyId: property.id, service: dialog.booking.service, scope: cloneScope(dialog.booking.scopeSnapshot) } })} onUseSnapshot={() => setDialog({ kind: 'property', initial: { ...editableProperty(dialog.booking.propertySnapshot), name: t('{name} · copia', { name: dialog.booking.propertySnapshot.name }) }, repeat: dialog.booking })}/>}
-    {dialog?.kind === 'booking' && <BookingDetail booking={bookings.find(booking => booking.id === dialog.id) ?? dialog.fallback} messages={data.messages.filter(message => message.bookingId === dialog.id)} capabilities={data.capabilities} gateway={gateway} keys={keys.current} onClose={() => setDialog(null)} onRefresh={refreshAfterMutation} onRepeat={booking => setDialog({ kind: 'repeat', booking })}/>}
+    {dialog?.kind === 'booking' && <BookingDetail booking={bookings.find(booking => booking.id === dialog.id) ?? dialog.fallback} messages={data.messages.filter(message => message.bookingId === dialog.id)} capabilities={data.capabilities} gateway={gateway} keys={keys.current} onClose={() => setDialog(null)} onRefresh={refreshAfterMutation} onInvoices={()=>{setDialog(null);onTabChange('invoices');}} onRepeat={booking => setDialog({ kind: 'repeat', booking })}/>}
   </main>;
 }
-function PropertyEditor({ property, initial, continuing, requesting, gateway, onClose, onSaved }: {
+function PropertyEditor({ownerUid, property, initial, continuing, requesting, gateway, onClose, onSaved }: {
+    ownerUid:string;
     property?: Property;
     initial?: PropertyInput;
     continuing: boolean;
@@ -258,6 +262,8 @@ function PropertyEditor({ property, initial, continuing, requesting, gateway, on
     const t: CustomerTranslator = (source, params) => customerText(language, source, params);
     const SERVICE_LABELS = customerServiceLabels(language);
     const [form, setForm] = useState<PropertyInput>(() => initial ?? editableProperty(property));
+    const initialForm=useRef(JSON.stringify(initial??editableProperty(property)));
+    useEffect(()=>{setDashboardUnsaved(ownerUid,'property-editor',JSON.stringify(form)!==initialForm.current);return()=>setDashboardUnsaved(ownerUid,'property-editor',false);},[ownerUid,JSON.stringify(form)]);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const [localityError,setLocalityError]=useState('');
@@ -289,6 +295,7 @@ function PropertyEditor({ property, initial, continuing, requesting, gateway, on
             } catch(issue){if(issue instanceof GatewayError)throw issue;throw new GatewayError('POSTCODE_LOCALITY_UNAVAILABLE','',503);}
             finally {window.clearTimeout(timeout);if(localityRequest.current===controller)localityRequest.current=null;}
             const saved = await gateway.saveProperty(form, property?.id, property?.revision);
+            setDashboardUnsaved(ownerUid,'property-editor',false);
             await onSaved(saved);
         }
         catch (issue) {
@@ -318,7 +325,8 @@ function PropertyEditor({ property, initial, continuing, requesting, gateway, on
     <ErrorText error={error}/><div className="customer-dialog-actions"><button className="button secondary" type="button" disabled={busy} onClick={onClose}>{t("Cancelar")}</button><button className="button" disabled={busy}>{busy && <Icon name="loading"/>}{busy ? t("Guardando\u2026") : continuing ? t("Guardar copia y continuar") : requesting ? t("Guardar y continuar") : t("Guardar vivienda")}</button></div>
   </form></Modal>;
 }
-function BookingWizard({ properties, seed, gateway, locale, keys, onClose, onCreated, onAddProperty }: {
+export function BookingWizard({ownerUid,properties, seed, gateway, locale, keys, onClose, onCreated, onAddProperty }: {
+    ownerUid:string;
     properties: Property[];
     seed: WizardSeed;
     gateway: PageProps['gateway'];
@@ -330,12 +338,16 @@ function BookingWizard({ properties, seed, gateway, locale, keys, onClose, onCre
 }) {
     const { language } = useTranslation();
     const t: CustomerTranslator = (source, params) => customerText(language, source, params);
-    const SERVICE_LABELS = customerServiceLabels(language);
+    const SERVICE_LABELS = customerServiceLabels(language),chat=useKrakenChat(),d=(key:Parameters<typeof phase4Text>[1])=>phase4Text(language,key);
     const [step, setStep] = useState(seed.propertyId || properties.length === 1 ? 1 : 0);
-    const requestLocale = locale;
+    const requestLocale = seed.locale??locale;
     const [propertyId, setPropertyId] = useState(seed.propertyId ?? properties[0]?.id ?? '');
     const [service, setService] = useState<ServiceId>(seed.service ?? properties.find(property => property.id === propertyId)?.favoriteService ?? 'windows');
     const [scope, setScope] = useState<Scope>(() => seed.scope ? cloneScope(seed.scope) : { ...EMPTY_SCOPE, extras: [], selection:customerSelection(service,properties.find(item=>item.id===propertyId)) });
+    const [photoIds,setPhotoIds]=useState<string[]|undefined>(seed.photoIds);
+    const [photoRefs,setPhotoRefs]=useState<ChatPhotoReference[]>([]);
+    const [discardOpen,setDiscardOpen]=useState(false);
+    const discardRef=useRef<HTMLDialogElement>(null),keepEditingRef=useRef<HTMLButtonElement>(null);
     const [date, setDate] = useState(seed.date ?? '');
     const [time, setTime] = useState(seed.time ?? '10:00');
     const [quoteState, setQuoteState] = useState<{
@@ -365,8 +377,16 @@ function BookingWizard({ properties, seed, gateway, locale, keys, onClose, onCre
     const extras = ['regular', 'deep'].includes(service) ? ['oven', 'fridge'] : []; // Other scope needs measured quantities and server review.
     const extraChoices = [...new Set([...extras, ...scope.extras])];
     const termsUrl = publicHref('/terms', language);
+    const draft={propertyId,service,scope:cloneScope(fullScope),date,time,locale:requestLocale,...(photoIds!==undefined?{photoIds}: {})};
+    const initialDraft=useRef(JSON.stringify(draft));
+    const draftDirty=Boolean(seed.scope||seed.date||step>1||JSON.stringify(draft)!==initialDraft.current);
+    useEffect(()=>{setDashboardUnsaved(ownerUid,'booking-request',draftDirty);if(draftDirty)saveCustomerRequestDraft(ownerUid,draft);return()=>setDashboardUnsaved(ownerUid,'booking-request',false);},[ownerUid,draftDirty,propertyId,service,JSON.stringify(fullScope),date,time,requestLocale,photoIds?.join('|')]);
+    useEffect(()=>{if(!discardOpen)return;const dialog=discardRef.current,previous=document.activeElement as HTMLElement|null;dialog?.showModal();keepEditingRef.current?.focus();return()=>{dialog?.close();previous?.isConnected&&previous.focus({preventScroll:true});};},[discardOpen]);
+    function requestClose(){if(busy)return;if(uncertainAttempt){onClose();return;}if(draftDirty){setDiscardOpen(true);return;}onClose();}
+    function discard(){clearCustomerRequestDraft(ownerUid);setDashboardUnsaved(ownerUid,'booking-request',false);setDiscardOpen(false);onClose();}
+    function photoChange(photos:ChatPhotoReference[]){setPhotoRefs(photos);setPhotoIds(previous=>previous===undefined?photos.map(photo=>photo.id):previous.filter(id=>photos.some(photo=>photo.id===id)));}
     useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 15000); return () => window.clearInterval(timer); }, []);
-    useEffect(() => { setAccepted(false); }, [fingerprint, date, time]);
+    useEffect(() => { setAccepted(false); }, [fingerprint, date, time,photoIds?.join('|')]);
     useEffect(() => { stepTitle.current?.focus({ preventScroll: true }); }, [step]);
     useEffect(() => () => { requestSerial.current++; }, []);
     async function calculate() {
@@ -407,7 +427,7 @@ function BookingWizard({ properties, seed, gateway, locale, keys, onClose, onCre
                 return;
             }
             try {
-                const input: BookingRequest = { propertyId, service, scope: cloneScope(fullScope), locale: requestLocale, quoteId: quote.id, requestedStart: requestedDate(date, time), termsVersion: BOOKING_TERMS_VERSION, acceptTerms: true };
+                const input: BookingRequest = { propertyId, service, scope: cloneScope(fullScope), locale: requestLocale, quoteId: quote.id, requestedStart: requestedDate(date, time), termsVersion: BOOKING_TERMS_VERSION, acceptTerms: true,photoIds:photoIds||[] };
                 attempt = { input, key: actionKey(keys, { operation: 'requestBooking', input }) };
             }
             catch (issue) {
@@ -422,6 +442,8 @@ function BookingWizard({ properties, seed, gateway, locale, keys, onClose, onCre
         try {
             const booking = await gateway.requestBooking(attempt.input, attempt.key);
             setUncertainAttempt(null);
+            clearCustomerRequestDraft(ownerUid);
+            setDashboardUnsaved(ownerUid,'booking-request',false);
             await onCreated(booking);
         }
         catch (issue) {
@@ -473,29 +495,30 @@ function BookingWizard({ properties, seed, gateway, locale, keys, onClose, onCre
         else
             await submitRequest();
     }
-    return <Modal title={t("Solicitar un servicio")} onClose={() => { if (!busy)
-        onClose(); }} wide><form className="stack" onSubmit={event => { void next(event); }}>
+    return <Modal title={t("Solicitar un servicio")} onClose={requestClose} wide><form className="stack" onSubmit={event => { void next(event); }}>
     <ol className="customer-wizard-progress" aria-label={t("Pasos de la solicitud")}>{[t("Vivienda"), t("Servicio"), t("Fecha"), t("Revisar")].map((label, index) => <li key={label} className={index === step ? 'current' : index < step ? 'done' : ''} aria-current={index === step ? 'step' : undefined}><span>{index < step ? <Icon name="check" size={16}/> : index + 1}</span>{label}</li>)}</ol>
     {step>0&&property&&<div className="customer-selected-property"><span><strong>{property.name}</strong><br/>{address(property)}</span><button className="button secondary" type="button" disabled={locked} onClick={()=>setStep(0)}>{t("Cambiar vivienda")}</button></div>}
     <h3 ref={stepTitle} tabIndex={-1} className="customer-step-title">{[t('Vivienda'), t('Servicio'), t('Fecha'), t('Revisar')][step]}</h3>
-    {step === 0 && <div className="stack"><h3>{t("\u00BFD\u00F3nde necesitas el servicio?")}</h3>{properties.length ? <div className="customer-property-choices">{properties.map(item => <label className={`customer-choice ${propertyId === item.id ? 'selected' : ''}`} key={item.id}><input type="radio" name="request-property" value={item.id} checked={propertyId === item.id} disabled={locked} onChange={() => { setPropertyId(item.id); setService(item.favoriteService); setScope({ extras: [], notes: '', selection:customerSelection(item.favoriteService,item) }); }}/><span><strong>{item.name}</strong><small>{address(item)}</small><small>{item.rooms}{" " + t("habitaciones \u00B7") + " "}{item.areaM2} m² · {item.bathrooms}{" " + t("ba\u00F1os")}</small></span></label>)}</div> : <p>{t("A\u00F1ade una vivienda antes de continuar.")}</p>}<button className="button secondary" type="button" disabled={locked} onClick={() => onAddProperty({ propertyId, service, scope: cloneScope(fullScope), date, time, locale: requestLocale })}><Icon name="plus" size={17}/>{t("A\u00F1adir otra vivienda")}</button></div>}
+    {step === 0 && <div className="stack"><h3>{t("\u00BFD\u00F3nde necesitas el servicio?")}</h3>{properties.length ? <div className="customer-property-choices">{properties.map(item => <label className={`customer-choice ${propertyId === item.id ? 'selected' : ''}`} key={item.id}><input type="radio" name="request-property" value={item.id} checked={propertyId === item.id} disabled={locked} onChange={() => { setPropertyId(item.id);setPhotoIds(undefined);setPhotoRefs([]); setService(item.favoriteService); setScope({ extras: [], notes: '', selection:customerSelection(item.favoriteService,item) }); }}/><span><strong>{item.name}</strong><small>{address(item)}</small><small>{item.rooms}{" " + t("habitaciones \u00B7") + " "}{item.areaM2} m² · {item.bathrooms}{" " + t("ba\u00F1os")}</small></span></label>)}</div> : <p>{t("A\u00F1ade una vivienda antes de continuar.")}</p>}<button className="button secondary" type="button" disabled={locked} onClick={() => onAddProperty({propertyId,service,scope:cloneScope(fullScope),date,time,locale:requestLocale,...(photoIds!==undefined?{photoIds}:{})})}><Icon name="plus" size={17}/>{t("A\u00F1adir otra vivienda")}</button></div>}
     {step === 1 && <fieldset disabled={locked} className="customer-fieldset stack"><legend className="customer-field-legend">{t("\u00BFQu\u00E9 necesitas?")}</legend><div className="customer-service-choices">{SERVICES.map(value => <label className={`customer-choice ${service === value ? 'selected' : ''}`} key={value}><input type="radio" name="request-service" value={value} checked={service === value} onChange={() => { setService(value); setScope(current => ({ extras: [], notes: current.notes, selection:customerSelection(value,property) })); }}/><Icon name={value} size={23}/><strong>{SERVICE_LABELS[value]}</strong></label>)}</div>{extraChoices.length > 0 && <div><h4>{t("Extras que quieres incluir")}</h4><p className="muted customer-small">{t("Kraken revisar\u00E1 su alcance. El presupuesto se consulta con tu selecci\u00F3n completa.")}</p><div className="customer-check-options">{extraChoices.map(extra => <label key={extra}><input type="checkbox" checked={scope.extras.includes(extra)} onChange={event => setScope(current => ({ ...current, extras: event.target.checked ? [...current.extras, extra] : current.extras.filter(item => item !== extra) }))}/>{customerExtraLabel(language, extra)}</label>)}</div></div>}<ScopeFields service={service} scope={scope} setScope={setScope} property={property}/><FormField label={t("Detalles del servicio")} hint={t("Describe lo que necesitas. No incluyas c\u00F3digos de acceso ni datos de pago.")}><textarea rows={3} maxLength={1500} value={scope.notes} onChange={event => setScope(current => ({ ...current, notes: event.target.value }))} placeholder={service === 'moving' ? t("Muebles, origen y destino, plantas y acceso\u2026") : t("Zonas concretas, preferencias o cualquier detalle \u00FAtil\u2026")}/></FormField></fieldset>}
+    {step===1&&property&&<section className="customer-wizard-photos"><h4>{d('photos')}</h4><p className="muted">{d('photosOptional')}</p><PropertyPhotos propertyId={property.id} language={language} selectedIds={photoIds} onSelectionChange={setPhotoIds} onPhotosChange={photoChange} disabled={locked}/></section>}
     {(step===1||step===2)&&<div className="customer-quote-box customer-estimate" aria-live="polite"><span>{t("Precio estimado")}</span><strong><CustomerPrice cents={estimate?.totalCents??null}/></strong><small>{t("El precio se consulta de nuevo antes de solicitar.")}</small></div>}
     {step === 2 && <fieldset disabled={locked} className="customer-fieldset stack"><legend className="customer-field-legend">{t("\u00BFQu\u00E9 fecha te vendr\u00EDa bien?")}</legend><p>{t("Es una fecha solicitada. Kraken comprobar\u00E1 la disponibilidad antes de confirmarla.")}</p><div className="form-grid"><FormField label={t("Fecha preferida")}><input name="requestedDate" type="date" required min={swissToday()} max={swissToday(Date.now(),366)} value={date} onInput={event => setDate(event.currentTarget.value)} onChange={event => setDate(event.target.value)}/></FormField><FormField label={t("Hora preferida")} hint={t("Hora de Z\u00FArich (Europe/Zurich).")}><input name="requestedTime" type="time" required min={BUSINESS_HOURS.opens} max={BUSINESS_HOURS.closes} step="1800" value={time} onInput={event => setTime(event.currentTarget.value)} onChange={event => setTime(event.target.value)}/></FormField></div></fieldset>}
-    {step === 3 && <div className="stack"><h3>{t("Todo listo para revisar")}</h3><ScopeSummary scope={fullScope}/><dl className="customer-review-list"><div><dt>{t("Vivienda")}</dt><dd>{property?.name}<small>{property ? address(property) : t("La vivienda ya no est\u00E1 disponible.")}</small></dd></div><div><dt>{t("Servicio")}</dt><dd>{SERVICE_LABELS[service]}<small>{scope.extras.length ? scope.extras.map(extra => customerExtraLabel(language, extra)).join(' · ') : !scopeHasQuantities(fullScope) ? t("Sin extras seleccionados") : null}</small></dd></div>{scope.notes && <div><dt>{t("Indicaciones")}</dt><dd className="customer-preserve-text">{scope.notes}</dd></div>}<div><dt>{t("Fecha solicitada")}</dt><dd>{date.split('-').reverse().join('/')} · {time}<small>{t("Hora de Z\u00FArich. Pendiente de disponibilidad.")}</small></dd></div></dl>
+    {step === 3 && <div className="stack"><h3>{t("Todo listo para revisar")}</h3><ScopeSummary scope={fullScope}/><dl className="customer-review-list"><div><dt>{t("Vivienda")}</dt><dd>{property?.name}<small>{property ? address(property) : t("La vivienda ya no est\u00E1 disponible.")}</small></dd></div><div><dt>{t('Habitaciones')}</dt><dd>{property?.rooms.toLocaleString(language)}</dd></div><div><dt>{t('Superficie (m²)')}</dt><dd>{property?.areaM2.toLocaleString(language)} m²</dd></div><div><dt>{t('Baños')}</dt><dd>{property?.bathrooms.toLocaleString(language)}</dd></div><div><dt>{t("Servicio")}</dt><dd>{SERVICE_LABELS[service]}<small>{scope.extras.length ? scope.extras.map(extra => customerExtraLabel(language, extra)).join(' · ') : !scopeHasQuantities(fullScope) ? t("Sin extras seleccionados") : null}</small></dd></div>{scope.notes && <div><dt>{t("Indicaciones")}</dt><dd className="customer-preserve-text">{scope.notes}</dd></div>}<div><dt>{t("Fecha solicitada")}</dt><dd>{date.split('-').reverse().join('/')} · {time}<small>{t("Hora de Z\u00FArich. Pendiente de disponibilidad.")}</small></dd></div></dl>
+      <section className="customer-request-photo-review"><h4>{d('selectedPhotos')} · {photoIds?.length||0}</h4>{photoIds?.length?<PrivateChatPhotos photos={photoRefs.filter(photo=>photoIds.includes(photo.id))} media={chat?.client.media} language={language}/>:<p className="muted">{d('noPhotos')}</p>}<button type="button" className="button secondary" disabled={locked} onClick={()=>setStep(1)}>{t('Editar')}</button></section>
       <div className="customer-quote-box" aria-live="polite">{busy === 'quote' ? <p><Icon name="loading"/>{t("Consultando el presupuesto\u2026")}</p> : quote ? <><span>{quote.requiresReview || quote.price.totalCents === null ? t("Presupuesto por confirmar") : t("Precio de tu selecci\u00F3n")}</span><strong><CustomerPrice cents={quote.price.totalCents}/></strong>{quote.requiresReview && <p>{t("Kraken preparar\u00E1 una propuesta antes de que puedas pagar.")}</p>}<small>{expired || revisionChanged ? t("Este presupuesto necesita actualizarse.") : t('Válido hasta {date} (Zúrich).', { date: dateLabel(quote.expiresAt, language) })}</small></> : <p>{t("El presupuesto no est\u00E1 disponible todav\u00EDa.")}</p>}</div>
       {!uncertainAttempt && (!quote || expired || revisionChanged) && <button className="button secondary" type="button" disabled={Boolean(busy)} onClick={() => { void calculate(); }}><Icon name="repeat" size={17}/>{t("Actualizar presupuesto")}</button>}
-      <label className="customer-consent"><input type="checkbox" checked={accepted} disabled={locked || !quote || expired || revisionChanged} onChange={event => setAccepted(event.target.checked)}/><span>{t("He le\u00EDdo y acepto las") + " "}<a href={termsUrl} target="_blank" rel="noopener noreferrer">{t("condiciones del servicio")}</a>{" " + t("(versi\u00F3n") + " "}{BOOKING_TERMS_VERSION}{t("). Solicito la revisi\u00F3n del servicio y de la fecha indicada.")}</span></label><p className="muted customer-small">{t("Esta solicitud no inicia un pago. Podr\u00E1s revisar la propuesta y, cuando corresponda, abrir el pago de forma expl\u00EDcita.")}</p>
+      <label className="customer-consent"><input type="checkbox" checked={accepted} disabled={locked || !quote || expired || revisionChanged} onChange={event => setAccepted(event.target.checked)}/><span>{d('reviewTerms')}{' '}<a href={termsUrl} target="_blank" rel="noopener noreferrer">{d('termsLink')}</a></span></label><p className="muted customer-small">{t("Esta solicitud no inicia un pago. Podr\u00E1s revisar la propuesta y, cuando corresponda, abrir el pago de forma expl\u00EDcita.")}</p>
     </div>}
     <ErrorText error={error}/>
     {uncertainAttempt && <div className="customer-retry-note" role="status"><p>{t("El resultado todavía no está confirmado. Puede volver a comprobar la misma solicitud sin duplicarla.")}</p><button type="button" className="button" disabled={Boolean(busy)} onClick={() => { void submitRequest(true); }}>{busy === 'request' ? t("Comprobando\u2026") : t("Reintentar la misma solicitud")}</button><button type="button" className="button secondary" disabled={Boolean(busy)} onClick={onClose}>{t("Cerrar y revisar mis encargos")}</button></div>}
     <div className="customer-dialog-actions"><button type="button" className="button secondary" disabled={locked} onClick={() => { if (step === 0)
-        onClose();
+        requestClose();
     else {
         setStep(current => current - 1);
         setError('');
     } }}>{step === 0 ? t("Cancelar") : t("Atr\u00E1s")}</button><button className="button" disabled={locked || (step === 0 && !property) || (step === 3 && (!quote || expired || revisionChanged || !accepted))}>{busy && <Icon name="loading" size={17}/>}{step === 0 ? t("Elegir servicio") : step === 1 ? t("Elegir fecha") : step === 2 ? t("Revisar solicitud") : busy === 'request' ? t("Enviando\u2026") : t("Enviar solicitud")}</button></div>
-  </form></Modal>;
+  </form>{discardOpen&&<dialog className="customer-discard-request" ref={discardRef} role="alertdialog" aria-modal="true" aria-labelledby="customer-discard-title" onCancel={event=>{event.preventDefault();event.stopPropagation();setDiscardOpen(false);}}><h3 id="customer-discard-title">{d('discardTitle')}</h3><p>{d('discardBody')}</p><div className="customer-dialog-actions"><button type="button" ref={keepEditingRef} className="button" onClick={()=>setDiscardOpen(false)}>{d('keepEditing')}</button><button type="button" className="button secondary" onClick={discard}>{d('discard')}</button></div></dialog>}</Modal>;
 }
 const WINDOW_FIELDS: Array<[keyof Pick<WindowSelection, 'standard' | 'double' | 'balconyDoors' | 'roof' | 'slatBlinds' | 'rollerShutters'>, string]> = [
     ['standard', 'Ventanas simples'], ['double', 'Ventanas dobles'], ['balconyDoors', 'Puertas de balcón o ventanales'], ['roof', 'Ventanas de tejado'], ['slatBlinds', 'Persianas de láminas'], ['rollerShutters', 'Persianas enrollables'],
@@ -558,7 +581,7 @@ function ScopeSummary({ scope }: { scope: Scope }) {
         if (selection.extraArea) lines.push(['Superficie adicional por revisar','✓']);
     }
     if(selection?.service==='moving'){
-        for(const [key,label] of [['estimatedHours','Horas previstas'],['additionalHelpers','Ayudantes adicionales'],['rooms','Habitaciones'],['distanceKm','Distancia prevista (km)'],['originFloor','Planta de origen'],['destinationFloor','Planta de destino'],['largeWardrobes','Armarios grandes'],['boxes','Cajas de mudanza'],['disposalM3','Retirada de objetos (m³)']] as const){const value=selection[key];if(typeof value==='number'&&value>0)lines.push([label,value]);}
+        for(const [key,label] of [['estimatedHours','Horas previstas'],['additionalHelpers','Ayudantes adicionales'],['rooms','Habitaciones'],['distanceKm','Distancia prevista (km)'],['originFloor','Planta de origen'],['destinationFloor','Planta de destino'],['largeWardrobes','Armarios grandes'],['boxes','Cajas de mudanza'],['disposalM3','Retirada de objetos (m³)']] as const){const value=selection[key];if(typeof value==='number'&&Number.isFinite(value)&&(['originFloor','destinationFloor'].includes(key)||value>0))lines.push([label,value]);}
         if(selection.team)lines.push(['Personas del equipo',selection.team]);
         for(const [key,label]of[['originLift','Ascensor en origen'],['destinationLift','Ascensor en destino'],['piano','Piano'],['safe','Caja fuerte'],['furnitureLift','Elevador de muebles']]as const)if(selection[key])lines.push([label,'✓']);
         if(selection.cleaning)lines.push(['Añadir limpieza de fin de alquiler en la misma dirección','✓']);
@@ -583,7 +606,7 @@ function RepeatService({ booking, properties, onClose, onUseCurrent, onUseSnapsh
     else
         onUseSnapshot(); }}>{choice === 'snapshot' ? t("Preparar copia") : t("Revisar nuevo servicio")}<Icon name="arrow" size={17}/></button></div></div></Modal>;
 }
-export function BookingDetail({ booking, messages, capabilities, gateway, keys, onClose, onRefresh, onRepeat }: {
+export function BookingDetail({ booking, messages, capabilities, gateway, keys, onClose, onRefresh, onRepeat,onInvoices }: {
     booking: Booking;
     messages: PageProps['data']['messages'];
     capabilities: PageProps['data']['capabilities'];
@@ -592,12 +615,20 @@ export function BookingDetail({ booking, messages, capabilities, gateway, keys, 
     onClose(): void;
     onRefresh(): Promise<void>;
     onRepeat(booking: Booking): void;
+    onInvoices?():void;
 }) {
     const { language } = useTranslation();
     const chat=useKrakenChat();
     const t: CustomerTranslator = (source, params) => customerText(language, source, params);
     const SERVICE_LABELS = customerServiceLabels(language);
-    const [busy, setBusy] = useState<'accept' | 'pay' | 'message' | 'date' | null>(null);
+    const [busy, setBusy] = useState<'accept' | 'pay' | 'message' | 'date' | 'cancel' | null>(null);
+    const d=(key:Parameters<typeof phase4Text>[1])=>phase4Text(language,key);
+    const [cancelRecorded,setCancelRecorded]=useState(false);
+    const progress=customerProgressState(booking);
+    const detailActive=!cancelRecorded&&!['completed','cancelled'].includes(booking.status);
+    const dateChangeAvailable=detailActive&&!booking.legacy&&Boolean(gateway.requestDateChange||capabilities?.messages);
+    const payable=detailActive&&!booking.legacy&&!booking.isTest&&onlineCheckoutOffered('live')&&capabilities?.payments&&capabilities.paymentReady&&canPay(booking);
+    const proposalRef=useRef<HTMLElement>(null),dateTitleRef=useRef<HTMLHeadingElement>(null);
     const [newDateVisible,setNewDateVisible]=useState(pastUnconfirmedBooking(booking));
     const [newDate,setNewDate]=useState(''),[newTime,setNewTime]=useState('10:00');
     const [error, setError] = useState('');
@@ -613,8 +644,10 @@ export function BookingDetail({ booking, messages, capabilities, gateway, keys, 
     const originalDate=pendingProposal?(booking.confirmedStart??booking.requestedStart):booking.requestedStart;
     const due = selectedPrice.totalCents === null ? null : Math.max(0, selectedPrice.totalCents - booking.paidCents);
     useEffect(() => { setAcceptance(false); }, [booking.id, booking.revision]);
+    useEffect(()=>{setCancelRecorded(false);setNewDateVisible(pastUnconfirmedBooking(booking));setNewDate('');setNewTime('10:00');},[booking.id]);
+    function openDateRequest(){if(busy)return;setNewDateVisible(true);requestAnimationFrame(()=>{dateTitleRef.current?.focus({preventScroll:true});dateTitleRef.current?.scrollIntoView({block:'center'});});}
     async function requestNewDate(event:FormEvent<HTMLFormElement>) {
-        event.preventDefault();if(busy||booking.legacy||!capabilities?.messages)return;
+        event.preventDefault();if(busy||!dateChangeAvailable)return;
         const visible=new FormData(event.currentTarget);
         const visibleDate=String(visible.get('requestedDate')??newDate),visibleTime=String(visible.get('requestedTime')??newTime);
         setNewDate(visibleDate);setNewTime(visibleTime);
@@ -622,9 +655,11 @@ export function BookingDetail({ booking, messages, capabilities, gateway, keys, 
         try {
             const start=requestedDate(visibleDate,visibleTime);
             const text=t('Solicitud de nueva fecha: {date}. Kraken debe confirmar la disponibilidad; la fecha del encargo no se cambia automáticamente.',{date:dateLabel(start,language)});
-            const payload={action:'requestNewDate',id:booking.id,text};
-            if(chat)await chat.client.send({conversationId:booking.customerId,bookingId:booking.id,text,locale:chatLocale(language)},actionKey(keys,payload));else await gateway.sendMessage(booking.id,text,actionKey(keys,payload));keys.delete(JSON.stringify(payload));
-            setNewDateVisible(false);setFeedback(t('La petición de fecha se ha enviado a Kraken. La cita actual sigue pendiente de su confirmación.'));await onRefresh();
+            const payload={action:'requestNewDate',id:booking.id,revision:booking.revision,requestedStart:start};
+            if(gateway.requestDateChange)await gateway.requestDateChange(booking.id,booking.revision,{requestedStart:start},actionKey(keys,payload));
+            else if(chat)await chat.client.send({conversationId:booking.customerId,bookingId:booking.id,text,locale:chatLocale(language)},actionKey(keys,payload));
+            else await gateway.sendMessage(booking.id,text,actionKey(keys,payload));
+            keys.delete(JSON.stringify(payload));setNewDateVisible(false);setFeedback(d('dateRequestSent'));await onRefresh();
         }catch(issue){setError(errorMessage(issue,t));}finally{setBusy(null);}
     }
     async function acceptProposal() {
@@ -646,7 +681,7 @@ export function BookingDetail({ booking, messages, capabilities, gateway, keys, 
         }
     }
     async function checkout() {
-        if (busy || booking.legacy || booking.isTest || !onlineCheckoutOffered('live') || !capabilities?.payments || !capabilities.paymentReady || !canPay(booking))
+        if (busy || !payable)
             return;
         setBusy('pay');
         setError('');
@@ -695,51 +730,22 @@ export function BookingDetail({ booking, messages, capabilities, gateway, keys, 
         onClose(); }} wide><div className="stack">
     <div className="customer-detail-title"><span className="icon-tile mint"><Icon name={booking.service} size={27}/></span><div><h3>{SERVICE_LABELS[booking.service]}</h3><p>{booking.propertySnapshot.name} · {booking.propertySnapshot.city}</p></div>{booking.isTest && <span className="badge warning">TEST</span>}</div>
     {booking.legacy && <p className="info-note">{t('Este encargo anterior conserva sus condiciones originales. Contacta con Kraken para cualquier gestión.')}</p>}<div className="customer-single-status"><CustomerStatus booking={booking}/></div>
-    {!booking.legacy && booking.requiresCustomerAcceptance && <section className="customer-proposal"><h3>{t("Revisa la propuesta de Kraken")}</h3><p>{t("La propuesta actualizada requiere tu aceptaci\u00F3n.")}{" " + t("Importe:") + " "}<strong><Money cents={selectedPrice.totalCents}/></strong>.</p><label className="customer-consent"><input type="checkbox" checked={acceptance} disabled={Boolean(busy) || !proposalReady} onChange={event => setAcceptance(event.target.checked)}/><span>{t("Acepto esta propuesta de fecha y alcance con el importe indicado.")}</span></label><button className="button" disabled={Boolean(busy) || !acceptance || !proposalReady} onClick={() => { void acceptProposal(); }}>{busy === 'accept' ? t("Aceptando\u2026") : t("Aceptar propuesta")}</button><p className="muted customer-small">{t("Aceptar no inicia un cobro.")}</p>{!proposalReady && <p className="info-note">{t("Kraken preparará una propuesta antes de que puedas pagar.")}</p>}</section>}
-    {!booking.legacy && !booking.isTest && onlineCheckoutOffered('live') && capabilities?.payments && capabilities.paymentReady && canPay(booking) && <section className="customer-payment-action"><div><h3>{t("Pago disponible")}</h3><p>{t("Importe pendiente:") + " "}<strong><Money cents={due}/></strong></p></div><button className="button" disabled={Boolean(busy)} onClick={() => { void checkout(); }}><Icon name="card"/>{busy === 'pay' ? t("Preparando\u2026") : t("Continuar al pago")}</button></section>}
-    {!booking.legacy && !booking.isTest && canPay(booking) && (!capabilities?.payments || !capabilities.paymentReady) && <p className="info-note">{t('El pago online no está disponible ahora. Contacta con Kraken para revisar este encargo.')}</p>}
+    {!booking.legacy&&<section className="customer-detail-next"><h3>{d('nextStep')}</h3><CustomerBookingProgress booking={booking} language={language}/><p>{cancelRecorded?d('cancelledNext'):d(progress.message)}</p>{payable&&<div className="customer-detail-payment"><strong><Money cents={due}/></strong><button type="button" className="button" disabled={Boolean(busy)} onClick={()=>void checkout()}><Icon name="card"/>{busy==='pay'?t('Preparando…'):t('Continuar al pago')}</button></div>}{!payable&&detailActive&&canPay(booking)&&capabilities?.invoices&&onInvoices&&<button type="button" className="button" disabled={Boolean(busy)} onClick={onInvoices}><Icon name="card"/>{d('viewInvoice')}</button>}{proposalReady&&detailActive&&<button type="button" className="button secondary" disabled={Boolean(busy)} onClick={()=>proposalRef.current?.focus({preventScroll:true})}>{t('Revisa la propuesta de Kraken')}</button>}{dateChangeAvailable&&<button type="button" className="button secondary" disabled={Boolean(busy)} onClick={openDateRequest}>{d('newDate')}</button>}</section>}
+    {detailActive && !booking.legacy && booking.requiresCustomerAcceptance && <section ref={proposalRef} tabIndex={-1} className="customer-proposal"><h3>{t("Revisa la propuesta de Kraken")}</h3><p>{t("La propuesta actualizada requiere tu aceptaci\u00F3n.")}{" " + t("Importe:") + " "}<strong><Money cents={selectedPrice.totalCents}/></strong>.</p><label className="customer-consent"><input type="checkbox" checked={acceptance} disabled={Boolean(busy) || !proposalReady} onChange={event => setAcceptance(event.target.checked)}/><span>{t("Acepto esta propuesta de fecha y alcance con el importe indicado.")}</span></label><button className="button" disabled={Boolean(busy) || !acceptance || !proposalReady} onClick={() => { void acceptProposal(); }}>{busy === 'accept' ? t("Aceptando\u2026") : t("Aceptar propuesta")}</button><p className="muted customer-small">{t("Aceptar no inicia un cobro.")}</p>{!proposalReady && <p className="info-note">{t("Kraken preparará una propuesta antes de que puedas pagar.")}</p>}</section>}
+
+    {detailActive && !booking.legacy && !booking.isTest && canPay(booking) && (!capabilities?.payments || !capabilities.paymentReady) && <p className="info-note">{t('El pago online no está disponible ahora. Contacta con Kraken para revisar este encargo.')}</p>}
     {booking.paymentStatus === 'processing' && <p className="customer-history-note"><Icon name="clock" size={19}/>{t("El pago est\u00E1 en verificaci\u00F3n. Su estado se actualizar\u00E1 cuando el servidor reciba la confirmaci\u00F3n.")}</p>}
-    {pastUnconfirmedBooking(booking)&&<section className="customer-next-step"><h3>{t('Fecha solicitada vencida')}</h3><p>{t('La fecha solicitada ya ha pasado sin confirmación. Puede pedir otra; Kraken debe aceptarla.')}</p>{!booking.legacy&&capabilities?.messages?<button className="button" disabled={!!busy} onClick={()=>setNewDateVisible(true)}>{t('Elegir una nueva fecha')}</button>:<a className="button" href="mailto:kai@krakenpfm.ch">{t('Contactar con Kraken')}</a>}</section>}
-    {newDateVisible&&!booking.legacy&&capabilities?.messages&&<form className="customer-appointment-request stack" onSubmit={event=>{void requestNewDate(event);}}><h3>{t('Pedir una nueva fecha')}</h3><div className="form-grid"><FormField label={t('Fecha preferida')}><input name="requestedDate" type="date" required min={swissToday()} max={swissToday(Date.now(),366)} value={newDate} onInput={event=>setNewDate(event.currentTarget.value)} onChange={event=>setNewDate(event.target.value)}/></FormField><FormField label={t('Hora preferida')} hint={t('Hora de Zúrich (Europe/Zurich).')}><input name="requestedTime" type="time" required min={BUSINESS_HOURS.opens} max={BUSINESS_HOURS.closes} step="1800" value={newTime} onInput={event=>setNewTime(event.currentTarget.value)} onChange={event=>setNewTime(event.target.value)}/></FormField></div><p className="muted">{t('Esta petición no modifica la cita ni inicia un pago.')}</p><button className="button" disabled={!!busy}>{busy==='date'?<Icon name="loading"/>:null}{t('Enviar petición de fecha')}</button></form>}
-    {booking.status==='requested'&&!pastUnconfirmedBooking(booking)&&<section className="customer-next-step"><h3>{t('Estado del servicio')}</h3><p>{t("Kraken revisar\u00E1 el alcance y confirmar\u00E1 la fecha.")}</p></section>}
+    {detailActive&&pastUnconfirmedBooking(booking)&&<section className="customer-next-step"><h3>{t('Fecha solicitada vencida')}</h3><p>{t('La fecha solicitada ya ha pasado sin confirmación. Puede pedir otra; Kraken debe aceptarla.')}</p>{dateChangeAvailable?<button className="button" disabled={!!busy} onClick={openDateRequest}>{t('Elegir una nueva fecha')}</button>:<a className="button" href="mailto:kai@krakenpfm.ch">{t('Contactar con Kraken')}</a>}</section>}
+    {newDateVisible&&dateChangeAvailable&&<form className="customer-appointment-request stack" onSubmit={event=>{void requestNewDate(event);}}><h3 ref={dateTitleRef} tabIndex={-1}>{t('Pedir una nueva fecha')}</h3><div className="form-grid"><FormField label={t('Fecha preferida')}><input name="requestedDate" type="date" required min={swissToday()} max={swissToday(Date.now(),366)} value={newDate} onInput={event=>setNewDate(event.currentTarget.value)} onChange={event=>setNewDate(event.target.value)}/></FormField><FormField label={t('Hora preferida')} hint={t('Hora de Zúrich (Europe/Zurich).')}><input name="requestedTime" type="time" required min={BUSINESS_HOURS.opens} max={BUSINESS_HOURS.closes} step="1800" value={newTime} onInput={event=>setNewTime(event.currentTarget.value)} onChange={event=>setNewTime(event.target.value)}/></FormField></div><p className="muted">{t('Esta petición no modifica la cita ni inicia un pago.')}</p><button className="button" disabled={!!busy}>{busy==='date'?<Icon name="loading"/>:null}{t('Enviar petición de fecha')}</button></form>}
+
     {booking.billingPeriod && <p className="info-note">{t('Periodo de facturación')}: {dateLabel(booking.billingPeriod.start, language)} – {dateLabel(booking.billingPeriod.end, language)} · {booking.billingPeriod.visits} {t('visitas')}</p>}
-    <dl className="customer-review-list">{originalDate!==currentDate.start&&<div><dt>{t('Fecha anterior')}</dt><dd>{dateLabel(originalDate, language)}</dd></div>}<div><dt>{t(currentDate.label)}</dt><dd>{dateLabel(currentDate.start, language)}{pendingProposal && <small>{t("La propuesta actual requiere tu aceptaci\u00F3n; todav\u00EDa no es una nueva fecha confirmada.")}</small>}</dd></div><div><dt>{t("Direcci\u00F3n del encargo")}</dt><dd>{address(booking.propertySnapshot) || t('Dirección pendiente de completar')}<small>{booking.propertySnapshot.snapshotIncomplete ? t('Características pendientes de completar.') : <>{booking.propertySnapshot.rooms} {t('habitaciones')} · {booking.propertySnapshot.areaM2} m² · {booking.propertySnapshot.bathrooms} {t('baños')}</>}</small></dd></div><div><dt>{t("Alcance guardado")}</dt><dd><ScopeSummary scope={booking.scopeSnapshot}/>{booking.scopeSnapshot.extras.length ? booking.scopeSnapshot.extras.map(extra => customerExtraLabel(language, extra)).join(' · ') : !scopeHasQuantities(booking.scopeSnapshot) ? t("Sin extras seleccionados") : null}{booking.scopeSnapshot.notes && <small className="customer-preserve-text">{booking.scopeSnapshot.notes}</small>}</dd></div><div><dt>{t("Precio al solicitar")}</dt><dd><CustomerPrice cents={booking.price.totalCents}/></dd></div>{booking.confirmedPrice && <div><dt>{pendingProposal ? t("Precio de la propuesta") : t("Precio confirmado")}</dt><dd><Money cents={booking.confirmedPrice.totalCents}/></dd></div>}<div><dt>{t("Importe pagado")}</dt><dd><Money cents={booking.paidCents}/></dd></div>{booking.refundedCents>0&&<div><dt>{t("Importe devuelto")}</dt><dd><Money cents={booking.refundedCents}/></dd></div>}</dl>
+    <dl className="customer-review-list">{originalDate!==currentDate.start&&<div><dt>{t('Fecha anterior')}</dt><dd>{dateLabel(originalDate, language)}</dd></div>}<div><dt>{t(currentDate.label)}</dt><dd>{dateLabel(currentDate.start, language)}{pendingProposal && <small>{t("La propuesta actual requiere tu aceptaci\u00F3n; todav\u00EDa no es una nueva fecha confirmada.")}</small>}</dd></div><div><dt>{t("Direcci\u00F3n del encargo")}</dt><dd>{address(booking.propertySnapshot) || t('Dirección pendiente de completar')}<small>{t('Habitaciones')}: {booking.intakeSnapshot?.home.rooms??(booking.propertySnapshot.rooms>0?booking.propertySnapshot.rooms:d('notProvided'))} · {t('Superficie (m²)')}: {booking.intakeSnapshot?.home.areaM2??(booking.propertySnapshot.areaM2>0?booking.propertySnapshot.areaM2:d('notProvided'))} · {t('Baños')}: {booking.intakeSnapshot?.home.bathrooms??(!booking.propertySnapshot.snapshotIncomplete?booking.propertySnapshot.bathrooms:booking.propertySnapshot.bathrooms>0?booking.propertySnapshot.bathrooms:d('notProvided'))}</small></dd></div><div><dt>{t("Alcance guardado")}</dt><dd><ScopeSummary scope={booking.scopeSnapshot}/>{booking.scopeSnapshot.extras.length ? booking.scopeSnapshot.extras.map(extra => customerExtraLabel(language, extra)).join(' · ') : !scopeHasQuantities(booking.scopeSnapshot) ? t("Sin extras seleccionados") : null}{booking.scopeSnapshot.notes && <small className="customer-preserve-text">{booking.scopeSnapshot.notes}</small>}</dd></div><div><dt>{t("Precio al solicitar")}</dt><dd><CustomerPrice cents={booking.price.totalCents}/></dd></div>{booking.confirmedPrice && <div><dt>{pendingProposal ? t("Precio de la propuesta") : t("Precio confirmado")}</dt><dd><Money cents={booking.confirmedPrice.totalCents}/></dd></div>}<div><dt>{t("Importe pagado")}</dt><dd><Money cents={booking.paidCents}/></dd></div>{booking.refundedCents>0&&<div><dt>{t("Importe devuelto")}</dt><dd><Money cents={booking.refundedCents}/></dd></div>}</dl>
+    {booking.customerDateRequest&&<p className="info-note"><strong>{d('newDate')}: {dateLabel(booking.customerDateRequest.requestedStart,language)}</strong><br/>{d('dateRequestSent')}</p>}
+    {booking.intakeSnapshot?.photos.length>0&&<section className="customer-booking-photos"><h3>{d('photos')}</h3><PrivateChatPhotos photos={booking.intakeSnapshot.photos} media={chat?.client.media} language={language}/></section>}
+    <CustomerCancellation booking={booking} gateway={gateway} language={language} keys={keys} disabled={Boolean(busy)&&busy!=='cancel'} onBusy={value=>setBusy(value?'cancel':null)} onCancelled={async()=>{setCancelRecorded(true);setFeedback(d('cancelSaved'));await onRefresh();}}/>
     <p className="muted customer-small">{t("Fechas en la zona horaria de Z\u00FArich. La direcci\u00F3n y el alcance corresponden a esta solicitud y se conservan aunque despu\u00E9s edites la vivienda.")}</p>
     <ErrorText error={error}/>{feedback && <p className="customer-feedback" role="status">{feedback}</p>}
     {chat?<section className="customer-conversation"><ChatEntry bookingId={booking.id} onOpen={onClose}/><h3><Icon name="mail" size={21}/>{t("Mensajes de este encargo")}</h3><ol className="customer-message-list">{[...messages].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)).map(item => <li key={item.id} className={`customer-message ${item.author}`}><header><strong>{item.author === 'customer' ? t("T\u00FA") : item.author === 'admin' ? 'Kraken' : t("Estado del servicio")}</strong><time dateTime={item.createdAt}>{dateLabel(item.createdAt, language)}</time></header><p>{item.text}</p>{customerDeliveryLabel(item.delivery)&&<small>{t(customerDeliveryLabel(item.delivery))}</small>}</li>)}</ol>{!messages.length && <p className="muted">{t("Puedes preguntar aqu\u00ED por el alcance o la fecha de este servicio.")}</p>}</section>:<section className="customer-conversation"><h3><Icon name="mail" size={21}/>{t("Mensajes de este encargo")}</h3><ol className="customer-message-list">{[...messages].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)).map(item => <li key={item.id} className={`customer-message ${item.author}`}><header><strong>{item.author === 'customer' ? t("T\u00FA") : item.author === 'admin' ? 'Kraken' : t("Estado del servicio")}</strong><time dateTime={item.createdAt}>{dateLabel(item.createdAt, language)}</time></header><p>{item.text}</p>{customerDeliveryLabel(item.delivery)&&<small>{t(customerDeliveryLabel(item.delivery))}</small>}</li>)}</ol>{!messages.length && <p className="muted">{t("Puedes preguntar aqu\u00ED por el alcance o la fecha de este servicio.")}</p>}{!booking.legacy && capabilities?.messages ? <form onSubmit={event => { void send(event); }} className="stack">{!capabilities?.emailReplies && <p className="info-note">{t('El mensaje se guardará en el panel. El envío por correo no está disponible ahora.')}</p>}<FormField label={t("Tu mensaje")}><textarea required minLength={1} maxLength={2000} rows={3} value={message} disabled={Boolean(busy)} onChange={event => setMessage(event.target.value)}/></FormField><button className="button secondary customer-message-send" disabled={Boolean(busy) || !message.trim()}><Icon name="send" size={18}/>{busy === 'message' ? t("Guardando\u2026") : t("Enviar mensaje")}</button></form> : <p className="info-note">{t('Los mensajes de este encargo no están disponibles ahora. Contacta con Kraken.')}</p>}</section>}
     <div className="customer-dialog-actions"><button className="button secondary" disabled={Boolean(busy)} onClick={onClose}>{t("Cerrar")}</button><button className="button" disabled={Boolean(busy)} onClick={() => onRepeat(booking)}><Icon name="repeat" size={18}/>{t("Pedir de nuevo")}</button></div>
   </div></Modal>;
-}
-function ProfileForm({ customer, gateway, onSaved }: {
-    customer: Customer;
-    gateway: PageProps['gateway'];
-    onSaved(): Promise<void>;
-}) {
-    const { language } = useTranslation();
-    const t: CustomerTranslator = (source, params) => customerText(language, source, params);
-    const SERVICE_LABELS = customerServiceLabels(language);
-    const [name, setName] = useState(customer.name);
-    const [phone, setPhone] = useState(customer.phone);
-    const [locale, setLocale] = useState<Locale>(customer.locale);
-    const [busy, setBusy] = useState(false);
-    const [error, setError] = useState('');
-    useEffect(() => { setName(customer.name); setPhone(customer.phone); setLocale(customer.locale); }, [customer.id, customer.name, customer.phone, customer.locale]);
-    async function save(event: FormEvent<HTMLFormElement>) {
-        event.preventDefault();
-        if (busy)
-            return;
-        setBusy(true);
-        setError('');
-        try {
-            await gateway.updateProfile({ name, phone, locale });
-            await onSaved();
-        }
-        catch (issue) {
-            setError(errorMessage(issue, t));
-        }
-        finally {
-            setBusy(false);
-        }
-    }
-    return <section className="card customer-profile"><form className="stack" onSubmit={event => { void save(event); }}><div className="section-heading"><span className="icon-tile mint"><Icon name="user"/></span><h2>{t("Datos de contacto")}</h2></div><fieldset disabled={busy} className="customer-fieldset"><div className="form-grid"><FormField label={t("Nombre")}><input required minLength={2} maxLength={120} autoComplete="name" value={name} onChange={event => setName(event.target.value)}/></FormField><FormField label={t("Tel\u00E9fono")}><input type="tel" required minLength={7} maxLength={40} autoComplete="tel" value={phone} onChange={event => setPhone(event.target.value)}/></FormField><FormField label={t("Email de acceso")} hint={t("El cambio de email requiere el proceso de verificaci\u00F3n de la cuenta.")}><input type="email" value={customer.email} readOnly autoComplete="email"/></FormField><FormField label={t("Idioma preferido")} hint={t("Preferencia para las comunicaciones del servicio.")}><select value={locale} onChange={event => setLocale(event.target.value as Locale)}>{LANGUAGES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></FormField></div></fieldset><ErrorText error={error}/><div className="customer-dialog-actions"><button className="button" disabled={busy}>{busy && <Icon name="loading" size={17}/>}{busy ? t("Guardando\u2026") : t("Guardar cambios")}</button></div></form></section>;
 }

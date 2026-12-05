@@ -1,3 +1,4 @@
+import {assertPhotoAccountActive} from './property-media-cleanup.ts';
 import crypto from 'node:crypto';
 import {chatBookingInScope,isChatProductionServerConfig,type ChatProductionServerConfig} from './chat-production-config.ts';
 import {DashboardError,canonicalHash,only} from './dashboard-domain.ts';
@@ -70,17 +71,20 @@ export function createChatService({store,mode,clock=Date.now,whatsappPolicy=null
   async function ensureCustomer(actor:DashboardActor,initiator:DashboardActor=actor){
     if(actor.admin)return;
     requireActor(actor);
+    await assertPhotoAccountActive(store,actor.uid);
     // Profile synchronization is a fresh server observation, not a replayable browser
     // intent. A permanent key based on the profile would leave B behind after A→B→A.
     const profile={ownerUid:actor.uid,email:actor.email.trim().toLowerCase(),name:actor.name.slice(0,120),isTest};
     const profileKey=crypto.randomUUID();
     await store.transact(initiator.uid,'conversation-profile',profileKey,profile,async tx=>{
+      await assertPhotoAccountActive(tx,actor.uid);
       const previous=await tx.get(C.conversations,actor.uid);
+        const savedSettings=await tx.get('kraken_account_settings',actor.uid);
       const contact=await tx.get(C.private,actor.uid);
       if(previous&&(previous.ownerUid!==actor.uid||previous.isTest!==isTest))throw new DashboardError('NOT_FOUND',404);
       if(!previous){
         const row:ChatConversation={id:actor.uid,ownerUid:actor.uid,name:actor.name.slice(0,120),locale:language(actor.locale),lastText:'',updatedAt:now(),lastSequence:0,
-          customerReadSequence:0,adminReadSequence:0,unreadCustomer:0,unreadAdmin:0,needsReply:false,isTest,emailNotifications:true,
+          customerReadSequence:0,adminReadSequence:0,unreadCustomer:0,unreadAdmin:0,needsReply:false,isTest,emailNotifications:savedSettings?.mode===(isTest?'test':'live')?savedSettings.emailNotifications!==false:true,
           customerMessageCount:0,adminMessageCount:0,customerReadAdminCount:0,adminReadCustomerCount:0,historyImported:false};
         tx.create(C.conversations,actor.uid,row);
         audit(tx,initiator,profileKey,'conversation_created',{conversationId:actor.uid});
@@ -97,6 +101,7 @@ export function createChatService({store,mode,clock=Date.now,whatsappPolicy=null
     for(const row of legacy){
       const payload={legacyMessageId:row.id,bookingId:row.bookingId,text:row.text,author:row.author,createdAt:row.createdAt};
       await store.transact(actor.uid,'legacy-message',canonicalHash({id:row.id,bookingId:row.bookingId}),payload,async tx=>{
+        await assertPhotoAccountActive(tx,actor.uid);
         const current=own(await tx.get(C.conversations,actor.uid),actor);
         const result=append(tx,current,{text:row.text,author:row.author,bookingId:row.bookingId||null,createdAt:row.createdAt,locale:language(row.locale),channel:'Web',isTest,legacyMessageId:row.id});
         // Historical records remain readable but never trigger a fresh notification.
@@ -104,7 +109,7 @@ export function createChatService({store,mode,clock=Date.now,whatsappPolicy=null
         tx.set(C.conversations,actor.uid,read);audit(tx,initiator,canonicalHash({id:row.id,bookingId:row.bookingId}),'legacy_imported',{conversationId:actor.uid,messageId:result.message.id,legacyMessageId:row.id});return result.message;
       });
     }
-    await store.transact(actor.uid,'history-complete','history-v1',{},async tx=>{const row=own(await tx.get(C.conversations,actor.uid),actor);tx.set(C.conversations,actor.uid,{...row,historyImported:true});return null;});
+    await store.transact(actor.uid,'history-complete','history-v1',{},async tx=>{await assertPhotoAccountActive(tx,actor.uid);const row=own(await tx.get(C.conversations,actor.uid),actor);tx.set(C.conversations,actor.uid,{...row,historyImported:true});return null;});
   }
   async function ensureAdminSelection(actor:DashboardActor,uid:string){
     if(!actor.admin||!resolveCustomer)return;
@@ -122,7 +127,7 @@ export function createChatService({store,mode,clock=Date.now,whatsappPolicy=null
       if(conversationId!==undefined&&!validId.test(conversationId)||before!==undefined&&(!Number.isSafeInteger(before)||before<1))throw new DashboardError('INVALID_CHAT_QUERY');
       if(!actor.admin&&conversationId&&conversationId!==actor.uid)throw new DashboardError('NOT_FOUND',404);
       const selected=conversationId||(!actor.admin?actor.uid:undefined);
-      if(selected)await ensureAdminSelection(actor,selected);
+      if(selected){await assertPhotoAccountActive(store,selected);await ensureAdminSelection(actor,selected);}
       const conversations:ChatConversation[]=actor.admin?(await store.conversations()).filter(row=>row.isTest===isTest):[own(await store.get(C.conversations,actor.uid),actor)];
       if(selected)own(await store.get(C.conversations,selected),actor);
       const messages:ChatMessage[]=selected?(await store.messages(selected,before)).filter(row=>row.isTest===isTest&&row.ownerUid===selected&&row.conversationId===selected):[];
@@ -139,11 +144,13 @@ export function createChatService({store,mode,clock=Date.now,whatsappPolicy=null
       if(input.locale!==undefined&&!locales.includes(input.locale))throw new DashboardError('INVALID_LOCALE');
       if(input.replyToMessageId!==undefined&&(typeof input.replyToMessageId!=='string'||!validId.test(input.replyToMessageId)))throw new DashboardError('INVALID_CHAT_INPUT');
       if(!actor.admin&&conversationId!==actor.uid)throw new DashboardError('NOT_FOUND',404);
+      await assertPhotoAccountActive(store,conversationId);
       if(!actor.admin)await ensureCustomer(actor);else await ensureAdminSelection(actor,conversationId);
       // Omitting the optional field preserves fingerprints for older plain-text
       // intents, including a retry that crosses this TEST deployment.
       const payload={conversationId,text:messageText,bookingId:input.bookingId||null,locale:language(input.locale||actor.locale),channel:options.channel||'Web',...(input.replyToMessageId?{replyToMessageId:input.replyToMessageId}:{}),...(input.photoIds?{photoIds:input.photoIds}:{})};
       const result=await store.transact(actor.uid,'chat-send',key,payload,async tx=>{
+        await assertPhotoAccountActive(tx,conversationId);
         const conversation=own(await tx.get(C.conversations,conversationId),actor);
         if(!conversation.historyImported)throw new DashboardError('CHAT_HISTORY_PENDING',409);
         if(payload.bookingId){const booking=await tx.get('kraken_bookings',payload.bookingId);if(!booking||booking.ownerUid!==conversation.ownerUid||!chatBookingInScope(booking,isTest))throw new DashboardError('NOT_FOUND',404);}
@@ -179,7 +186,9 @@ export function createChatService({store,mode,clock=Date.now,whatsappPolicy=null
     async markRead(actor:DashboardActor,key:string,input:any){
       requireActor(actor);only(input,['conversationId','sequence']);
       if(typeof input.conversationId!=='string'||!validId.test(input.conversationId)||!Number.isSafeInteger(input.sequence)||input.sequence<0)throw new DashboardError('INVALID_CHAT_INPUT');
+      if(!actor.admin&&input.conversationId!==actor.uid)throw new DashboardError('NOT_FOUND',404);
       return(await store.transact(actor.uid,'chat-read',key,input,async tx=>{
+        await assertPhotoAccountActive(tx,input.conversationId);
         const conversation=own(await tx.get(C.conversations,input.conversationId),actor),sequence=input.sequence;
         if(sequence>conversation.lastSequence)throw new DashboardError('INVALID_READ_SEQUENCE');
         const message=sequence?await tx.get(chatMessagesPath(conversation.id),sequenceId(sequence)):null;
@@ -192,7 +201,7 @@ export function createChatService({store,mode,clock=Date.now,whatsappPolicy=null
     },
     async preferences(actor:DashboardActor,key:string,input:any){
       requireActor(actor);only(input,['emailNotifications']);if(actor.admin||typeof input.emailNotifications!=='boolean')throw new DashboardError('INVALID_CHAT_INPUT');await ensureCustomer(actor);
-      return(await store.transact(actor.uid,'chat-preferences',key,input,async tx=>{const row=own(await tx.get(C.conversations,actor.uid),actor);tx.set(C.conversations,actor.uid,{...row,emailNotifications:input.emailNotifications});audit(tx,actor,key,'email_preference_changed');return{emailNotifications:input.emailNotifications};})).data;
+      return(await store.transact(actor.uid,'chat-preferences',key,input,async tx=>{await assertPhotoAccountActive(tx,actor.uid);const row=own(await tx.get(C.conversations,actor.uid),actor);tx.set(C.conversations,actor.uid,{...row,emailNotifications:input.emailNotifications});audit(tx,actor,key,'email_preference_changed');return{emailNotifications:input.emailNotifications};})).data;
     },
     async settings(actor:DashboardActor,key:string,input:any){
       requireActor(actor);if(!actor.admin)throw new DashboardError('FORBIDDEN',403);only(input,['responseTime','quickReplies']);

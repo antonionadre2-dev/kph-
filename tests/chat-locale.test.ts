@@ -26,7 +26,7 @@ test('actual German routing/default resolver produces a canonical chat payload a
 test('new and retried regional-language messages pass the unchanged strict server locale boundary',async()=>{
   const conversation={id:'test-customer',ownerUid:'test-customer',isTest:true,historyImported:true,locale:'de',lastSequence:0,customerMessageCount:0,adminMessageCount:0,customerReadAdminCount:0,adminReadCustomerCount:0,needsReply:false};
   const created:any[]=[];let transactionCount=0;
-  const store={transact:async(_actor:any,_operation:any,_key:any,_payload:any,work:any)=>{transactionCount++;return{replay:false,data:await work({get:async(name:string)=>name===C.conversations?conversation:null,set:()=>{},create:(name:string,_id:string,value:any)=>created.push({name,value})})};}}as any;
+  const store={get:async(name:string)=>name===C.conversations?conversation:null,transact:async(_actor:any,_operation:any,_key:any,_payload:any,work:any)=>{transactionCount++;return{replay:false,data:await work({get:async(name:string)=>name===C.conversations?conversation:null,set:()=>{},create:(name:string,_id:string,value:any)=>created.push({name,value})})};}}as any;
   const service=createChatService({store,mode:'test',clock:()=>Date.parse('2026-12-03T10:00:00Z')}),actor={uid:'test-owner',email:'owner@example.test',name:'TEST owner',verified:true,admin:true,locale:'de'};
   const input={conversationId:conversation.id,text:'Synthetic locale regression',locale:'de-CH'};
   await assert.rejects(service.send(actor,'raw-regional-locale',input),{code:'INVALID_LOCALE'});assert.equal(transactionCount,0);
@@ -49,14 +49,14 @@ test('actual booking message and new-date handlers preserve booking context whil
   assert.equal(handlers.length,2);
   const actionKey=source.statements.find((node):node is ts.FunctionDeclaration=>ts.isFunctionDeclaration(node)&&node.name?.text==='actionKey');assert.ok(actionKey);
   const javascript=ts.transpileModule([actionKey,...handlers].map(node=>node.getText(source)).join('\n'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
-  const sent:any[]=[],booking={id:'test-booking',customerId:'test-customer',legacy:false};let refreshes=0;
+  const sent:any[]=[],booking={id:'test-booking',customerId:'test-customer',legacy:false,revision:3};let refreshes=0;
   const noop=()=>{};
   const actual=runInNewContext(javascript+'\n;({send,requestNewDate})',{
-    crypto:webcrypto,chatLocale,booking,language:'de-CH',busy:null,capabilities:{messages:true},keys:new Map(),message:'Synthetic booking question',newDate:'2026-12-10',newTime:'10:00',
+    crypto:webcrypto,chatLocale,booking,dateChangeAvailable:true,language:'de-CH',busy:null,capabilities:{messages:true},keys:new Map(),message:'Synthetic booking question',newDate:'2026-12-10',newTime:'10:00',
     chat:{client:{send:async(input:any,key:string)=>{sent.push({input,key});}}},
     gateway:{sendMessage:()=>assert.fail('Connected booking actions must use account chat')},
     FormData:class{get(name:string){return name==='requestedDate'?'2026-12-10':'10:00';}},requestedDate:()=> '2026-12-10T09:00:00Z',dateLabel:()=> '10.12.2026',
-    t:(text:string)=>text,onRefresh:async()=>{refreshes++;},errorMessage:(error:unknown)=>{throw error;},
+    t:(text:string)=>text,d:(key:string)=>key,onRefresh:async()=>{refreshes++;},errorMessage:(error:unknown)=>{throw error;},
     setBusy:noop,setError:noop,setFeedback:noop,setMessage:noop,setNewDate:noop,setNewTime:noop,setNewDateVisible:noop,
   })as {send(event:any):Promise<void>;requestNewDate(event:any):Promise<void>};
   const event={preventDefault:noop,currentTarget:{}};
@@ -64,4 +64,15 @@ test('actual booking message and new-date handlers preserve booking context whil
   assert.equal(sent.length,2);assert.equal(refreshes,2);
   for(const {input,key}of sent){assert.equal(input.locale,'de');assert.equal(input.conversationId,booking.customerId);assert.equal(input.bookingId,booking.id);assert.match(key,/^[a-f0-9-]{36}$/);}
   assert.equal(sent[0].input.text,'Synthetic booking question');assert.match(sent[1].input.text,/Solicitud de nueva fecha/);
+  // The dedicated owner-request endpoint takes precedence; it stores the requested
+  // appointment separately and must not also duplicate a chat message.
+  const requests:any[]=[],dedicated=runInNewContext(javascript+'\n;({requestNewDate})',{
+    crypto:webcrypto,chatLocale,booking,dateChangeAvailable:true,language:'de-CH',busy:null,capabilities:{messages:true},keys:new Map(),newDate:'2026-12-10',newTime:'10:00',
+    chat:{client:{send:()=>assert.fail('Dedicated date request must not duplicate a chat message')}},
+    gateway:{requestDateChange:async(id:string,revision:number,input:any,key:string)=>requests.push({id,revision,input,key}),sendMessage:()=>assert.fail('Dedicated date request must not use legacy message transport')},
+    FormData:class{get(name:string){return name==='requestedDate'?'2026-12-10':'10:00';}},requestedDate:()=> '2026-12-10T09:00:00Z',dateLabel:()=> '10.12.2026',t:(text:string)=>text,d:(key:string)=>key,
+    onRefresh:async()=>{refreshes++;},errorMessage:(error:unknown)=>{throw error;},setBusy:noop,setError:noop,setFeedback:noop,setNewDate:noop,setNewTime:noop,setNewDateVisible:noop,
+  })as {requestNewDate(event:any):Promise<void>};
+  await dedicated.requestNewDate(event);assert.equal(requests.length,1);assert.equal(refreshes,3);assert.equal(requests[0].id,booking.id);assert.equal(requests[0].revision,3);assert.equal(requests[0].input.requestedStart,'2026-12-10T09:00:00Z');assert.match(requests[0].key,/^[a-f0-9-]{36}$/);
+
 });

@@ -118,3 +118,12 @@ test('concurrent snapshot retries attach a single immutable set, and empty publi
  const f=fixture(2),[first,second]=await Promise.all([f.snapshot(),f.snapshot()]);assert.deepEqual(first,second);assert.equal(f.objects.size,8);assert.equal(f.entries(M.media).filter(row=>row.purpose==='booking_snapshot').length,2);
  assert.deepEqual(await f.media.hydrateOwnerRequestThumbnails({bookingId:'public-guest'},[]),[]);assert.equal(f.readCount(),0);
 });
+
+test('explicit request photo IDs freeze only that subset, including zero, with canonical labels and idempotency protection',async()=>{
+ const f=fixture(3);f.seed(M.media,f.sources[1].id,{...f.sources[1],label:'bathroom'});
+ const selected=await f.media.snapshotBookingPhotos({record:f.record,actor:a,propertyId:f.property.id,photoIds:[f.sources[1].id]});assert.equal(selected.length,1);assert.equal(selected[0].label,'bathroom');assert.equal(f.get(M.media,selected[0].id).sourceMediaId,f.sources[1].id);
+ await assert.rejects(f.media.snapshotBookingPhotos({record:f.record,actor:a,propertyId:f.property.id,photoIds:[f.sources[0].id]}),{code:'IDEMPOTENCY_MISMATCH'});
+ f.persist(selected);f.seed(M.media,f.sources[1].id,{...f.sources[1],label:'kitchen'});assert.equal((await f.media.snapshotBookingPhotos({record:f.record,actor:a,propertyId:f.property.id,photoIds:[f.sources[1].id]}))[0].label,'bathroom');
+ const none=fixture(3);assert.deepEqual(await none.media.snapshotBookingPhotos({record:none.record,actor:a,propertyId:none.property.id,photoIds:[]}),[]);assert.equal(none.objects.size,6);
+ const foreign=fixture(1);await assert.rejects(foreign.media.snapshotBookingPhotos({record:foreign.record,actor:a,propertyId:foreign.property.id,photoIds:['f'.repeat(32)]}),{code:'NOT_FOUND'});await assert.rejects(foreign.media.snapshotBookingPhotos({record:foreign.record,actor:a,propertyId:foreign.property.id,photoIds:[foreign.sources[0].id,foreign.sources[0].id]}),{code:'BOOKING_PHOTO_LIMIT'});
+});

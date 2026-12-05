@@ -82,6 +82,7 @@ test('booking avoids Auth loading unless customer access has every prerequisite,
       assert.equal(runtime.mode,'live');
       assert.equal(runtime.customerAccess,false);
       assert.equal(runtime.auth,null);
+      await assert.rejects(runtime.accountDeletion.remove({uid:'synthetic-user',email:'client@example.test',verified:true,admin:false},1,'synthetic-delete-key',true,{token:'synthetic-local-token',authTime:Date.now()/1000}),{code:'ACCOUNT_UNAVAILABLE'},'an SDK without project metadata disables only optional account deletion');
       assert.deepEqual(diagnostics,[['[booking:initialize]',{bookingEnabled:true,tokenSecretReady:true,adminCredentialProvided:true,phase:'ready',error:{name:null,code:null}}]]);
     }
     diagnostics.length=0;

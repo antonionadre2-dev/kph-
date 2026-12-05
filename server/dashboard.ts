@@ -1,3 +1,4 @@
+import {assertAccountAvailable} from './dashboard-account.ts';
 import type {RequestHandler,Request} from 'express';
 import {isStaffIdentity} from '../src/auth/access.ts';
 import {DashboardError,only} from './dashboard-domain.ts';
@@ -29,6 +30,10 @@ export function createDashboardHandler({getRuntime,getAuth,validCapture,schedule
    if(!claims||typeof claims.uid!=='string'||!id.test(claims.uid)||typeof claims.email!=='string')throw new DashboardError('SESSION_REQUIRED',401);
    const actor:DashboardActor={uid:claims.uid,email:claims.email.trim().toLowerCase(),name:typeof claims.name==='string'?claims.name.slice(0,120):claims.email.split('@')[0],verified:claims.email_verified===true,admin:isStaffIdentity({email:claims.email,emailVerified:claims.email_verified===true,admin:claims.admin}),locale:typeof claims.locale==='string'&&['de','en','es','fr','it','pt'].includes(claims.locale.split('-')[0])?claims.locale.split('-')[0]:'de'};
    if(!actor.verified&&!(req.path===base+'/profile'&&req.method==='PATCH'))throw new DashboardError('EMAIL_VERIFICATION_REQUIRED',403);
+   if(runtime.accountDeletion&&req.path!==base+'/account/delete')await assertAccountAvailable({get:(_name:string,uid:string)=>runtime.accountDeletionState.get(uid)},actor.uid,req.method==='GET'&&[base+'/dashboard',base+'/account'].includes(req.path));
+   if(req.method==='GET'&&req.path===base+'/account'){phase='load';if(!runtime.account)throw new DashboardError('ACCOUNT_UNAVAILABLE',503);return res.json({data:await runtime.account.read(actor)});}
+   const cancellationRead=new RegExp('^'+base+'/bookings/([A-Za-z0-9_-]{1,128})/cancellation-quote$').exec(req.path);
+   if(req.method==='GET'&&cancellationRead){phase='load';return res.json({data:await runtime.dashboard.cancellationQuote(actor,cancellationRead[1])});}
    if(req.method==='GET'&&req.path===base+'/dashboard'){
     phase='load';verifiedRead=true;
     if(actor.admin)return res.json({data:await runtime.dashboard.load(actor)});
@@ -97,7 +102,9 @@ export function createDashboardHandler({getRuntime,getAuth,validCapture,schedule
    const key=req.get('Idempotency-Key');if(typeof key!=='string'||!/^[A-Za-z0-9._:-]{8,160}$/.test(key))throw new DashboardError('INVALID_IDEMPOTENCY_KEY');
    const revision=()=>{const expected=req.body?.expectedRevision;if(!Number.isSafeInteger(expected)||expected<1||req.get('If-Match')!==`"${expected}"`)throw new DashboardError('REVISION_CONFLICT',412);return expected;};
    let result:any;
-   if(req.path===base+'/invoices/issue'&&req.method==='POST'){
+   if(req.path===base+'/account/preferences'&&req.method==='PATCH'){only(req.body,['expectedRevision','emailNotifications']);if(!runtime.account)throw new DashboardError('ACCOUNT_UNAVAILABLE',503);result=await runtime.account.preferences(actor,revision(),key,req.body.emailNotifications);}
+   else if(req.path===base+'/account/delete'&&req.method==='POST'){only(req.body,['expectedRevision','confirmed']);if(!runtime.accountDeletion)throw new DashboardError('ACCOUNT_UNAVAILABLE',503);const data=await runtime.accountDeletion.remove(actor,revision(),key,req.body.confirmed,{token,authTime:claims.auth_time});return res.json({data});}
+   else if(req.path===base+'/invoices/issue'&&req.method==='POST'){
     if(!actor.admin)throw new DashboardError('FORBIDDEN',403);
     if(!runtime.invoices||!runtime.invoiceDocuments)throw new DashboardError('INVOICES_UNAVAILABLE',503);
     only(req.body,['bookingId','expectedRevision']);
@@ -135,11 +142,13 @@ export function createDashboardHandler({getRuntime,getAuth,validCapture,schedule
    }
    else{
     const property=new RegExp('^'+base+'/properties/([A-Za-z0-9_-]{1,128})(/archive)?$').exec(req.path);
-    const booking=new RegExp('^'+base+'/bookings/([A-Za-z0-9_-]{1,128})/(checkout|accept-proposal|messages)$').exec(req.path);
+    const booking=new RegExp('^'+base+'/bookings/([A-Za-z0-9_-]{1,128})/(checkout|accept-proposal|messages|cancel|date-requests)$').exec(req.path);
     const admin=new RegExp('^'+base+'/admin/bookings/([A-Za-z0-9_-]{1,128})/actions$').exec(req.path);
     if(property&&((!property[2]&&req.method==='PATCH')||(property[2]&&req.method==='POST'))){only(req.body,property[2]?['expectedRevision']:['input','expectedRevision']);result=await runtime.dashboard.property(actor,key,req.body.input,property[1],revision(),Boolean(property[2]));}
     else if(booking&&req.method==='POST'){
-     if(booking[2]==='messages'){only(req.body,['text']);result=await runtime.dashboard.message(actor,booking[1],key,req.body.text);}
+     if(booking[2]==='cancel'){only(req.body,['expectedRevision','quoteId','confirmed','reason']);result=await runtime.dashboard.cancelBooking(actor,booking[1],revision(),key,{quoteId:req.body.quoteId,confirmed:req.body.confirmed,...(req.body.reason!==undefined?{reason:req.body.reason}:{})});}
+     else if(booking[2]==='date-requests'){only(req.body,['expectedRevision','requestedStart','note']);result=await runtime.dashboard.requestDateChange(actor,booking[1],revision(),key,{requestedStart:req.body.requestedStart,...(req.body.note!==undefined?{note:req.body.note}:{})});}
+     else if(booking[2]==='messages'){only(req.body,['text']);result=await runtime.dashboard.message(actor,booking[1],key,req.body.text);}
      else{only(req.body,['expectedRevision']);const expected=revision();if(booking[2]==='checkout')return res.json({data:await runtime.dashboard.checkout(actor,booking[1],expected,key)});result=await runtime.dashboard.accept(actor,booking[1],expected,key);}
     }else if(admin&&req.method==='POST'){only(req.body,['action','expectedRevision']);if(!actor.admin)throw new DashboardError('FORBIDDEN',403);result=await runtime.dashboard.admin(actor,admin[1],revision(),key,req.body.action);}
     else throw new DashboardError('NOT_FOUND',404);

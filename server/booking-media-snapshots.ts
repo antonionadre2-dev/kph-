@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import {isPropertyPhotoLabel} from '../src/chat/property-photo.ts';
+import {assertPhotoAccountActive} from './property-media-cleanup.ts';
 import {DashboardError,canonicalHash} from './dashboard-domain.ts';
 import {chatBookingInScope} from './chat-production-config.ts';
 import {bookingAppointmentStart} from './customer-notifications.ts';
@@ -12,7 +14,7 @@ const validId=/^[A-Za-z0-9_-]{1,128}$/,mediaId=/^[a-f0-9]{32}$/,hex=/^[a-f0-9]{6
 export const BOOKING_SNAPSHOT_PHOTO_LIMIT=12;
 export const BOOKING_EMAIL_THUMBNAIL_MAX_BYTES=256*1024;
 export const BOOKING_EMAIL_THUMBNAIL_TOTAL_BYTES=3*1024*1024;
-const ref=(row:ChatMediaManifest):ChatPhotoReference=>({id:row.id,width:row.full!.width,height:row.full!.height});
+const ref=(row:ChatMediaManifest):ChatPhotoReference=>({id:row.id,width:row.full!.width,height:row.full!.height,...(isPropertyPhotoLabel(row.label)?{label:row.label}:{})});
 const prefix=(ownerUid:string,id:string)=>`chat/${ownerUid}/${id}`;
 const digest=(data:Buffer)=>crypto.createHash('sha256').update(data).digest('hex');
 const calendarDeadline=(stamp:number)=>{const date=new Date(stamp),day=date.getUTCDate();date.setUTCDate(1);date.setUTCMonth(date.getUTCMonth()+3);date.setUTCDate(Math.min(day,new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,0)).getUTCDate()));if(!Number.isFinite(date.getTime()))throw new DashboardError('BOOKING_PHOTO_INVALID',503);return date.getTime();};
@@ -59,17 +61,20 @@ function cleanThumbnail(data:Buffer,object:ChatMediaObject){
 export function createBookingMediaSnapshots({store,storage,config,clock=Date.now}:{store:ChatStore;storage:ChatMediaStorage;config:ChatMediaConfig;clock?:()=>number}){
  assertChatMediaConfig(config);const isTest=config.isTest;
  return{
-  async snapshotBookingPhotos({record,actor,propertyId}:{record:any;actor:DashboardActor;propertyId:string}):Promise<ChatPhotoReference[]>{
+  async snapshotBookingPhotos({record,actor,propertyId,photoIds}:{record:any;actor:DashboardActor;propertyId:string;photoIds?:string[]}):Promise<ChatPhotoReference[]>{
    if(!actor?.verified||!validId.test(actor.uid))throw new DashboardError('SESSION_REQUIRED',401);
+   await assertPhotoAccountActive(store,actor.uid);
+   if(photoIds!==undefined&&(!Array.isArray(photoIds)||photoIds.length>BOOKING_SNAPSHOT_PHOTO_LIMIT||new Set(photoIds).size!==photoIds.length||photoIds.some(id=>!mediaId.test(id))))throw new DashboardError('BOOKING_PHOTO_LIMIT',400);
    if(!validId.test(record?.bookingId)||record.ownerUid!==actor.uid||!bookingMode(record,isTest)||!validStamp(record.createdAt)||!validId.test(propertyId))throw new DashboardError('NOT_FOUND',404);
    if(!store.propertyMedia)throw new DashboardError('CHAT_MEDIA_UNAVAILABLE',503);
-   const payload={bookingId:record.bookingId,ownerUid:actor.uid,propertyId,isTest};
+   const payload={bookingId:record.bookingId,ownerUid:actor.uid,propertyId,isTest,...(photoIds!==undefined?{photoIds:[...photoIds].sort()}: {})};
    // Keep the selection in the existing private idempotency ledger. A retry must
    // never add later home photos or replace a generation captured by the first attempt.
    const plan=(await store.transact(actor.uid,'booking-media-plan',record.bookingId,payload,async tx=>{
     const [property,booking]=await Promise.all([tx.get(properties,propertyId),tx.get(bookings,record.bookingId)]);
     if(!ownedProperty(property,actor.uid,isTest)||booking&&(!bookingMode(booking,isTest)||booking.ownerUid!==actor.uid))throw new DashboardError('NOT_FOUND',404);
-    const candidates=(await store.propertyMedia!(propertyId)).filter(row=>row.isTest===isTest&&row.ownerUid===actor.uid&&row.propertyId===propertyId&&row.state==='attached'&&row.purpose!=='booking_snapshot').sort((a,b)=>a.id.localeCompare(b.id));
+    const candidates=(await store.propertyMedia!(propertyId)).filter(row=>row.isTest===isTest&&row.ownerUid===actor.uid&&row.propertyId===propertyId&&row.state==='attached'&&row.purpose!=='booking_snapshot'&&(photoIds===undefined||photoIds.includes(row.id))).sort((a,b)=>a.id.localeCompare(b.id));
+    if(photoIds!==undefined&&candidates.length!==photoIds.length)throw new DashboardError('NOT_FOUND',404);
     if(candidates.length>BOOKING_SNAPSHOT_PHOTO_LIMIT)throw new DashboardError('BOOKING_PHOTO_LIMIT',409);
     const photos:ChatMediaManifest[]=[];
     for(const candidate of candidates){const source=await tx.get(mediaCollection,candidate.id) as ChatMediaManifest|null;
@@ -83,7 +88,7 @@ export function createBookingMediaSnapshots({store,storage,config,clock=Date.now
     await store.transact(actor.uid,'booking-media-reserve',id,{...payload,sourceMediaId:source.id},async tx=>{
      const prior=await tx.get(mediaCollection,id);
      if(prior){if(prior.purpose!=='booking_snapshot'||prior.bookingId!==record.bookingId||prior.ownerUid!==actor.uid||prior.isTest!==isTest||prior.sourceMediaId!==source.id||prior.state==='deleted')throw new DashboardError('BOOKING_PHOTO_CONFLICT',409);return null;}
-     const value:ChatMediaManifest={id,ownerUid:actor.uid,conversationId:actor.uid,uploaderUid:actor.uid,bookingId:record.bookingId,propertyId:null,purpose:'booking_snapshot',sourcePropertyId:propertyId,sourceMediaId:source.id,state:'copying',nonce:crypto.randomBytes(24).toString('base64url'),createdAt:plan.createdAt,reservationUntil:clock()+15*60000,quotaMonth:source.quotaMonth,isTest,retentionUntil:bookingPhotoRetentionDeadline(record,plan.createdAt),sweepAt:clock()+600000};
+     const value:ChatMediaManifest={id,ownerUid:actor.uid,conversationId:actor.uid,uploaderUid:actor.uid,bookingId:record.bookingId,propertyId:null,purpose:'booking_snapshot',sourcePropertyId:propertyId,sourceMediaId:source.id,...(isPropertyPhotoLabel(source.label)?{label:source.label}:{}),state:'copying',nonce:crypto.randomBytes(24).toString('base64url'),createdAt:plan.createdAt,reservationUntil:clock()+15*60000,quotaMonth:source.quotaMonth,isTest,retentionUntil:bookingPhotoRetentionDeadline(record,plan.createdAt),sweepAt:clock()+600000};
      tx.create(mediaCollection,id,value);return null;
     });
     let current=await store.get(mediaCollection,id) as ChatMediaManifest|null;

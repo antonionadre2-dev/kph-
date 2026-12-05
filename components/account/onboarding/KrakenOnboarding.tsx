@@ -261,6 +261,7 @@ export function KrakenOnboarding({
     setTargetRect(null);
     setView('tour');
   }, [tourSteps.length, setView]);
+  useEffect(()=>{const replay=(event:Event)=>{if((event as CustomEvent)?.detail?.uid===uid)startTour();};window.addEventListener('kraken-account-replay-tour',replay);return()=>window.removeEventListener('kraken-account-replay-tour',replay);},[uid,startTour]);
 
   const isOpen = view !== 'closed' && ownerRef.current === uid && readiness === 'ready';
   const activeStep = tourSteps[stepIndex];

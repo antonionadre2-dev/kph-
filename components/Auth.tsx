@@ -12,6 +12,8 @@ import {clearInvoiceCache} from '../src/invoicing/session-cache';
 import { configureAccountPersistence } from '../src/auth/account-persistence';
 import { dedicatedGoogleSignInConfigured, prepareGoogleSignIn, requestGoogleAccessToken } from '../src/auth/google-sign-in';
 import {currentChatCloudTestBrowserConfig} from '../src/chat/test-config';
+import {clearAllCustomerRequestDrafts} from '../src/dashboard/request-draft';
+import {clearDashboardUnsaved} from '../src/dashboard/unsaved';
 
 interface User { name: string; email: string; uid?: string; emailVerified: boolean; staff: boolean }
 interface AuthContextType {
@@ -125,7 +127,7 @@ export const AuthProvider: FC<{ children: ReactNode }> = ({ children }) => {
   };
   const loginWithGoogle = createGoogleLogin(controller);
   const loginWithEmailLink = createEmailLinkLogin(controller);
-  const logout = () => { clearRegistrationDraft(); clearPublicSessionHint(); clearDashboardPreview();clearInvoiceCache(); return controller.logout(); };
+  const logout = async () => { clearRegistrationDraft(); clearPublicSessionHint(); clearDashboardPreview();clearInvoiceCache(); await controller.logout();clearAllCustomerRequestDrafts();clearDashboardUnsaved(); };
   return <AuthContext.Provider value={{ user, loading, resolved, login, loginWithGoogle, prepareGoogleLogin: prepareGoogleSignIn, dedicatedGoogleLogin: dedicatedGoogleSignInConfigured(), loginWithEmailLink, logout, register }}>{children}</AuthContext.Provider>;
 };
 export function useAuth(): AuthContextType {

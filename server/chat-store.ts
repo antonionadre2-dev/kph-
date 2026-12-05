@@ -21,6 +21,7 @@ export interface ChatStore {
   legacyMessages(uid:string):Promise<any[]>;
   mediaCandidates?(now:number,limit:number):Promise<any[]>;
   propertyMedia?(propertyId:string):Promise<any[]>;
+  ownerMedia?(ownerUid:string,afterId?:string,limit?:number):Promise<any[]>;
   transact(actor:string,operation:string,key:string,payload:any,work:(tx:ChatTransaction)=>Promise<any>):Promise<{replay:boolean;data:any}>;
 }
 const clean=(value:any)=>JSON.parse(JSON.stringify(value));
@@ -44,6 +45,7 @@ export function createChatStore(db:Firestore,connectedTest?:ChatServerConfig):Ch
     async messages(uid,before){let q:any=col(chatMessagesPath(uid)).orderBy('sequence','desc');if(before!==undefined)q=q.where('sequence','<',before);return(await q.limit(31).get()).docs.map((doc:any)=>doc.data());},
     async mediaCandidates(now,limit){return(await col('kraken_chat_media').where('sweepAt','<=',now).orderBy('sweepAt','asc').limit(limit).get()).docs.map(doc=>doc.data());},
     async propertyMedia(propertyId){const rows=(await col('kraken_chat_media').where('propertyId','==',propertyId).limit(101).get()).docs;if(rows.length>100)throw new DashboardError('DATASET_LIMIT_REACHED',503);return rows.map(doc=>doc.data());},
+    async ownerMedia(ownerUid,afterId,limit=101){let query:any=col('kraken_chat_media').where('ownerUid','==',ownerUid).orderBy('__name__');if(afterId)query=query.startAfter(afterId);return(await query.limit(limit).get()).docs.map((doc:any)=>({...doc.data(),id:doc.id}));},
     async legacyMessages(uid){
       const bookings=await all(col('kraken_bookings').where('ownerUid','==',uid).orderBy('__name__'));
       const rows:any[]=[];
@@ -59,6 +61,9 @@ export function createChatStore(db:Firestore,connectedTest?:ChatServerConfig):Ch
       const operationId=crypto.createHash('sha256').update(`${actor}\n${operation}\n${key}`).digest('hex');
       const operationRef=col(CHAT_COLLECTIONS.operations).doc(operationId),fingerprint=canonicalHash(payload);
       return db.runTransaction(async native=>{
+        const deletion=(await native.get(col('kraken_account_deletions').doc(actor))).data();
+        if(deletion&&['chat_pending','auth_pending','auth_unknown','auth_deleted','cleanup_pending','deleted'].includes(deletion.status))throw new DashboardError('ACCOUNT_DELETION_IN_PROGRESS',409);
+        if(typeof payload?.conversationId==='string'&&payload.conversationId!==actor&&/^[A-Za-z0-9_-]{1,128}$/.test(payload.conversationId)){const targetDeletion=(await native.get(col('kraken_account_deletions').doc(payload.conversationId))).data();if(targetDeletion&&['chat_pending','auth_pending','auth_unknown','auth_deleted','cleanup_pending','deleted'].includes(targetDeletion.status))throw new DashboardError('ACCOUNT_DELETION_IN_PROGRESS',409);}
         const previous=(await native.get(operationRef)).data();
         if(previous){if(previous.fingerprint!==fingerprint)throw new DashboardError('IDEMPOTENCY_MISMATCH',409);return{replay:true,data:previous.data};}
         const writes:{name:string;id:string;value:any;create:boolean}[]=[];

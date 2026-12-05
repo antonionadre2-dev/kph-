@@ -1,7 +1,8 @@
+import type {PropertyPhotoLabel} from './property-photo';
 import type {Locale} from '../dashboard/types';
 export interface ChatReply {id:string;text:string;author:'admin'|'customer'|'system';channel:'Web'|'E-Mail'}
 /** Persistent references contain no object paths, signatures, tokens or download URLs. */
-export interface ChatPhotoReference {id:string;width:number;height:number}
+export interface ChatPhotoReference {id:string;width:number;height:number;label?:PropertyPhotoLabel}
 export interface ChatMediaReservation {id:string;url:string;ticket:string;expiresAt:number}
 export interface ChatMediaAccess extends ChatPhotoReference {src:string;thumbnail:string;expiresAt:number}
 export interface ChatMediaClient {
@@ -13,6 +14,8 @@ export interface ChatMediaClient {
  access(id:string):Promise<ChatMediaAccess>;
  saveProperty(id:string,propertyId:string,key:string):Promise<ChatPhotoReference>;
  propertyPhotos(propertyId:string):Promise<ChatPhotoReference[]>;
+ reserveProperty?(propertyId:string,files:{bytes:number;type:string}[],key:string):Promise<ChatMediaReservation[]>;
+ updatePropertyLabel?(id:string,label:PropertyPhotoLabel|null,key:string):Promise<ChatPhotoReference>;
 }
 export interface ChatMessage {
   id:string; conversationId:string; ownerUid:string; author:'admin'|'customer'|'system';

@@ -30,8 +30,14 @@ export interface BookingIntakeSnapshot {
   service: { id: ServiceId; frequency: string | null; hours: number | null; extras: string[]; materials: boolean | null; selection: BookingSelection | null };
   notes: { customer: string | null; access: string | null };
   /** Private media identities; access URLs are fetched separately and never stored in this copy. */
-  photos: { id: string; width: number; height: number }[];
+  photos: { id: string; width: number; height: number; label?: PropertyPhotoLabel }[];
 }
+export type PropertyPhotoLabel = 'kitchen' | 'bathroom' | 'windows' | 'balcony' | 'floors' | 'other';
+export interface CustomerCancellationQuote {
+ bookingId: string; revision: number; eligible: boolean; reason: string | null; termsVersion: string; refundPercent: number; refundCents: number; retainedCents: number; paidCents: number; alreadyRefundedCents: number; appointmentStart: string | null; calculatedAt: string; quoteId: string;
+}
+export interface AccountSettings { customerNumber: string | null; emailNotifications: boolean; revision: number; deletion: { eligible: boolean; reason: string | null; stage?: 'preparing' | 'confirming' | 'cleanup_pending' } }
+export interface AccountDeletionResult { status: 'deleted' | 'cleanup_pending' | 'verification_required' | 'preparing' | 'verification_pending'; uid: string; }
 export interface Booking {
   id: string; reference: string; customerId: string; service: ServiceId;
   propertySnapshot: Property; scopeSnapshot: Scope; price: Price; confirmedPrice: Price | null;
@@ -50,6 +56,8 @@ export interface Booking {
   immediatePayment?: boolean;
   paymentDeadlineRule?: string;
   intakeSnapshot?: BookingIntakeSnapshot;
+  customerDateRequest?: { requestedStart: string; note: string; createdAt: string; status: 'requested' };
+  customerCancellation?: CustomerCancellationQuote;
   /** Staff-only server projection. Archiving does not rewrite the commercial status. */
   adminPresentation?: { archived: boolean; archivedAt: string | null; dateExpired: boolean; canComplete: boolean };
 }
@@ -98,7 +106,7 @@ export interface Quote {
   requiresReview: boolean; isTest: boolean;
 }
 export interface BookingRequest extends QuoteInput {
-  quoteId: string; requestedStart: string; termsVersion: string; acceptTerms: boolean;
+  quoteId: string; requestedStart: string; termsVersion: string; acceptTerms: boolean; photoIds?: string[];
 }
 export type AdminAction =
   | { type: 'archive' }
@@ -128,6 +136,12 @@ export interface Gateway {
   writeOnboarding?(version: 1, status: 'completed' | 'dismissed'): Promise<void>;
   adminAction(bookingId: string, revision: number, action: AdminAction, idempotencyKey: string): Promise<void>;
   saveCustomerNote?(id: string, expectedRevision: number, text: string, idempotencyKey: string): Promise<void>;
+  cancellationQuote?(bookingId: string): Promise<CustomerCancellationQuote>;
+  cancelBooking?(id: string, revision: number, input: { quoteId: string; confirmed: true; reason?: string }, key: string): Promise<void>;
+  requestDateChange?(id: string, revision: number, input: { requestedStart: string; note?: string }, key: string): Promise<void>;
+  accountSettings?(): Promise<AccountSettings>;
+  updateAccountPreferences?(expectedRevision: number, emailNotifications: boolean, key: string): Promise<void>;
+  deleteAccount?(expectedRevision: number, confirmed: true, key: string): Promise<AccountDeletionResult>;
   signOut(): Promise<void>;
 }
 export interface AuthAdapter {
