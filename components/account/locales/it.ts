@@ -510,44 +510,51 @@ export default {
     }
   },
   "onboarding": {
-    "replay": "Guarda la guida",
+    "replay": "Vedere la guida",
     "welcomeTitle": "Benvenuto in Kraken.",
     "welcomeNamedTitle": "Benvenuto in Kraken, {name}.",
-    "welcomeBody": "Qui può gestire le sue abitazioni, richiedere servizi e seguire i suoi incarichi. Le mostriamo come iniziare.",
-    "start": "Inizia la guida",
-    "later": "Non ora",
-    "close": "Chiudi la guida",
-    "skip": "Salta la guida",
+    "welcomeBody": "Desidera scoprire la sua area in un minuto?",
+    "start": "Avviare la guida",
+    "later": "Più tardi",
+    "close": "Chiudere la guida",
+    "skip": "Saltare la guida",
     "previous": "Indietro",
     "next": "Avanti",
     "finish": "Fine",
     "stepOf": "Passaggio {current} di {total}",
+    "progressLabel": "Avanzamento della guida",
+    "goToStep": "Andare al passaggio {step}: {title}",
     "preparing": "Un momento…",
     "steps": [
       {
-        "id": "overview",
-        "title": "La sua panoramica",
-        "description": "Qui trova le sue richieste e il passaggio successivo per ogni incarico."
+        "id": "new-request",
+        "title": "Richiedere un servizio",
+        "description": "Scelga un servizio e invii la richiesta. Kraken confermerà la data."
       },
       {
         "id": "homes",
         "title": "Le mie abitazioni",
-        "description": "Salvi i dati delle sue abitazioni per riutilizzarli nelle richieste future."
-      },
-      {
-        "id": "new-request",
-        "title": "Richiedere un servizio",
-        "description": "Scelga il servizio e prepari la richiesta. Kraken verifica i dettagli e conferma l’incarico prima del pagamento."
+        "description": "Salvi i dati e le foto delle sue abitazioni per la prossima richiesta."
       },
       {
         "id": "orders",
         "title": "I miei incarichi",
-        "description": "Consulti lo stato delle richieste e le azioni disponibili per ogni incarico."
+        "description": "Segua i suoi incarichi, gli appuntamenti e i prossimi passi."
+      },
+      {
+        "id": "invoices",
+        "title": "Fatture",
+        "description": "Consulti le sue fatture e lo stato dei pagamenti."
+      },
+      {
+        "id": "chat",
+        "title": "Chat con Kraken",
+        "description": "Scriva direttamente a Kraken per domande sul suo incarico."
       },
       {
         "id": "account",
         "title": "Il mio account",
-        "description": "Controlli i suoi dati e le preferenze. Può riaprire questa guida quando ne ha bisogno."
+        "description": "Gestisca i suoi dati di contatto e la lingua preferita."
       }
     ]
   },

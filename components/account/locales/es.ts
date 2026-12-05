@@ -513,41 +513,48 @@ export default {
     "replay": "Ver recorrido",
     "welcomeTitle": "Bienvenido a Kraken.",
     "welcomeNamedTitle": "Bienvenido a Kraken, {name}.",
-    "welcomeBody": "Aquí puede organizar sus viviendas, solicitar servicios y seguir sus encargos. Le enseñamos cómo empezar.",
-    "start": "Empezar el recorrido",
-    "later": "Ahora no",
+    "welcomeBody": "¿Le mostramos su espacio en un minuto?",
+    "start": "Iniciar recorrido",
+    "later": "Más tarde",
     "close": "Cerrar recorrido",
     "skip": "Omitir recorrido",
     "previous": "Anterior",
     "next": "Siguiente",
     "finish": "Terminar",
     "stepOf": "Paso {current} de {total}",
+    "progressLabel": "Progreso del recorrido",
+    "goToStep": "Ir al paso {step}: {title}",
     "preparing": "Un momento…",
     "steps": [
       {
-        "id": "overview",
-        "title": "Su resumen",
-        "description": "Desde aquí puede ver sus solicitudes y encontrar el siguiente paso de cada encargo."
+        "id": "new-request",
+        "title": "Solicitar un servicio",
+        "description": "Elija un servicio y envíe su solicitud. Kraken confirmará la fecha."
       },
       {
         "id": "homes",
         "title": "Mis viviendas",
-        "description": "Guarde los datos de sus viviendas para utilizarlos en futuras solicitudes."
-      },
-      {
-        "id": "new-request",
-        "title": "Solicitar un servicio",
-        "description": "Elija el servicio y prepare su solicitud. Kraken revisará los detalles y confirmará el encargo antes del pago."
+        "description": "Guarde los datos y las fotos de sus viviendas para su próxima solicitud."
       },
       {
         "id": "orders",
         "title": "Mis encargos",
-        "description": "Consulte cómo avanza cada solicitud y las acciones disponibles para su encargo."
+        "description": "Consulte sus encargos, sus citas y los próximos pasos."
+      },
+      {
+        "id": "invoices",
+        "title": "Facturas",
+        "description": "Consulte sus facturas y el estado de los pagos."
+      },
+      {
+        "id": "chat",
+        "title": "Chat con Kraken",
+        "description": "Escriba directamente a Kraken si tiene dudas sobre su encargo."
       },
       {
         "id": "account",
         "title": "Mi cuenta",
-        "description": "Revise sus datos y preferencias. Puede volver a abrir este recorrido cuando lo necesite."
+        "description": "Gestione sus datos de contacto y su idioma preferido."
       }
     ]
   },

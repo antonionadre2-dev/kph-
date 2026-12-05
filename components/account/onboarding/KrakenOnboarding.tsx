@@ -4,6 +4,7 @@ import {
 } from 'react';
 import type { Locale } from '../../../src/dashboard/types';
 import { onboardingCopy } from './onboarding.copy';
+import { placeTourPanel, type TourRect as Rect, type TourSize as Size } from './onboarding-placement';
 
 export const ONBOARDING_VERSION = 1;
 export type OnboardingStatus = 'completed' | 'dismissed';
@@ -17,10 +18,12 @@ export interface OnboardingPersistence {
 export interface TourStep {
   id: string;
   selector: string;
+  /** A visible bottom navigation button on small screens. */
+  mobileSelector?: string;
   title: string;
   description: string;
   /** Resolve once the existing dashboard section is ready to be measured. No data writes. */
-  prepare?: () => void | Promise<void>;
+  prepare?: (context: { signal: AbortSignal }) => void | Promise<void>;
 }
 
 export interface KrakenOnboardingProps {
@@ -36,6 +39,8 @@ export interface KrakenOnboardingProps {
   returnFocusRef?: RefObject<HTMLElement | null>;
   onPersistenceError?: (error: unknown) => void;
   className?: string;
+  showReplayButton?: boolean;
+  onReplayReturn?: () => void | Promise<void>;
 }
 
 export interface OnboardingReadResult {
@@ -87,8 +92,6 @@ function rememberSeen(uid: string) {
 }
 
 type View = 'closed' | 'welcome' | 'tour';
-interface Rect { left: number; top: number; width: number; height: number }
-interface Size { width: number; height: number }
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 function anotherDialogIsOpen(ownDialog: HTMLDialogElement | null): boolean {
@@ -125,30 +128,6 @@ function measureTarget(selector: string): { target: HTMLElement; rect: Rect } | 
   }
 }
 
-function getPlacement(rect: Rect | null, viewport: Size, panel: Size): CSSProperties {
-  const margin = 24;
-  const gap = 20;
-  const width = Math.min(410, Math.max(0, viewport.width - margin * 2));
-  const height = Math.min(panel.height || 340, Math.max(0, viewport.height - margin * 2));
-  const clampTop = (top: number) => Math.max(margin, Math.min(top, viewport.height - height - margin));
-  const clampLeft = (left: number) => Math.max(margin, Math.min(left, viewport.width - width - margin));
-  if (rect && viewport.width >= 720) {
-    if (rect.left + rect.width + gap + width <= viewport.width - margin) {
-      return { width, left: rect.left + rect.width + gap, top: clampTop(rect.top) };
-    }
-    if (rect.left - gap - width >= margin) {
-      return { width, left: rect.left - gap - width, top: clampTop(rect.top) };
-    }
-    if (rect.top + rect.height + gap + height <= viewport.height - margin) {
-      return { width, left: clampLeft(rect.left), top: rect.top + rect.height + gap };
-    }
-    if (rect.top - gap - height >= margin) {
-      return { width, left: clampLeft(rect.left), top: rect.top - gap - height };
-    }
-  }
-  return { width, left: Math.max(margin, (viewport.width - width) / 2), top: Math.max(margin, (viewport.height - height) / 2) };
-}
-
 /**
  * Mount outside changing dashboard sub-routes. Import onboarding.css once.
  * All authentication, feature availability, translations and persistence remain
@@ -156,7 +135,7 @@ function getPlacement(rect: Rect | null, viewport: Size, panel: Size): CSSProper
  */
 export function KrakenOnboarding({
   locale, user, readiness, eligible, persistence, steps, welcomeImage,
-  returnFocusRef, onPersistenceError, className = '',
+  returnFocusRef, onPersistenceError, className = '', showReplayButton = true, onReplayReturn,
 }: KrakenOnboardingProps) {
   const copy = onboardingCopy[locale];
   const defaultSteps = useMemo(() => getDefaultTourSteps(locale), [locale]);
@@ -168,21 +147,30 @@ export function KrakenOnboarding({
   const [readResult, setReadResult] = useState<OnboardingReadResult | null>(null);
   const [view, setViewState] = useState<View>('closed');
   const [stepIndex, setStepIndex] = useState(0);
+  const [unavailableIds, setUnavailableIds] = useState<readonly string[]>([]);
   const [preparing, setPreparing] = useState(false);
   const [targetRect, setTargetRect] = useState<Rect | null>(null);
+  const [bottomBoundary, setBottomBoundary] = useState<number | undefined>(undefined);
   const [viewport, setViewport] = useState<Size>({ width: 1024, height: 768 });
-  const [panelSize, setPanelSize] = useState<Size>({ width: 410, height: 340 });
+  const [panelSize, setPanelSize] = useState<Size>({ width: 320, height: 256 });
   const dialogRef = useRef<HTMLDialogElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const replayRef = useRef<HTMLButtonElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const manualReplay = useRef(false), pendingReplayReturn = useRef<string | null>(null);
   const viewRef = useRef<View>('closed');
   const ownerRef = useRef<string | null>(null);
   const readGeneration = useRef(0);
   const stepGeneration = useRef(0);
-  const current = useRef({ uid, readiness, persistence, onPersistenceError, returnFocusRef });
-  current.current = { uid, readiness, persistence, onPersistenceError, returnFocusRef };
+  const stepAbortRef = useRef<AbortController | null>(null);
+  const directionRef = useRef(1);
+  const pendingPreference = useRef<{uid:string;generation:number}|null>(null);
+  const readResultRef = useRef(readResult);
+  readResultRef.current = readResult;
+  const availableSteps = useMemo(() => tourSteps.filter(step => !unavailableIds.includes(step.id)), [tourSteps, unavailableIds]);
+  const current = useRef({ uid, readiness, persistence, onPersistenceError, returnFocusRef, onReplayReturn });
+  current.current = { uid, readiness, persistence, onPersistenceError, returnFocusRef, onReplayReturn };
 
   const setView = useCallback((next: View) => {
     viewRef.current = next;
@@ -196,10 +184,13 @@ export function KrakenOnboarding({
   useEffect(() => {
     const generation = ++readGeneration.current;
     ++stepGeneration.current;
+    stepAbortRef.current?.abort();
     ownerRef.current = null;
+    manualReplay.current = false;pendingReplayReturn.current = null;pendingPreference.current = null;
     setView('closed');
     setTargetRect(null);
     setPreparing(false);
+    setUnavailableIds([]);
     if (!uid || readiness !== 'ready') {
       setReadResult(null);
       return;
@@ -240,31 +231,68 @@ export function KrakenOnboarding({
     const activeUid = current.current.uid;
     if (!activeUid || ownerRef.current !== activeUid || viewRef.current === 'closed') return;
     ++stepGeneration.current;
+    stepAbortRef.current?.abort();
+    ++readGeneration.current;
     rememberSeen(activeUid);
+    pendingReplayReturn.current = manualReplay.current ? activeUid : null;
+    manualReplay.current = false;
     setView('closed');
     setPreparing(false);
     setTargetRect(null);
-    setReadResult({ uid: activeUid, state: 'ready', status });
+    const saved = readResultRef.current;
+    const existingStatus = saved?.uid === activeUid && saved.state === 'ready' ? saved.status : null;
+    // Replaying a completed or dismissed guide does not change the account's preference.
+    if (existingStatus) return;
+    if (saved?.uid !== activeUid || saved.state !== 'ready') { reportPersistenceError(new Error('ONBOARDING_PREFERENCE_UNCONFIRMED')); return; }
+    if (pendingPreference.current?.uid === activeUid) return;
+    const ticket={uid:activeUid,generation:readGeneration.current};pendingPreference.current=ticket;
     void (async () => {
-      try { await current.current.persistence.write(activeUid, ONBOARDING_VERSION, status); }
-      catch (error) { if (current.current.uid === activeUid) reportPersistenceError(error); }
+      try {
+        await current.current.persistence.write(activeUid, ONBOARDING_VERSION, status);
+        if(current.current.uid===activeUid&&pendingPreference.current===ticket&&readGeneration.current===ticket.generation){
+          const savedResult:OnboardingReadResult={uid:activeUid,state:'ready',status};readResultRef.current=savedResult;setReadResult(savedResult);
+        }
+      } catch (error) { if (current.current.uid === activeUid&&pendingPreference.current===ticket) { setReadResult({uid:activeUid,state:'error',status:null});reportPersistenceError(error); } }
+      finally{if(pendingPreference.current===ticket)pendingPreference.current=null;}
     })();
   }, [reportPersistenceError, setView]);
 
-  const startTour = useCallback(() => {
+  const startTour = useCallback((manual = false) => {
     const activeUid = current.current.uid;
-    if (!activeUid || current.current.readiness !== 'ready' || tourSteps.length === 0) return;
+    if (!activeUid || current.current.readiness !== 'ready' || tourSteps.length === 0 || pendingPreference.current?.uid === activeUid) return;
     rememberSeen(activeUid);
+    manualReplay.current = manual;
     ownerRef.current = activeUid;
     ++stepGeneration.current;
+    stepAbortRef.current?.abort();
+    directionRef.current = 1;
+    setUnavailableIds([]);
     setStepIndex(0);
     setTargetRect(null);
+    setPreparing(true);
     setView('tour');
   }, [tourSteps.length, setView]);
-  useEffect(()=>{const replay=(event:Event)=>{if((event as CustomEvent)?.detail?.uid===uid)startTour();};window.addEventListener('kraken-account-replay-tour',replay);return()=>window.removeEventListener('kraken-account-replay-tour',replay);},[uid,startTour]);
+  useEffect(()=>{const replay=(event:Event)=>{if((event as CustomEvent)?.detail?.uid===uid)startTour(true);};window.addEventListener('kraken-account-replay-tour',replay);return()=>window.removeEventListener('kraken-account-replay-tour',replay);},[uid,startTour]);
 
   const isOpen = view !== 'closed' && ownerRef.current === uid && readiness === 'ready';
-  const activeStep = tourSteps[stepIndex];
+  const activeStep = availableSteps[Math.min(stepIndex, availableSteps.length - 1)];
+  const selectedIndex = activeStep ? availableSteps.indexOf(activeStep) : 0;
+
+  const goToStep = useCallback((index: number) => {
+    if (preparing || index < 0 || index >= availableSteps.length || index === selectedIndex) return;
+    directionRef.current = index < selectedIndex ? -1 : 1;
+    stepAbortRef.current?.abort();
+    ++stepGeneration.current;
+    setPreparing(true);
+    setTargetRect(null);
+    setStepIndex(index);
+  }, [preparing, availableSteps.length, selectedIndex]);
+
+  const nextStep = useCallback(() => {
+    if (preparing) return;
+    if (selectedIndex >= availableSteps.length - 1) finish('completed');
+    else goToStep(selectedIndex + 1);
+  }, [preparing, selectedIndex, availableSteps.length, finish, goToStep]);
 
   // Native modal semantics provide inert background and keyboard containment.
   useBrowserLayoutEffect(() => {
@@ -291,11 +319,17 @@ export function KrakenOnboarding({
       }
     } else if (dialog.open) {
       dialog.close();
-      const previous = previousFocusRef.current;
-      const destination = previous?.isConnected && previous !== document.body && previous.getClientRects().length ? previous : current.current.returnFocusRef?.current;
-      if (destination?.isConnected) destination.focus({ preventScroll: true });
-      else replayRef.current?.focus({ preventScroll: true });
+      const previous = previousFocusRef.current, restoreReplay = pendingReplayReturn.current === current.current.uid && current.current.onReplayReturn;
+      pendingReplayReturn.current = null;
       previousFocusRef.current = null;
+      if (restoreReplay) {
+        const owner = current.current.uid;
+        void Promise.resolve().then(() => { if (current.current.uid === owner) return restoreReplay(); }).catch(() => { if (current.current.uid === owner) current.current.returnFocusRef?.current?.focus({preventScroll:true}); });
+      } else {
+        const destination = previous?.isConnected && previous !== document.body && previous.getClientRects().length ? previous : current.current.returnFocusRef?.current;
+        if (destination?.isConnected) destination.focus({ preventScroll: true });
+        else replayRef.current?.focus({ preventScroll: true });
+      }
     }
   }, [isOpen, setView]);
 
@@ -305,10 +339,10 @@ export function KrakenOnboarding({
   }, []);
 
   useBrowserLayoutEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || view === 'tour' && preparing) return;
     const frame = requestAnimationFrame(() => headingRef.current?.focus({ preventScroll: true }));
     return () => cancelAnimationFrame(frame);
-  }, [isOpen, view, stepIndex, preparing]);
+  }, [isOpen, view, activeStep?.id, preparing]);
 
   useBrowserLayoutEffect(() => {
     if (!isOpen) return;
@@ -316,7 +350,7 @@ export function KrakenOnboarding({
     const measure = () => {
       setViewport({ width: window.innerWidth, height: window.innerHeight });
       if (!panel) return;
-      const size = { width: panel.offsetWidth, height: panel.offsetHeight };
+      const size = { width: panel.offsetWidth, height: Math.max(panel.offsetHeight, panel.scrollHeight) };
       setPanelSize(previous => previous.width === size.width && previous.height === size.height ? previous : size);
     };
     measure();
@@ -329,17 +363,32 @@ export function KrakenOnboarding({
   useEffect(() => {
     if (!isOpen || view !== 'tour' || !activeStep || !uid) return;
     const generation = ++stepGeneration.current;
+    const controller = new AbortController();
+    stepAbortRef.current = controller;
     let frame = 0;
     let resizeObserver: ResizeObserver | null = null;
     let attached = false;
-    let preparationFailed = false;
     const stillCurrent = () => generation === stepGeneration.current
-      && current.current.uid === uid && viewRef.current === 'tour';
+      && !controller.signal.aborted && current.current.uid === uid && ownerRef.current === uid && viewRef.current === 'tour';
+    const targetSelector = () => activeStep.mobileSelector && findVisibleTarget(activeStep.mobileSelector) ? activeStep.mobileSelector : activeStep.selector;
+    const skipUnavailable = () => {
+      if (!stillCurrent()) return;
+      const remaining = availableSteps.filter(step => step.id !== activeStep.id);
+      if (!remaining.length || directionRef.current > 0 && selectedIndex >= remaining.length) {
+        finish('completed');
+        return;
+      }
+      setUnavailableIds(previous => previous.includes(activeStep.id) ? previous : [...previous, activeStep.id]);
+      setStepIndex(directionRef.current < 0 ? Math.max(0, selectedIndex - 1) : selectedIndex);
+    };
     const measure = () => {
       if (!stillCurrent()) return;
       setViewport({ width: window.innerWidth, height: window.innerHeight });
-      const measured = preparationFailed ? null : measureTarget(activeStep.selector);
+      const measured = measureTarget(targetSelector());
+      if (!measured) { skipUnavailable(); return; }
       setTargetRect(measured?.rect ?? null);
+      const nav = findVisibleTarget('[data-kraken-tour-nav]');
+      setBottomBoundary(nav?.getBoundingClientRect().top);
     };
     setTargetRect(null);
     setPreparing(true);
@@ -347,15 +396,16 @@ export function KrakenOnboarding({
       let preparationTimer: ReturnType<typeof setTimeout> | undefined;
       try {
         await Promise.race([
-          Promise.resolve().then(() => activeStep.prepare?.()),
+          Promise.resolve().then(() => activeStep.prepare?.({ signal: controller.signal })),
           new Promise<never>((_, reject) => { preparationTimer = setTimeout(() => reject(new Error('TOUR_PREPARATION_TIMEOUT')), 2000); }),
         ]);
-      } catch { preparationFailed = true; }
+      } catch { skipUnavailable(); return; }
       finally { if (preparationTimer) clearTimeout(preparationTimer); }
       if (!stillCurrent()) return;
       frame = requestAnimationFrame(() => {
         if (!stillCurrent()) return;
-        const target = preparationFailed ? null : findVisibleTarget(activeStep.selector);
+        const target = findVisibleTarget(targetSelector());
+        if (!target) { skipUnavailable(); return; }
         if (target && target.getClientRects().length) {
           // Instant scrolling respects reduced motion without a forced animation.
           target.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' as ScrollBehavior });
@@ -373,6 +423,8 @@ export function KrakenOnboarding({
     })();
     return () => {
       ++stepGeneration.current;
+      controller.abort();
+      if (stepAbortRef.current === controller) stepAbortRef.current = null;
       cancelAnimationFrame(frame);
       resizeObserver?.disconnect();
       if (attached) {
@@ -380,7 +432,7 @@ export function KrakenOnboarding({
         window.removeEventListener('scroll', measure, true);
       }
     };
-  }, [isOpen, view, uid, activeStep?.id, activeStep?.selector, activeStep?.prepare]);
+  }, [isOpen, view, uid, activeStep?.id, activeStep?.selector, activeStep?.mobileSelector, activeStep?.prepare, availableSteps, selectedIndex, finish]);
 
   if (!user || tourSteps.length === 0) return null;
 
@@ -389,27 +441,38 @@ export function KrakenOnboarding({
   const welcomeTitle = shortName ? copy.welcomeNamedTitle.replace('{name}', shortName) : copy.welcomeTitle;
   const title = view === 'welcome' ? welcomeTitle : activeStep?.title ?? copy.welcomeTitle;
   const body = view === 'welcome' ? copy.welcomeBody : activeStep?.description ?? '';
-  const position = getPlacement(view === 'tour' && !preparing ? targetRect : null, viewport, panelSize);
-  const stepLabel = copy.stepOf.replace('{current}', String(stepIndex + 1)).replace('{total}', String(tourSteps.length));
+  const placement = placeTourPanel(view === 'tour' ? targetRect : null, viewport, panelSize,
+    { bottomBoundary: view === 'tour' ? bottomBoundary : undefined, mobile: bottomBoundary !== undefined || viewport.width < 720 });
+  const position: CSSProperties = placement ? { width: placement.width, left: placement.left, top: placement.top, maxHeight: placement.maxHeight } : {};
+  const stepLabel = copy.stepOf.replace('{current}', String(selectedIndex + 1)).replace('{total}', String(availableSteps.length));
 
   return (
     <div className={`kraken-onboarding ${className}`.trim()} lang={locale}>
-      <button className="ko-replay" type="button" ref={replayRef} onClick={startTour} disabled={readiness !== 'ready'}>
+      {showReplayButton && <button className="ko-replay" type="button" ref={replayRef} onClick={() => startTour(true)} disabled={readiness !== 'ready'}>
         <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
           <circle cx="12" cy="12" r="9" /><path d="M9.2 8.8a3 3 0 0 1 5.8 1c0 2-3 2.3-3 4.2" /><path d="M12 17h.01" strokeWidth="2.5" strokeLinecap="round" />
         </svg>
         {copy.replay}
-      </button>
+      </button>}
 
       <dialog
         ref={dialogRef}
         className="ko-dialog"
+        aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={bodyId}
         onCancel={event => { event.preventDefault(); finish('dismissed'); }}
         onClose={() => { if (viewRef.current !== 'closed') finish('dismissed'); }}
         onKeyDown={(event: ReactKeyboardEvent<HTMLDialogElement>) => {
-          if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey || !isOpen) return;
+          if (event.altKey || event.ctrlKey || event.metaKey || !isOpen) return;
+          if (event.key === 'Escape') { event.preventDefault(); finish('dismissed'); return; }
+          if (view === 'tour' && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+            event.preventDefault();
+            if (event.key === 'ArrowLeft') goToStep(selectedIndex - 1);
+            else nextStep();
+            return;
+          }
+          if (event.key !== 'Tab') return;
           const dialog: HTMLDialogElement = event.currentTarget;
           const focusable = Array.from<HTMLElement>(dialog.querySelectorAll<HTMLElement>(
             'button, a[href], input, select, textarea, [tabindex], [contenteditable="true"]',
@@ -439,7 +502,20 @@ export function KrakenOnboarding({
             {view === 'tour' && targetRect && !preparing
               ? <div className="ko-spotlight" style={targetRect} aria-hidden="true" />
               : <div className="ko-dimmer" aria-hidden="true" />}
-            <div className={`ko-panel ${view === 'welcome' ? 'ko-panel-welcome' : ''}`} ref={panelRef} style={position} aria-busy={preparing || undefined}>
+            {view === 'tour' && !preparing && targetRect && placement && placement.side !== 'center' && <span
+              className={`ko-arrow ko-arrow-${placement.side}`} aria-hidden="true"
+              style={placement.side === 'left' || placement.side === 'right'
+                ? {top:placement.top+placement.arrowOffset,left:placement.left+(placement.side==='left'?placement.width:0)}
+                : {left:placement.left+placement.arrowOffset,top:placement.top+(placement.side==='above'?placement.height:0)}}
+            />}
+            <div
+              className={`ko-panel ${view === 'welcome' ? 'ko-panel-welcome' : 'ko-panel-tour'} ${view === 'tour' && (preparing || !targetRect || !placement) ? 'ko-panel-preparing' : ''}`}
+              ref={panelRef} style={position} aria-busy={preparing || undefined}
+              data-placement={placement?.side}
+              data-tour-step={view === 'tour' ? activeStep?.id : undefined}
+              data-tour-state={view === 'welcome' ? 'welcome' : preparing || !targetRect || !placement ? 'preparing' : 'ready'}
+            >
+
               <button className="ko-close" type="button" aria-label={copy.close} onClick={() => finish('dismissed')}>
                 <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="m6 6 12 12M18 6 6 18" /></svg>
               </button>
@@ -450,28 +526,27 @@ export function KrakenOnboarding({
               {preparing && <p className="ko-preparing" role="status">{copy.preparing}</p>}
               {view === 'welcome' ? (
                 <div className="ko-welcome-actions">
-                  <button className="ko-button ko-primary" type="button" onClick={startTour}>{copy.start}</button>
+                  <button className="ko-button ko-primary" type="button" onClick={() => startTour()}>{copy.start}</button>
                   <button className="ko-button ko-secondary" type="button" onClick={() => finish('dismissed')}>{copy.later}</button>
                 </div>
               ) : (
-                <div className="ko-actions">
-                  <button className="ko-skip" type="button" onClick={() => finish('dismissed')}>{copy.skip}</button>
-                  <div className="ko-navigation">
-                    {stepIndex > 0 && <button className="ko-button ko-secondary" type="button" disabled={preparing} onClick={() => {
-                      setPreparing(true);
-                      setTargetRect(null);
-                      setStepIndex(index => Math.max(0, index - 1));
-                    }}>{copy.previous}</button>}
-                    <button className="ko-button ko-primary" type="button" disabled={preparing} onClick={() => {
-                      if (stepIndex >= tourSteps.length - 1) finish('completed');
-                      else {
-                        setPreparing(true);
-                        setTargetRect(null);
-                        setStepIndex(index => index + 1);
-                      }
-                    }}>{stepIndex >= tourSteps.length - 1 ? copy.finish : copy.next}</button>
+                <>
+                  <nav className="ko-dots" aria-label={copy.progressLabel}>
+                    {availableSteps.map((step, index) => <button
+                      className={`ko-dot ${index === selectedIndex ? 'is-active' : ''}`} key={step.id} type="button"
+                      aria-label={copy.goToStep.replace('{step}', String(index + 1)).replace('{title}', step.title)}
+                      aria-current={index === selectedIndex ? 'step' : undefined}
+                      disabled={preparing} onClick={() => goToStep(index)}
+                    ><span /></button>)}
+                  </nav>
+                  <div className="ko-actions">
+                    <button className="ko-skip" type="button" onClick={() => finish('dismissed')}>{copy.skip}</button>
+                    <div className="ko-navigation">
+                      <button className="ko-button ko-secondary" type="button" disabled={preparing || selectedIndex === 0} onClick={() => goToStep(selectedIndex - 1)}>{copy.previous}</button>
+                      <button className="ko-button ko-primary" type="button" disabled={preparing} onClick={nextStep}>{selectedIndex >= availableSteps.length - 1 ? copy.finish : copy.next}</button>
+                    </div>
                   </div>
-                </div>
+                </>
               )}
             </div>
           </>

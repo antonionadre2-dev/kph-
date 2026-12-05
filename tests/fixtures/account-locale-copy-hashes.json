@@ -1,6 +1,6 @@
 {
   "de": {
-    "sha256": "914cac17f8ba6cd1aa7ffee8684d8082f249548aaedd2861da95b1dbd917674b",
+    "sha256": "91c5a616e1832c825cf149e177fa8b7be1102741edff0c805b59c740431d2806",
     "namespaces": {
       "account": {
         "sha256": "ff1265fa40fba0bc14fe8094db6a234c9b7a821b7cabff18ba34dcbc5774a6dc",
@@ -15,8 +15,8 @@
         "keys": 61
       },
       "onboarding": {
-        "sha256": "dafae536e8124ac8b0d849482679346664cb1eff012c61a3893ac55586652471",
-        "keys": 14
+        "sha256": "d9bc1d38a6cc1f58a71da765b805d8096e462e000063245809977083608b0c04",
+        "keys": 16
       },
       "invoicePanel": {
         "sha256": "ef227651d008ae794f2f6cfc76da64e51a377efef806aab3cadae1bcc925cd0f",
@@ -53,7 +53,7 @@
     }
   },
   "en": {
-    "sha256": "6753aa32eb0486eeed513a5f6a8ec1a7c7a67eb93fd8dab99698105b65cb55ce",
+    "sha256": "a8bb6c285a0cf720c3ce5b3e20b257e039d5688068848466ab5946396c1b6cdd",
     "namespaces": {
       "account": {
         "sha256": "a93be0ab0e8725a51fffaf643a87b805af17a267d09ea21898817b64ba77b45e",
@@ -68,8 +68,8 @@
         "keys": 61
       },
       "onboarding": {
-        "sha256": "247409b56a938ab9ff3c418bbe6abae7ae732fff4174d49ac9a869e1ab7e1fe2",
-        "keys": 14
+        "sha256": "fa4fd9a64c6c07d805b18866161e1253047a3f43284ba06cd32b34d6867604a1",
+        "keys": 16
       },
       "invoicePanel": {
         "sha256": "3f2defc7e5910dee9a19aca7f65e55dd1bf911513f55054693870293d160fcac",
@@ -106,7 +106,7 @@
     }
   },
   "es": {
-    "sha256": "067995a2ede0687265080626110a93d623bf93f233e801ef2f0f2118ccca10fc",
+    "sha256": "d4164435f8305e09b9fee096c44c1c9455889cc55d6f5aaa4713e93b91870503",
     "namespaces": {
       "account": {
         "sha256": "0e977cb9c317e8defb908ef72d810640ff7ba2beda0f7a4bf1c86571a25f3459",
@@ -121,8 +121,8 @@
         "keys": 61
       },
       "onboarding": {
-        "sha256": "deb8b3c23f9d8d5e04769cd7e487d861c4eb5055163c56c8e440a44d444b2d56",
-        "keys": 14
+        "sha256": "09acde0294f5961faa7a78fb41ef35680aa9e7d369258030885e8415d53110f5",
+        "keys": 16
       },
       "invoicePanel": {
         "sha256": "80068686fc35e3fa8484663cc8980d35b875a4ed55b992085284fb61c0bfe6ae",
@@ -159,7 +159,7 @@
     }
   },
   "pt": {
-    "sha256": "e6e40f6ec34f8e552c9aef2875b449a44e21b42e7415b021f5f2aa02a288825c",
+    "sha256": "873decaf83622d6228d512c36760d7033b43ecb5cbc29daffe1e63b0ce4dfbb7",
     "namespaces": {
       "account": {
         "sha256": "01659c8fd916139dd6464491a549a1b50ff0b933bbd0e76f0dca4e8bc40034e7",
@@ -174,8 +174,8 @@
         "keys": 61
       },
       "onboarding": {
-        "sha256": "d85e7fd769d1474082182df4c6826347592672dd812a97be2b8b89fbf48571f5",
-        "keys": 14
+        "sha256": "d0213a847a206deeb60681f8e980019a03cd52ddd77aa51dba2d053bac86b855",
+        "keys": 16
       },
       "invoicePanel": {
         "sha256": "db22b354e6168de854f1de0e0d27cc42b5ad49381d931762c29fd95f22da14b6",
@@ -212,7 +212,7 @@
     }
   },
   "it": {
-    "sha256": "a9b485ddd87eb9123efcece19f28a13faf6a078d85da501205a4d69d4073a9ff",
+    "sha256": "6f7448cf394a39ed98d13e482c6c97adb0e0048c6f1812306b2fe06ae365a91c",
     "namespaces": {
       "account": {
         "sha256": "504c0627f3580391ad1710cd7f9f703a4a5c236700f3a88110dceb83e4af0e11",
@@ -227,8 +227,8 @@
         "keys": 61
       },
       "onboarding": {
-        "sha256": "bad974be237106b241d749067a89c327b8b568d9197d65f1b319bfe7b9b889bd",
-        "keys": 14
+        "sha256": "02cd3ed92baba43c734c8cbbd73a18fc40fac1fb622ade82bfb0d4a29088e6a9",
+        "keys": 16
       },
       "invoicePanel": {
         "sha256": "af9c34700e77a9704569e4e5b6bf906d47e8aa815c0f0ab371b41a7ab4c33274",
@@ -265,7 +265,7 @@
     }
   },
   "fr": {
-    "sha256": "94207ca478421ac3883d54cb3104c74394faabe8f3d15d984103f64301d83acb",
+    "sha256": "e6be258795d8c14834a85500857aeece97c2ec3a593ba62cacf20e550b0b045d",
     "namespaces": {
       "account": {
         "sha256": "3007a875a2159952dc0d2f6a09e7a6eaeabaf1d597dc95cdd1ba0c92eac2e4c3",
@@ -280,8 +280,8 @@
         "keys": 61
       },
       "onboarding": {
-        "sha256": "6209838ee9f2c7180335d8058cb21ac81d1885166ca9f808648e6206ff32ff1f",
-        "keys": 14
+        "sha256": "0e8d277d89c173dbd1a3966863cc3e1fb1410ce7413e4bc2b1d7a91e344af700",
+        "keys": 16
       },
       "invoicePanel": {
         "sha256": "69963a6bd70571237f5ec0deccf010d1934e3a252097f99592c683ef1871d70c",

@@ -77,6 +77,35 @@ test('persisted completion and dismissal use the real gateway and write failures
   assert.deepEqual(writes, [{ version: 1, status: 'completed' }, { version: 1, status: 'dismissed' }]);
 });
 
+test('a late successful write cannot update the newly active customer snapshot', async () => {
+  const pending = delayed<void>();
+  let current = 'customer-a', snapshots = 0;
+  const canonical = snapshot({ version: 1, eligible: true, status: null });
+  const state = createDashboardOnboardingPersistence({ uid: 'customer-a', currentUid: () => current,
+    getSnapshot: () => canonical, gateway: { load: async () => canonical, writeOnboarding: () => pending.promise },
+    onSnapshot: () => { snapshots++; } });
+  const write = state.write('customer-a', 1, 'completed');
+  current = 'customer-b';
+  pending.resolve();
+  await assert.rejects(write, { code: 'SESSION_CHANGED' });
+  assert.equal(snapshots, 0);
+  assert.equal(canonical.onboarding?.status, null);
+});
+
+test('a late successful write from an obsolete account binding cannot publish after switching away and back', async () => {
+  const pending = delayed<void>(), originalBinding = {}, nextBinding = {};
+  let activeBinding = originalBinding, snapshots = 0;
+  const canonical = snapshot({ version: 1, eligible: true, status: null });
+  const state = createDashboardOnboardingPersistence({ uid: 'customer-a', currentUid: () => activeBinding === originalBinding ? 'customer-a' : null,
+    getSnapshot: () => canonical, gateway: { load: async () => canonical, writeOnboarding: () => pending.promise },
+    onSnapshot: () => { snapshots++; } });
+  const write = state.write('customer-a', 1, 'dismissed');
+  activeBinding = nextBinding;
+  pending.resolve();
+  await assert.rejects(write, { code: 'SESSION_CHANGED' });
+  assert.equal(snapshots, 0);
+});
+
 test('missing persistence and malformed remote states fail closed', async () => {
   const state = createDashboardOnboardingPersistence({ uid: 'customer-a', currentUid: () => 'customer-a', gateway: { load: async () => snapshot({ version: 2, eligible: true, status: null } as any) } });
   await assert.rejects(state.read('customer-a', 1));

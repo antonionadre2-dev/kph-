@@ -326,9 +326,13 @@ test('contact DTO preserves unknown historical fields as empty/null and rejects 
  assert.equal(contactEnquiryDTO({id:'sdk-timestamp',createdAt:{toMillis:()=>initial}})?.createdAt,new Date(initial).toISOString());assert.equal(contactEnquiryDTO({id:'bad-timestamp',createdAt:{toMillis:()=>Infinity}})?.createdAt,null);assert.equal(contactEnquiryDTO({id:'huge-timestamp',createdAt:1e30})?.createdAt,null);
 });
 
-test('missing or corrupt onboarding metadata never treats a legacy account as new and customer DTOs expose only their own preference',async()=>{
+test('absent onboarding permits the first account visit, corrupt metadata stays quiet and customers expose only their own preference',async()=>{
  const f=fixture();
- for(const raw of [undefined,null,{}, {version:1,eligible:true}, {version:2,eligible:true,status:null}, {version:1,eligible:'yes',status:null}, {version:1,eligible:true,status:'running'}]){
+ f.values.set(`${C.profiles}/${a.uid}`,{id:a.uid,name:a.name,phone:'',locale:'es'});
+ const absentBefore=clone([...f.values]);
+ assert.deepEqual((await f.service.load(a)).onboarding,{version:1,eligible:true,status:null});
+ assert.deepEqual([...f.values],absentBefore);
+ for(const raw of [null,{}, {version:1,eligible:true}, {version:2,eligible:true,status:null}, {version:1,eligible:'yes',status:null}, {version:1,eligible:true,status:'running'}]){
   f.values.set(`${C.profiles}/${a.uid}`,{id:a.uid,name:a.name,phone:'',locale:'es',...(raw===undefined?{}:{onboarding:raw})});
   assert.deepEqual((await f.service.load(a)).onboarding,{version:1,eligible:false,status:null});
  }
@@ -359,12 +363,12 @@ test('manual tour preferences preserve contact data, survive ordinary edits, and
  await f.service.profile(a,f.key(),{onboarding:{version:1,status:'dismissed'}});
  let saved=await f.store.get(C.profiles,a.uid);
  assert.equal(saved.name,'Legacy name');assert.equal(saved.phone,'+41770000000');assert.equal(saved.locale,'fr');assert.equal(saved.legacyPreference,'kept during tour write');
- assert.deepEqual(saved.onboarding,{version:1,eligible:false,status:'dismissed'});
+ assert.deepEqual(saved.onboarding,{version:1,eligible:true,status:'dismissed'});
  for(const status of ['completed','dismissed']){
   await f.service.profile(a,f.key(),{onboarding:{version:1,status}});
   await f.service.profile(fresh,f.key(),{onboardingRegistration:true});
   await f.service.profile(a,f.key(),{name:'Contact edited',phone:'+41771111111',locale:'de'});
-  saved=await f.store.get(C.profiles,a.uid);assert.deepEqual(saved.onboarding,{version:1,eligible:false,status});assert.equal(saved.name,'Contact edited');
+  saved=await f.store.get(C.profiles,a.uid);assert.deepEqual(saved.onboarding,{version:1,eligible:true,status});assert.equal(saved.name,'Contact edited');
  }
  assert.equal(f.calls.emails.length,0);assert.equal(f.calls.checkout,0);assert.equal(f.calls.refund,0);
 });
@@ -378,7 +382,7 @@ test('onboarding profile writes reject client eligibility, owner IDs, arbitrary 
  assert.equal(f.values.size,0);
  const key='synthetic-tour-terminal-intent';await f.service.profile(a,key,{onboarding:{version:1,status:'completed'}});
  await assert.rejects(f.service.profile(a,key,{onboarding:{version:1,status:'dismissed'}}),{code:'IDEMPOTENCY_MISMATCH'});
- assert.deepEqual((await f.store.get(C.profiles,a.uid)).onboarding,{version:1,eligible:false,status:'completed'});
+ assert.deepEqual((await f.store.get(C.profiles,a.uid)).onboarding,{version:1,eligible:true,status:'completed'});
 });
 
 test('profile HTTP accepts eligibility only from matching recent Firebase creation metadata, never token claims or client flags',async()=>{

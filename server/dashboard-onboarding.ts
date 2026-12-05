@@ -1,7 +1,8 @@
 import type { DashboardOnboarding } from '../src/dashboard/types.ts';
 
-/** Missing/legacy/corrupt preferences never imply that an existing account is new. */
+/** An absent preference permits a first visit; corrupt stored values fail closed. */
 export function dashboardOnboarding(value: unknown): DashboardOnboarding {
+  if (value === undefined) return { version: 1, eligible: true, status: null };
   const state = value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
   if (!state || state.version !== 1 || typeof state.eligible !== 'boolean'
     || state.status !== null && state.status !== 'completed' && state.status !== 'dismissed') return { version: 1, eligible: false, status: null };

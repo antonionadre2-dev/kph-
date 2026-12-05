@@ -513,41 +513,48 @@ export default {
     "replay": "Ver apresentação",
     "welcomeTitle": "Bem-vindo à Kraken.",
     "welcomeNamedTitle": "Bem-vindo à Kraken, {name}.",
-    "welcomeBody": "Aqui pode organizar as suas casas, pedir serviços e acompanhar os seus pedidos. Mostramos-lhe como começar.",
-    "start": "Começar a apresentação",
-    "later": "Agora não",
+    "welcomeBody": "Quer conhecer a sua área num minuto?",
+    "start": "Iniciar apresentação",
+    "later": "Mais tarde",
     "close": "Fechar apresentação",
     "skip": "Saltar apresentação",
     "previous": "Anterior",
     "next": "Seguinte",
     "finish": "Terminar",
     "stepOf": "Passo {current} de {total}",
+    "progressLabel": "Progresso da apresentação",
+    "goToStep": "Ir para o passo {step}: {title}",
     "preparing": "Um momento…",
     "steps": [
       {
-        "id": "overview",
-        "title": "A sua visão geral",
-        "description": "Encontre os seus pedidos e o próximo passo de cada serviço."
+        "id": "new-request",
+        "title": "Pedir um serviço",
+        "description": "Escolha um serviço e envie o seu pedido. A Kraken confirmará a data."
       },
       {
         "id": "homes",
         "title": "As minhas casas",
-        "description": "Guarde os dados das suas casas para os reutilizar em futuros pedidos."
-      },
-      {
-        "id": "new-request",
-        "title": "Pedir um serviço",
-        "description": "Escolha o serviço e prepare o seu pedido. A Kraken revê os dados e confirma o serviço antes do pagamento."
+        "description": "Guarde os dados e as fotos das suas casas para o próximo pedido."
       },
       {
         "id": "orders",
         "title": "Os meus pedidos",
-        "description": "Consulte o estado de cada pedido e as ações disponíveis para o seu serviço."
+        "description": "Acompanhe os seus pedidos, as datas e os próximos passos."
+      },
+      {
+        "id": "invoices",
+        "title": "Faturas",
+        "description": "Consulte as suas faturas e o estado dos pagamentos."
+      },
+      {
+        "id": "chat",
+        "title": "Chat com a Kraken",
+        "description": "Escreva diretamente à Kraken se tiver dúvidas sobre o seu pedido."
       },
       {
         "id": "account",
         "title": "A minha conta",
-        "description": "Reveja os seus dados e preferências. Pode voltar a abrir esta apresentação quando precisar."
+        "description": "Gira os seus dados de contacto e o idioma preferido."
       }
     ]
   },

@@ -30,6 +30,7 @@ import ConfirmSignOut from './ConfirmSignOut';
 import {hasDashboardUnsaved,clearDashboardUnsaved} from '../../src/dashboard/unsaved';
 import {hasCustomerRequestDraft,clearAllCustomerRequestDrafts} from '../../src/dashboard/request-draft';
 import {rememberSignOut,rememberAccountNotice} from '../../src/account/sign-out-notice';
+import {customerTourPlan} from '../../src/dashboard/tour-plan';
 
 /** Fixed local copy only; provider details and previous account data never render here. */
 export function DashboardLoadError({language,error,denied,onRetry,onAccess,onSignOut,sessionPresent=false}:{language:string;error:string;denied:boolean;onRetry:()=>Promise<void>|void;onAccess:()=>void;onSignOut:()=>void;sessionPresent?:boolean}){
@@ -78,20 +79,33 @@ export default function AccountDashboard({admin=false,onNavigate,onReady}:{admin
   const gatewayRef=useRef<{uid:string;value:typeof gateway}>({uid:'',value:null});
   if(gatewayRef.current.uid!==uid)gatewayRef.current={uid,value:gateway};
   const connected=gatewayRef.current.value;
+  const connectedMessages=Boolean(chatTestBrowserConfig||chatProductionBrowserConfig);
   useEffect(()=>()=>{for(const pending of tourWork.current)pending.abort();tourWork.current.clear();},[uid]);
   const onboardingPersistence=useMemo(()=>connected&&uid?createDashboardOnboardingPersistence({uid,currentUid:()=>gatewayRef.current.value===connected?auth.currentUser?.uid:null,gateway:connected,getSnapshot:()=>canonicalSnapshot.current,onSnapshot:snapshot=>{
     if(alive.current&&auth.currentUser?.uid===uid){if(canonicalSnapshot.current?.session.uid===snapshot.session.uid)canonicalSnapshot.current={...canonicalSnapshot.current,onboarding:snapshot.onboarding};setData(current=>current?.session.uid===snapshot.session.uid?{...current,onboarding:snapshot.onboarding}:current);}
   }}):null,[connected,uid]);
-  const tourSteps=useMemo(()=>getDefaultTourSteps(accountLocale(language)).map(step=>({...step,prepare:async()=>{
+  const tourSteps=useMemo(()=>customerTourPlan(getDefaultTourSteps(accountLocale(language)),{invoices:data?.capabilities?.invoices===true,chat:connectedMessages}).map(step=>({...step,prepare:async(context?:{signal:AbortSignal})=>{
     if(auth.currentUser?.uid!==uid)throw new Error('SESSION_CHANGED');
     const controller=new AbortController();tourWork.current.add(controller);
-    const tab=({'overview':'home','homes':'properties','new-request':'home','orders':'bookings','account':'account'} as Record<string,string>)[step.id];
+    const cancel=()=>controller.abort();context?.signal.addEventListener('abort',cancel,{once:true});if(context?.signal.aborted)controller.abort();
     try{
-      navigateRef.current(publicHref('/dashboard?tab='+tab,language));
-      await waitForTourTarget(step.selector,{signal:controller.signal});
+      if(controller.signal.aborted)throw new Error('TOUR_PREPARATION_CANCELLED');
+      navigateRef.current(publicHref('/dashboard?tab='+step.tab,language));
+      const enabled=step.id==='chat'?':not(:disabled)':'';
+      await waitForTourTarget(step.selector+enabled+','+step.mobileSelector+enabled,{signal:controller.signal});
       if(auth.currentUser?.uid!==uid)throw new Error('SESSION_CHANGED');
-    }finally{tourWork.current.delete(controller);}
-  }})),[language,uid]);
+    }finally{context?.signal.removeEventListener('abort',cancel);tourWork.current.delete(controller);}
+  }})),[language,uid,data?.capabilities?.invoices,connectedMessages]);
+  const restoreReplayFocus=useCallback(async()=>{
+    if(auth.currentUser?.uid!==uid)return;
+    const controller=new AbortController();tourWork.current.add(controller);
+    try{
+      navigateRef.current(publicHref('/dashboard?tab=account',language));
+      await waitForTourTarget('[data-kraken-replay-tour]',{signal:controller.signal});
+      if(auth.currentUser?.uid===uid&&!controller.signal.aborted){const button=document.querySelector<HTMLElement>('[data-kraken-replay-tour]');button?.scrollIntoView({block:'center',behavior:'instant'});button?.focus({preventScroll:true});}
+    }catch{if(auth.currentUser?.uid===uid&&!controller.signal.aborted)dashboardFocus.current?.focus({preventScroll:true});}
+    finally{tourWork.current.delete(controller);}
+  },[uid,language]);
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;generation.current++;if(toastTimer.current)clearTimeout(toastTimer.current);};},[]);
   useEffect(()=>{const sync=()=>setSearch(window.location.search);window.addEventListener('popstate',sync);window.addEventListener(LOCALE_LOCATION_EVENT,sync);return()=>{window.removeEventListener('popstate',sync);window.removeEventListener(LOCALE_LOCATION_EVENT,sync);};},[]);
   const refresh=useCallback(async()=>{
@@ -133,9 +147,8 @@ export default function AccountDashboard({admin=false,onNavigate,onReady}:{admin
   if(busy||!data&&!error)return admin?<div className="kr-account"><main id="main" className="loading-screen" role="status"><Icon name="loading" className="spinner" size={36}/><h1>{t('loading')}</h1></main></div>:<DashboardSkeleton language={language} preview={auth.currentUser?.uid===uid?preview:null}/>;
   const denied=admin&&(error==='FORBIDDEN'||data&&data.session.role!=='admin');
   if(error||!data||!connected||denied)return <><DashboardLoadError language={language} error={error} denied={denied} sessionPresent={Boolean(user)} onRetry={async()=>{try{await refresh();}catch(cause){if(alive.current&&auth.currentUser?.uid===uid)setError(cause instanceof GatewayError?cause.code:'DASHBOARD_UNAVAILABLE');}}} onAccess={()=>onNavigate(denied?'/dashboard':'/login')} onSignOut={requestSignOut}/>{logoutDialog}</>;
-  const guide=!admin&&onboardingPersistence?<KrakenOnboarding locale={accountLocale(language)} user={{uid,name:data.session.name}} readiness="ready" eligible={data.session.role==='customer'&&data.onboarding?.eligible===true} persistence={onboardingPersistence} steps={tourSteps} welcomeImage="/account-experience/kai-welcome-compact.webp" returnFocusRef={dashboardFocus} onPersistenceError={()=>{if(alive.current&&auth.currentUser?.uid===uid)notify(onboardingPreferenceNotice[accountLocale(language)]);}}/>:undefined;
+  const guide=!admin&&data.session.role==='customer'&&onboardingPersistence?<KrakenOnboarding showReplayButton={false} onReplayReturn={restoreReplayFocus} locale={accountLocale(language)} user={{uid,name:data.session.name}} readiness="ready" eligible={data.onboarding?.eligible===true} persistence={onboardingPersistence} steps={tourSteps} welcomeImage="/account-experience/kai-welcome-compact.webp" returnFocusRef={dashboardFocus} onPersistenceError={()=>{if(alive.current&&auth.currentUser?.uid===uid)notify(onboardingPreferenceNotice[accountLocale(language)]);}}/>:undefined;
   const invoiceSection=data.capabilities?.invoices===true?{label:invoiceAccountText(accountLocale(language),'invoices'),content:<div key={uid}><ConnectedInvoices data={data} gateway={connected} admin={admin} locale={accountLocale(language)} refreshDashboard={refresh}/></div>}:undefined;
-  const connectedMessages=Boolean(chatTestBrowserConfig||chatProductionBrowserConfig);
   const ownerMessagesEntry=personalOwnerMessagesEnabled(admin,data.session.role,connectedMessages);
   const tab=dashboardTab(search,admin,Boolean(invoiceSection),connectedMessages);
   const shell=<DashboardShell data={data} gateway={connected} tab={tab} admin={admin} connectedMessages={connectedMessages} ownerMessagesEntry={ownerMessagesEntry} onNavigate={onNavigate} onSignOut={async()=>requestSignOut()} refresh={refresh} notify={notify} guide={guide} contentRef={dashboardFocus} invoiceSection={invoiceSection}/>;

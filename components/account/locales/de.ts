@@ -512,8 +512,8 @@ export default {
   "onboarding": {
     "replay": "Rundgang ansehen",
     "welcomeTitle": "Willkommen bei Kraken.",
-    "welcomeNamedTitle": "Willkommen bei Kraken, {name}.",
-    "welcomeBody": "Hier verwalten Sie Ihre Wohnungen, fragen Leistungen an und behalten Ihre Aufträge im Blick. Wir zeigen Ihnen, wie Sie starten.",
+    "welcomeNamedTitle": "Willkommen bei Kraken.",
+    "welcomeBody": "Sollen wir Ihnen Ihren Bereich in einer Minute zeigen?",
     "start": "Rundgang starten",
     "later": "Später",
     "close": "Rundgang schliessen",
@@ -522,32 +522,39 @@ export default {
     "next": "Weiter",
     "finish": "Fertig",
     "stepOf": "Schritt {current} von {total}",
+    "progressLabel": "Fortschritt des Rundgangs",
+    "goToStep": "Schritt {step}: {title} ansehen",
     "preparing": "Einen Moment bitte …",
     "steps": [
       {
-        "id": "overview",
-        "title": "Ihr Überblick",
-        "description": "Hier finden Sie Ihre Anfragen und den nächsten Schritt zu Ihrem Auftrag."
+        "id": "new-request",
+        "title": "Service anfragen",
+        "description": "Wählen Sie einen Service. Kraken prüft Ihre Anfrage und bestätigt den Termin."
       },
       {
         "id": "homes",
-        "title": "Ihre Wohnungen",
-        "description": "Speichern Sie die Angaben zu Ihren Wohnungen, um sie bei künftigen Anfragen wiederzuverwenden."
-      },
-      {
-        "id": "new-request",
-        "title": "Eine Leistung anfragen",
-        "description": "Wählen Sie die gewünschte Leistung und bereiten Sie Ihre Anfrage vor. Kraken prüft die Angaben und bestätigt den Auftrag vor der Zahlung."
+        "title": "Meine Wohnungen",
+        "description": "Speichern Sie Wohnungsangaben und Fotos für Ihre nächste Anfrage."
       },
       {
         "id": "orders",
-        "title": "Ihre Aufträge",
-        "description": "Sehen Sie den Stand Ihrer Anfragen und welche nächsten Schritte für Ihren Auftrag verfügbar sind."
+        "title": "Meine Aufträge",
+        "description": "Verfolgen Sie Ihre Aufträge, Termine und die nächsten Schritte."
+      },
+      {
+        "id": "invoices",
+        "title": "Rechnungen",
+        "description": "Sehen Sie Ihre Rechnungen und den aktuellen Zahlungsstand."
+      },
+      {
+        "id": "chat",
+        "title": "Chat mit Kraken",
+        "description": "Schreiben Sie Kraken direkt, wenn Sie Fragen zu Ihrem Auftrag haben."
       },
       {
         "id": "account",
-        "title": "Ihr Konto",
-        "description": "Prüfen Sie Ihre Angaben und Einstellungen. Diesen Rundgang können Sie jederzeit erneut öffnen."
+        "title": "Mein Konto",
+        "description": "Verwalten Sie Ihre Angaben und Ihre bevorzugte Sprache."
       }
     ]
   },

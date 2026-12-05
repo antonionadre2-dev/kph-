@@ -13,6 +13,8 @@ export interface OnboardingCopy {
   next: string;
   finish: string;
   stepOf: string;
+  progressLabel: string;
+  goToStep: string;
   preparing: string;
   steps: readonly { id: string; title: string; description: string }[];
 }

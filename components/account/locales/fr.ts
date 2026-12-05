@@ -513,7 +513,7 @@ export default {
     "replay": "Voir la visite",
     "welcomeTitle": "Bienvenue chez Kraken.",
     "welcomeNamedTitle": "Bienvenue chez Kraken, {name}.",
-    "welcomeBody": "Retrouvez vos logements, demandez des services et suivez vos prestations au même endroit. Nous vous montrons comment commencer.",
+    "welcomeBody": "Souhaitez-vous découvrir votre espace en une minute ?",
     "start": "Commencer la visite",
     "later": "Plus tard",
     "close": "Fermer la visite",
@@ -522,32 +522,39 @@ export default {
     "next": "Suivant",
     "finish": "Terminer",
     "stepOf": "Étape {current} sur {total}",
+    "progressLabel": "Progression de la visite",
+    "goToStep": "Aller à l’étape {step} : {title}",
     "preparing": "Un instant…",
     "steps": [
       {
-        "id": "overview",
-        "title": "Votre aperçu",
-        "description": "Retrouvez vos demandes et la prochaine étape pour chaque prestation."
+        "id": "new-request",
+        "title": "Demander un service",
+        "description": "Choisissez un service et envoyez votre demande. Kraken confirmera la date."
       },
       {
         "id": "homes",
         "title": "Mes logements",
-        "description": "Enregistrez les informations de vos logements pour les réutiliser lors de vos prochaines demandes."
-      },
-      {
-        "id": "new-request",
-        "title": "Demander un service",
-        "description": "Choisissez le service et préparez votre demande. Kraken vérifie les détails et confirme la prestation avant le paiement."
+        "description": "Enregistrez les détails et photos de vos logements pour la prochaine demande."
       },
       {
         "id": "orders",
         "title": "Mes prestations",
-        "description": "Consultez l’avancement de vos demandes et les actions disponibles pour chaque prestation."
+        "description": "Suivez vos prestations, vos rendez-vous et les prochaines étapes."
+      },
+      {
+        "id": "invoices",
+        "title": "Factures",
+        "description": "Consultez vos factures et le statut des paiements."
+      },
+      {
+        "id": "chat",
+        "title": "Chat avec Kraken",
+        "description": "Écrivez directement à Kraken pour toute question sur votre prestation."
       },
       {
         "id": "account",
         "title": "Mon compte",
-        "description": "Vérifiez vos informations et vos préférences. Vous pouvez rouvrir cette visite quand vous le souhaitez."
+        "description": "Gérez vos coordonnées et votre langue préférée."
       }
     ]
   },

@@ -43,8 +43,8 @@ test('customer home and administrator Today replace the previous tab in every lo
   }
  }
  assert.equal(dashboardTabDestination('cash',true),'/admin?tab=cash');
- assert.deepEqual(customerNavigationTabs(true).map(([id])=>id),['home','bookings','invoices','properties','account']);
- assert.deepEqual(customerNavigationTabs(false).map(([id])=>id),['home','bookings','properties','account']);
+ assert.deepEqual(customerNavigationTabs(true).map(([id])=>id),['home','properties','bookings','invoices','account']);
+ assert.deepEqual(customerNavigationTabs(false).map(([id])=>id),['home','properties','bookings','account']);
 });
 
 test('both customer navigation bars have the required order and the mobile hamburger and extra guide row are absent',()=>{
@@ -55,10 +55,10 @@ test('both customer navigation bars have the required order and the mobile hambu
   for(const className of ['customer-desktop-nav','customer-bottom-nav has-invoices']){
    const nav=html.match(new RegExp('<nav class="'+className+'"[^>]*>([\\s\\S]*?)</nav>'))?.[1];
    assert.ok(nav,locale+':'+className);
-   const labels=[...nav.matchAll(/<button[^>]*>[\s\S]*?<span>([^<]+)<\/span><\/button>/g)].map(match=>match[1]);
+   const labels=[...nav.matchAll(/<button[^>]*aria-label="([^"]+)"/g)].map(match=>match[1]);
    assert.equal(labels.length,5);
    assert.equal(labels[0],shellText(locale,'home'));
-   assert.equal(labels[2],invoiceLabels[locale]);
+   assert.equal(labels[3],invoiceLabels[locale]);
    assert.equal((nav.match(/aria-current="page"/g)||[]).length,1);
   }
   const header=html.match(/<header class="customer-header">([\s\S]*?)<\/header>/)?.[1];

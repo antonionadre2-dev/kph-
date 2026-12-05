@@ -25,7 +25,7 @@ test('a late read for another customer cannot start the current customer tour', 
   assert.equal(shouldAutoWelcome({ ...eligibleNewAccount(), userId: null }), false);
 });
 
-test('existing accounts and explicitly dismissed or completed tours stay quiet', () => {
+test('ineligible accounts and explicitly dismissed or completed tours stay quiet', () => {
   assert.equal(shouldAutoWelcome({ ...eligibleNewAccount(), eligible: false }), false);
   for (const status of ['dismissed', 'completed'] as const) {
     assert.equal(shouldAutoWelcome({ ...eligibleNewAccount(), persisted: { uid: 'customer-a', state: 'ready', status } }), false);

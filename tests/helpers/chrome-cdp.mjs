@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 /** Isolated local Chrome; no installed automation library or personal browser profile. */
-export async function startChrome() {
+export async function startChrome({lowMemory = false} = {}) {
   const binary = [process.env.CHROME_BIN,
     '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser',
@@ -15,6 +15,9 @@ export async function startChrome() {
   const child = spawn(binary, ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run',
     '--no-default-browser-check', '--disable-background-networking', '--disable-component-update',
     '--disable-sync', '--disable-extensions', '--metrics-recording-only', '--remote-debugging-port=0',
+    ...(lowMemory ? ['--disk-cache-size=1048576', '--media-cache-size=1048576',
+      '--disable-breakpad', '--disable-crash-reporter', '--renderer-process-limit=1',
+      '--js-flags=--max-old-space-size=192'] : []),
     `--user-data-dir=${profile}`, 'about:blank'], {stdio:['ignore', 'ignore', 'pipe']});
   let ws;
   const pending = new Map();
@@ -82,7 +85,7 @@ export async function startChrome() {
       } while (Date.now() < deadline);
       throw Error(`Browser condition did not become true: ${expression}`);
     }
-    return {send, evaluate, waitFor, close:cleanup,
+    return {send, evaluate, waitFor, close:cleanup, profileDirectory:profile,
       on(method, callback) {const list = listeners.get(method) || []; list.push(callback); listeners.set(method,list);},
       async viewport(width,height) {await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<768});},
       async screenshot() {return Buffer.from((await send('Page.captureScreenshot',{format:'png',fromSurface:true,captureBeyondViewport:false})).data,'base64');},

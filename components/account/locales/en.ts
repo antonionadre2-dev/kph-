@@ -510,44 +510,51 @@ export default {
     }
   },
   "onboarding": {
-    "replay": "Take a tour",
+    "replay": "View tour",
     "welcomeTitle": "Welcome to Kraken.",
     "welcomeNamedTitle": "Welcome to Kraken, {name}.",
-    "welcomeBody": "Manage your homes, request services and keep track of your jobs in one place. Let us show you how to get started.",
-    "start": "Start the tour",
-    "later": "Not now",
+    "welcomeBody": "Would you like a one-minute tour of your space?",
+    "start": "Start tour",
+    "later": "Later",
     "close": "Close tour",
     "skip": "Skip tour",
     "previous": "Back",
     "next": "Next",
     "finish": "Finish",
     "stepOf": "Step {current} of {total}",
+    "progressLabel": "Tour progress",
+    "goToStep": "Go to step {step}: {title}",
     "preparing": "One moment …",
     "steps": [
       {
-        "id": "overview",
-        "title": "Your overview",
-        "description": "Find your requests and the next step for each job here."
+        "id": "new-request",
+        "title": "Request a service",
+        "description": "Choose a service and send your request. Kraken will confirm the date."
       },
       {
         "id": "homes",
-        "title": "Your homes",
-        "description": "Save the details of your homes so you can use them again in future requests."
-      },
-      {
-        "id": "new-request",
-        "title": "Request a service",
-        "description": "Choose the service you need and prepare your request. Kraken reviews the details and confirms the job before payment."
+        "title": "My homes",
+        "description": "Save your home details and photos for your next request."
       },
       {
         "id": "orders",
-        "title": "Your jobs",
-        "description": "Check the progress of your requests and the actions available for each job."
+        "title": "My jobs",
+        "description": "Track your jobs, appointments and next steps."
+      },
+      {
+        "id": "invoices",
+        "title": "Invoices",
+        "description": "View your invoices and check their payment status."
+      },
+      {
+        "id": "chat",
+        "title": "Chat with Kraken",
+        "description": "Message Kraken directly with any questions about your job."
       },
       {
         "id": "account",
-        "title": "Your account",
-        "description": "Review your details and preferences. You can open this tour again whenever you need it."
+        "title": "My account",
+        "description": "Manage your contact details and preferred language."
       }
     ]
   },
