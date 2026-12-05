@@ -175,7 +175,9 @@ test('staff never triggers customer adoption and its new mail metadata reads sta
   assert.equal(data.session.role,'admin');assert.equal(data.bookings.length,3);assert.equal(guest(f).ownerUid,undefined);
   assert.equal(f.metrics.writes,0);
   const queries=f.metrics.reads.filter(read=>read.kind==='query'),mail=queries.filter(read=>read.collection===C.mail);
-  assert.ok(queries.filter(read=>read.collection!==C.mail).every(read=>read.fields===undefined));
+  const staffMetadata=['kraken_chat_conversations','kraken_admin_customer_notes'];
+  assert.ok(queries.filter(read=>read.collection!==C.mail&&!staffMetadata.includes(read.collection)).every(read=>read.fields===undefined));
+  assert.ok(queries.filter(read=>staffMetadata.includes(read.collection)).every(read=>Array.isArray(read.fields)&&!read.fields.includes('prepared')&&!read.fields.includes('photos')));
   assert.ok(mail.length>0);assert.ok(mail.every(read=>Array.isArray(read.fields)&&read.filters.some(([field,op]:any[])=>field==='bookingId'&&op==='in')));
   assert.ok(mail.every(read=>!read.fields.some((field:string)=>['notification.data','prepared','message','customer','authorisedLinks'].includes(field))));
   assert.deepEqual(f.providers,{checkout:0,refund:0,email:0});

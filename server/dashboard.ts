@@ -128,6 +128,11 @@ export function createDashboardHandler({getRuntime,getAuth,validCapture,schedule
     }
     result=await runtime.dashboard.profile(actor,key,req.body.input);
    }
+   else if(new RegExp('^'+base+'/admin/customers/(customer_[a-f0-9]{40})/notes$').test(req.path)&&req.method==='PATCH'){
+    if(!actor.admin)throw new DashboardError('FORBIDDEN',403);
+    only(req.body,['expectedRevision','text']);const groupId=req.path.split('/').at(-2)!;
+    result=await runtime.dashboard.customerNote(actor,groupId,revision(),key,{text:req.body.text});
+   }
    else{
     const property=new RegExp('^'+base+'/properties/([A-Za-z0-9_-]{1,128})(/archive)?$').exec(req.path);
     const booking=new RegExp('^'+base+'/bookings/([A-Za-z0-9_-]{1,128})/(checkout|accept-proposal|messages)$').exec(req.path);

@@ -102,7 +102,7 @@
 .kr-account .admin-client-property small { display: block; margin-top: 4px; color: #61768b; }
 .kr-account .admin-client-order { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid #d9e5ed; border-radius: 12px; background: #fff; padding: 13px; color: inherit; cursor: pointer; text-align: left; }
 .kr-account .agenda-group { padding: 24px!important; }
-.kr-account .agenda-group > h3 { text-transform: capitalize; font-size: 1rem; margin: 0 0 20px; }
+.kr-account .agenda-group > h3 { text-transform: none; font-size: 1rem; margin: 0 0 20px; }
 .kr-account .agenda-item { display: flex; width: 100%; align-items: center; gap: 16px; text-align: left; background: transparent; border: 0; border-top: 1px solid #dfe9ef; color: inherit; padding: 18px 5px; cursor: pointer; border-radius: 8px; }
 .kr-account .agenda-item.selected { background: #eaf9f3; }
 .kr-account .agenda-hour { font-size: .9rem; font-variant-numeric: tabular-nums; }
@@ -269,3 +269,54 @@
 @media (min-width: 1101px) and (max-width: 1450px) { .kr-account .admin-workspace:has(.admin-booking-snapshot) { grid-template-columns: minmax(0,1fr) 350px; } }
 @media (max-width: 1100px) { .kr-account .admin-rail:has(.admin-booking-snapshot) { display: flex; flex-direction: column; } .kr-account .admin-rail:has(.admin-booking-snapshot) > * { width: 100%; } }
 @media (max-width: 480px) { .kr-account .admin-detail-card { padding: 20px!important; } .kr-account .admin-detail-card h2 { font-size: 1.6rem; } .kr-account .admin-intake-definition > div { grid-template-columns: minmax(0,1fr) minmax(0,1.15fr); gap: 10px; } }
+
+/* Daily work uses server queues; opening a row keeps the full detail in Encargos. */
+.kr-account .admin-today { min-width: 0; }
+.kr-account .admin-workday-counters { margin-bottom: 22px; }
+.kr-account .admin-workday-counters .admin-stat { min-height: 122px; }
+.kr-account .admin-workday-counters .admin-workday-unknown { font-size: 1rem; line-height: 1.4; }
+.kr-account .admin-workday-queues { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px; }
+.kr-account .admin-workday-queue { min-width: 0; padding: 20px!important; }
+.kr-account .admin-workday-queue > header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
+.kr-account .admin-workday-queue h2 { margin: 0; font-size: 1.15rem; line-height: 1.4; letter-spacing: -.02em; scroll-margin-top: 20px; }
+.kr-account .admin-workday-queue h2:focus:not(:focus-visible) { outline: none; }
+.kr-account .admin-queue-count { display: inline-flex; justify-content: center; align-items: center; background: #e7f6f0; color: #173e35; border-radius: 999px; min-width: 30px; min-height: 30px; padding: 2px 8px; font-weight: 700; }
+.kr-account .admin-workday-queue ul { list-style: none; padding: 0; margin: 0; }
+.kr-account .admin-workday-queue li + li { border-top: 1px solid #dce7ed; }
+.kr-account .admin-workday-item { display: flex; width: 100%; min-height: 64px; align-items: center; gap: 12px; padding: 12px 0; background: none; border: 0; color: #092d4f; text-align: left; cursor: pointer; position: relative; }
+.kr-account .admin-workday-item > span:first-child { display: block; flex: 1; min-width: 0; }
+.kr-account .admin-workday-item strong { display: block; font-size: .9rem; line-height: 1.45; }
+.kr-account .admin-workday-item small,.kr-account .admin-workday-item time { display: block; color: #53677a; font-size: .875rem; line-height: 1.5; margin-top: 3px; }
+.kr-account .admin-workday-item .badge { margin-top: 5px; }
+.kr-account .admin-workday-message-preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kr-account .admin-workday-item > svg { flex-shrink: 0; }
+.kr-account .admin-workday-item .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+.kr-account .admin-queue-more { width: 100%; min-height: 44px; margin-top: 12px; }
+.kr-account .admin-workday-queue > .button { min-height: 44px; }
+.kr-account .admin-workday-updated { color: #53677a; font-size: .875rem; margin: 16px 0 0; }
+.kr-account .admin-show-test { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-size: .875rem; cursor: pointer; }
+.kr-account .admin-show-test input { width: 22px; height: 22px; margin: 0; }
+.kr-account .admin-archive-actions { margin-bottom: 16px; }
+.kr-account .admin-archive-actions .button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
+.kr-account .admin-customer-detail { min-width: 0; }
+.kr-account .admin-customer-detail > section > h3 { margin: 0 0 14px; }
+.kr-account .admin-customer-contact p { margin: 0; overflow-wrap: anywhere; line-height: 1.6; }
+.kr-account .admin-customer-contact .button { overflow-wrap: anywhere; }
+.kr-account .admin-customer-total { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; align-items: center; padding: 18px; border: 1px solid #bddfd2; border-radius: 12px; background: #eef9f4; }
+.kr-account .admin-customer-total strong { font-size: 1.4rem; }
+.kr-account .admin-customer-home { border: 1px solid #d6e4ec; border-radius: 12px; padding: 16px; min-width: 0; }
+.kr-account .admin-customer-home .admin-client-property { padding: 0; background: none; }
+.kr-account .admin-customer-home .kr-chat-private-photos { margin-top: 14px; }
+.kr-account .admin-customer-home button { min-height: 44px; min-width: 44px; }
+.kr-account .admin-customer-detail .admin-client-order { min-height: 64px; }
+.kr-account .admin-customer-detail .admin-client-order small { display: block; margin-top: 4px; color: #53677a; }
+.kr-account .admin-internal-note { border-top: 1px solid #d6e4ec; padding-top: 22px; }
+.kr-account .admin-internal-note form { display: grid; gap: 12px; }
+.kr-account .admin-internal-note textarea { min-height: 120px; resize: vertical; font-size: 1rem; }
+.kr-account .admin-internal-note button { min-height: 44px; justify-self: start; }
+@media (min-width: 1101px) { .kr-account .admin-workday-counters { grid-template-columns: repeat(4,minmax(0,1fr)); } }
+@media (max-width: 900px) { .kr-account .admin-workday-queues { grid-template-columns: minmax(0,1fr); } }
+@media (max-width: 650px) { .kr-account .admin-workday-counters .admin-stat { min-height: 112px; } .kr-account .admin-workday-queue { padding: 17px!important; } .kr-account .admin-workday-queue h2 { font-size: 1.08rem; } .kr-account .admin-customer-detail .admin-client-order { flex-wrap: wrap; } }
+.kr-account .admin-urgent-overview { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.kr-account .admin-urgent-overview h2 { margin: 0; color: #76251f; font-size: 1.08rem; }
+.kr-account .admin-urgent-overview > span { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; min-height: 30px; border-radius: 999px; background: #fae2dc; color: #76251f; font-weight: 700; padding: 2px 8px; }

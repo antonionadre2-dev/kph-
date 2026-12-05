@@ -3,6 +3,7 @@ import type { DashboardActor } from './dashboard-service.ts';
 import { DashboardError } from './dashboard-domain.ts';
 import { DASHBOARD_COLLECTIONS as C, type DashboardStore } from './dashboard-store.ts';
 import type { BookingInvoice, BookingInvoiceCashSummary } from '../src/invoicing/types.ts';
+import { isTestBookingRecord } from './booking-classification.ts';
 
 export function checkedCashMonth(value: unknown): string {
   if (typeof value !== 'string' || !/^20\d{2}-(?:0[1-9]|1[0-2])$/.test(value)) throw new DashboardError('INVALID_CASH_MONTH', 400);
@@ -32,8 +33,7 @@ export function createBookingInvoiceCash({ invoices, store, mode, clock = Date.n
       if (monthOf(invoice.issuedAt) !== month) continue;
       const record = await store.get(C.bookings, invoice.bookingId);
       if (!record || record.bookingId !== invoice.bookingId || record.mode !== mode) throw new DashboardError('INVALID_CASH_DATA', 503);
-      const synthetic = /^TEST/i.test(String(record.customer?.name || '')) || String(record.customer?.email || '').trim().toLowerCase() === 'test@example.com' || record.isTest === true || record.dashboard?.isTest === true;
-      if (mode === 'live' && synthetic) { excludedTest++; continue; }
+      if (mode === 'live' && isTestBookingRecord(record)) { excludedTest++; continue; }
       if (invoice.paymentReviewCode) { excludedReview++; continue; }
       for (const amount of [invoice.totalCents, invoice.refundedCents, invoice.payment?.amountCents ?? invoice.paymentProof?.amountCents ?? 0]) if (!Number.isSafeInteger(amount) || amount < 0 || amount > 100_000_000) throw new DashboardError('INVALID_CASH_DATA', 503);
       if (invoice.refundedCents > invoice.totalCents) throw new DashboardError('INVALID_CASH_DATA', 503);

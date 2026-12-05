@@ -188,6 +188,7 @@ export function createHttpGateway(options: HttpGatewayOptions): Gateway {
       const input={onboarding:{version,status}};await implicitMutation('/profile',{input},key=>request('/profile','PATCH',{input},key));
     },
     async adminAction(bookingId: string, revision: number, action: AdminAction, key: string) { await request(`/admin/bookings/${pathId(bookingId)}/actions`, 'POST', { action, expectedRevision: revision }, key, revision); },
+    async saveCustomerNote(id: string, expectedRevision: number, text: string, key: string) { await request(`/admin/customers/${pathId(id)}/notes`, 'PATCH', { text, expectedRevision }, key, expectedRevision); },
     async signOut() { await options.signOut(); unresolvedKeys.clear(); },
   };
 }

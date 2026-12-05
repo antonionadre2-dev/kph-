@@ -25,9 +25,9 @@ export function customerNavigationTabs(invoicesEnabled=false){return [customerTa
 export function dashboardTab(search:string,admin:boolean,invoicesEnabled=false,connectedMessages=false){const requested=new URLSearchParams(search).get('tab');if(admin&&connectedMessages&&requested==='contacts')return'contacts';if(!admin&&invoicesEnabled&&requested==='invoices')return'invoices';const tabs=admin?adminTabs:customerTabs;return tabs.find(item=>item[0]===requested)?.[0]||(admin?'today':'home');}
 /** The owner can also use a personal area without mixing in other customers. */
 export function personalDashboardData(data:DashboardData):DashboardData{
-  const uid=data.session.uid,bookings=data.bookings.filter(booking=>booking.customerId===uid),ids=new Set(bookings.map(booking=>booking.id));
-  const {contactEnquiries:_staffContactInbox,adminAlerts:_staffAlerts,...personal}=data;
-  return {...personal,properties:data.properties.filter(property=>property.ownerId===uid),bookings,customers:data.customers.filter(customer=>customer.id===uid),messages:data.messages.filter(message=>ids.has(message.bookingId)),audit:data.audit.filter(event=>ids.has(event.bookingId))};
+  const uid=data.session.uid,bookings=data.bookings.filter(booking=>booking.customerId===uid).map(({adminPresentation:_staffPresentation,...booking})=>booking),ids=new Set(bookings.map(booking=>booking.id));
+  const {contactEnquiries:_staffContactInbox,adminAlerts:_staffAlerts,adminWorkday:_staffWorkday,adminCustomers:_staffCustomers,...personal}=data;
+  return {...personal,properties:data.properties.filter(property=>property.ownerId===uid),bookings,customers:data.customers.filter(customer=>customer.id===uid),messages:data.messages.filter(message=>ids.has(message.bookingId)),audit:data.audit.filter(event=>ids.has(event.bookingId)&&!['archive','unarchive'].includes(event.action))};
 }
 export function AccountLanguageSelector({displayLabel=false}:{displayLabel?:boolean}={}){const {language,setLanguage}=useTranslation(),label=displayLabel?shellText(language,'displayLanguage'):accountText(language,'language');return <label className={'account-language-label'+(displayLabel?' customer-display-language':'')}><span className={displayLabel?'':'sr-only'}>{label}</span><select className="account-language" aria-label={label} value={accountLocale(language)} onChange={event=>setLanguage(event.target.value as any)}>{['de','en','es','fr','it','pt'].map(locale=><option key={locale} value={locale}>{locale.toUpperCase()}</option>)}</select></label>;}
 function CalendarMini(){

@@ -18,7 +18,7 @@ const client=new Proxy({}, {get(){return()=>{throw Error('SSR must never subscri
 const gateway=new Proxy({mode:'demo'},{get(target,key){return key in target?target[key]:()=>{throw Error('SSR must never invoke a booking operation');};}});
 const capabilities={allowedCheckoutOrigins:[],messages:true,emailReplies:true,payments:false,refunds:false};
 function render(role,language,enabled){
- const data={session:{uid:role==='admin'?'test-owner':'test-customer',role,name:'TEST Identity',email:'identity@example.test',locale:language},customers:[{id:'test-customer',name:'TEST Customer',email:'customer@example.test',phone:'',locale:language,isTest:true}],properties:[property],bookings:[booking],messages,audit:[],capabilities};
+ const data={session:{uid:role==='admin'?'test-owner':'test-customer',role,name:'TEST Identity',email:'identity@example.test',locale:language},customers:[{id:'test-customer',name:'TEST Customer',email:'customer@example.test',phone:'',locale:language,isTest:true}],properties:[property],bookings:[role==='admin'?{...booking,isTest:false}:booking],messages,audit:[],capabilities};
  const element=role==='admin'?React.createElement(AdminDashboard,{data,gateway,tab:'orders',onTabChange(){},refresh:async()=>{},notify(){}}):React.createElement(BookingDetail,{booking,messages,capabilities,gateway,keys:new Map(),onClose(){},onRefresh:async()=>{},onRepeat(){}});
  return renderToStaticMarkup(React.createElement(I18nProvider,{initialLanguage:language},enabled?React.createElement(ChatProvider,{data,client,admin:role==='admin'},element):element));
 }

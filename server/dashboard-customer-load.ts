@@ -76,8 +76,8 @@ export async function loadCustomerDashboard({actor,store,mode,capabilities,clock
   options.onTiming?.('history',performance.now()-started);
   const selectedLocale=profile?.locale||actor.locale||'de';
   const accountPreferences:{onboarding?:DashboardOnboarding;contactEnquiries?:ContactEnquiry[]}={onboarding:dashboardOnboarding(profile?.onboarding)};
-  return{session:{uid:actor.uid,role:'customer',name:profile?.name||actor.name,email:actor.email,locale:selectedLocale},
+  return{session:{uid:actor.uid,role:'customer' as const,name:profile?.name||actor.name,email:actor.email,locale:selectedLocale},
     customers:[{id:actor.uid,name:profile?.name||actor.name,email:actor.email,phone:profile?.phone||'',locale:selectedLocale,isTest:mode==='test'}],
     properties:properties.filter(row=>row.ownerId===actor.uid).map(row=>({...row,city:normalizeLocalityLabel(row.city||'')})),bookings:records.map(bookingDTO),messages:shownMessages,
-    audit:events.filter(row=>permitted.has(row.bookingId)),capabilities,...accountPreferences};
+    audit:events.filter(row=>permitted.has(row.bookingId)&&!['archive','unarchive'].includes(row.action)),capabilities,...accountPreferences};
 }

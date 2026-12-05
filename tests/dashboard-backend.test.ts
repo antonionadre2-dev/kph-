@@ -413,7 +413,7 @@ test('TEST payment link resend requires staff, CAS and exact current unpaid stat
  f.setTime(Date.parse(requested)-24*3600000);
  const original=await f.bookingStore.get(booking.id),beforeMail=f.calls.emails.length,key='test-payment-link-resend';
  const owner={...admin,name:'Antonio'};
- const data=await f.service.load(owner);assert.ok('adminAlerts' in data);assert.equal(data.adminAlerts.find(row=>row.bookingId===booking.id)?.canResendPaymentLink,true);
+ const data=await f.service.load(owner);assert.ok('adminAlerts' in data);assert.equal(data.adminAlerts.find(row=>row.bookingId===booking.id),undefined);assert.equal(data.adminWorkday.queues.unpaid.includes(booking.id),false);
  assert.equal(Object.hasOwn(await f.service.load(a),'adminAlerts'),false);
  await assert.rejects(f.service.admin(a,booking.id,original.revision,key,{type:'resend_payment_link'}),{code:'FORBIDDEN'});
  const result=await f.service.admin(owner,booking.id,original.revision,key,{type:'resend_payment_link'}),replay=await f.service.admin(owner,booking.id,original.revision,key,{type:'resend_payment_link'});

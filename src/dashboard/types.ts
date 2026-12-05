@@ -50,6 +50,8 @@ export interface Booking {
   immediatePayment?: boolean;
   paymentDeadlineRule?: string;
   intakeSnapshot?: BookingIntakeSnapshot;
+  /** Staff-only server projection. Archiving does not rewrite the commercial status. */
+  adminPresentation?: { archived: boolean; archivedAt: string | null; dateExpired: boolean; canComplete: boolean };
 }
 export interface ThreadMessage {
   id: string; bookingId: string; author: 'customer' | 'admin' | 'system'; text: string;
@@ -58,6 +60,19 @@ export interface ThreadMessage {
 export interface AuditEvent { id: string; bookingId: string; action: string; createdAt: string; actor: string; actorName?:string; isTest: boolean; delivery?:ThreadMessage['delivery']; mailType?:string }
 /** Urgency is evaluated by the server, including environment and payment eligibility. */
 export interface AdminAlert {id:string;kind:'unpaid_service_48h'|'unconfirmed_request_72h';bookingId:string;reference:string;appointmentStart:string;canResendPaymentLink:boolean}
+export interface AdminWorkday {
+  version: 1; generatedAt: string; timeZone: 'Europe/Zurich'; today: string; tomorrow: string;
+  counts: { unconfirmed: number; unpaid: number; unanswered: number | null; servicesTodayTomorrow: number };
+  queues: { unconfirmed: string[]; unpaid: string[]; servicesTodayTomorrow: string[]; unanswered: { conversationId: string; customerId: string; name: string; updatedAt: string; lastText: string }[] | null };
+  agendaBookingIds: string[]; mailIncidentBookingIds: string[];
+}
+/** Staff presentation groups share an email, never an authentication UID or photo permission. */
+export interface AdminCustomerGroup {
+  id: string; email: string; name: string; phone: string; locale: Locale;
+  customerIds: string[]; accountUids: string[]; bookingIds: string[]; propertyIds: string[];
+  netPaidCents: number | null; isTest: boolean;
+  internalNote: { text: string; revision: number; updatedAt: string | null; updatedByName: string | null };
+}
 /** Read-only contact inbox. The private API includes it only for authorized staff. */
 export interface ContactEnquiry {
   id: string; reference: string | null; name: string; email: string; phone: string;
@@ -71,6 +86,8 @@ export interface DashboardData {
   session: Session; customers: Customer[]; properties: Property[]; bookings: Booking[];
   messages: ThreadMessage[]; audit: AuditEvent[];
   adminAlerts?:AdminAlert[];
+  adminWorkday?: AdminWorkday;
+  adminCustomers?: AdminCustomerGroup[];
   contactEnquiries?: ContactEnquiry[];
   onboarding?: DashboardOnboarding;
   capabilities?: { allowedCheckoutOrigins: string[]; emailReady?: boolean; paymentReady?: boolean; messages?: boolean; emailReplies?: boolean; payments?: boolean; refunds?: boolean; invoices?: boolean };
@@ -84,6 +101,9 @@ export interface BookingRequest extends QuoteInput {
   quoteId: string; requestedStart: string; termsVersion: string; acceptTerms: boolean;
 }
 export type AdminAction =
+  | { type: 'archive' }
+  | { type: 'unarchive' }
+  | { type: 'complete_fixed'; servicePerformedConfirmed: true; note?: string }
   | { type: 'confirm'; confirmedStart: string; totalCents: number; billingPeriod?: { start: string; end: string; visits: number } }
   | { type: 'propose_date'; proposedStart: string; message: string }
   | { type: 'cancel'; reason: string }
@@ -107,6 +127,7 @@ export interface Gateway {
   markOnboardingEligible?(): Promise<void>;
   writeOnboarding?(version: 1, status: 'completed' | 'dismissed'): Promise<void>;
   adminAction(bookingId: string, revision: number, action: AdminAction, idempotencyKey: string): Promise<void>;
+  saveCustomerNote?(id: string, expectedRevision: number, text: string, idempotencyKey: string): Promise<void>;
   signOut(): Promise<void>;
 }
 export interface AuthAdapter {

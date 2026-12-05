@@ -108,7 +108,7 @@ export default function ConnectedInvoices({ data, gateway, admin, locale, refres
     merge(result);clearBank(id);setManualOptions(current=>Object.fromEntries(Object.entries(current).filter(([key])=>key!==id)));await refreshCash();
     await refreshDashboard().catch(()=>undefined);assertCurrent();
   }
-  const candidates=mayIssue?data.bookings.filter(booking=>!booking.legacy&&!booking.requiresCustomerAcceptance&&['confirmed','in_progress','completed'].includes(booking.status)&&Boolean(booking.confirmedPrice?.totalCents)&&!rows.some(invoice=>invoice.bookingId===booking.id&&invoice.status!=='void')):[];
+  const candidates=mayIssue?data.bookings.filter(booking=>!booking.isTest&&!booking.legacy&&!booking.requiresCustomerAcceptance&&['confirmed','in_progress','completed'].includes(booking.status)&&Boolean(booking.confirmedPrice?.totalCents)&&!rows.some(invoice=>invoice.bookingId===booking.id&&invoice.status!=='void')):[];
   async function issue(event:FormEvent) {
     event.preventDefault(); if (!mayIssue||!client||issuingRef.current) return;
     const booking=candidates.find(row=>row.id===selectedBooking); if (!booking) return;

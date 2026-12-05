@@ -6,7 +6,7 @@ const owner={uid:'TEST-owner',name:'Antonio',email:'owner@example.test',verified
 const invoice=(id:string,status='open',extra:any={})=>({id,number:id,bookingId:id+'-booking',customerId:'customer',customer:{name:'=2+2'},issuedAt:'2026-12-01T10:00:00Z',dueAt:'2026-12-02T10:00:00Z',totalCents:10000,refundedCents:0,status,test:false,...extra}) as any;
 function fixture(mode='live'){
  const rows=[invoice('R-2026-0001','paid',{payment:{amountCents:10000,method:'cash',paidAt:'2026-12-03',recordedBy:'Antonio'}}),invoice('R-2026-0002','overdue'),invoice('R-2026-0003','partially_refunded',{paymentProof:{amountCents:10000,verifiedAt:'2026-12-03T12:00:00Z'},refundedCents:4000}),invoice('R-2026-0004','paid',{test:true,payment:{amountCents:10000}}),invoice('R-2026-0005','open',{issuedAt:'2026-11-30T23:30:00Z'}),invoice('R-2026-0006','open'),invoice('R-2026-0007','open',{paymentReviewCode:'UNRESOLVED'}),invoice('R-2026-0008','void')];
- const records=new Map(rows.map(row=>[row.bookingId,{bookingId:row.bookingId,mode,customer:{name:row.number==='R-2026-0006'?'TEST Synthetic':'Customer',email:'customer@example.test'}}]));
+ const records=new Map<string,any>(rows.map(row=>[row.bookingId,{bookingId:row.bookingId,mode,customer:{name:row.number==='R-2026-0006'?'TEST Synthetic':'Customer',email:'customer@example.test'}}]));
  const service=createBookingInvoiceCash({mode,invoices:{list:async()=>rows},store:{get:async(_collection,id)=>records.get(id)},clock:()=>Date.parse('2026-12-05T10:00:00Z')});return{service,rows,records};
 }
 test('monthly server totals use Zurich invoice issuance, exclude TEST/review and keep overdue within pending',async()=>{
@@ -20,6 +20,24 @@ test('monthly server totals use Zurich invoice issuance, exclude TEST/review and
 test('CSV is server generated, formula escaped and contains the same monthly cohort and net totals',async()=>{
  const {service}=fixture(),value=await service.export(owner,{month:'2026-12'});assert.match(value.filename,/^kraken-cash-live-2026-12.csv$/);assert.match(value.csvHash,/^[a-f0-9]{64}$/);assert.ok(value.content.startsWith('\uFEFF'));assert.ok(value.content.includes('"\'=2+2"'));assert.ok(!value.content.includes('R-2026-0004'));assert.ok(!value.content.includes('R-2026-0006'));assert.ok(value.content.includes('"160.00","40.00"'));assert.ok(value.content.includes('"Antonio"'));
  for(const cell of ['=SUM(A1)',' +1','-2','@A1','\t=2','\r=3'])assert.ok(cashCsvCell(cell).startsWith('"\''));assert.equal(cashCsvCell('a"b'),'"a""b"');
+});
+test('operational TEST identity cannot enter live cash after contact changes; archiving preserves real money',async()=>{
+ const f=fixture();
+ const paid=f.records.get('R-2026-0001-booking');
+ Object.assign(paid,{dashboardAdmin:{archivedAt:'2026-12-04T10:00:00Z',archivedBy:'owner'}});
+ let summary=await f.service.summary(owner,{month:'2026-12'});
+ assert.equal(summary.totals.receivedCents,16000,'archive is a workspace preference, not a reversal');
+ paid.customer.name='  test Synthetic';
+ summary=await f.service.summary(owner,{month:'2026-12'});
+ assert.equal(summary.totals.receivedCents,6000);assert.ok(!summary.invoiceIds.includes('R-2026-0001'));
+ paid.customer.name='Updated contact';
+ paid.intakeSnapshot={customer:{name:'TEST original requester',email:'original@example.test'}};
+ assert.equal((await f.service.summary(owner,{month:'2026-12'})).totals.receivedCents,6000,'original TEST evidence survives a later profile edit');
+ delete paid.intakeSnapshot;paid.customer.email=' TEST@EXAMPLE.COM ';
+ assert.equal((await f.service.summary(owner,{month:'2026-12'})).totals.receivedCents,6000);
+ const csv=await f.service.export(owner,{month:'2026-12'});
+ assert.ok(!csv.content.includes('R-2026-0001'),'export uses the same server cohort');
+ assert.equal(paid.mode,'live');assert.equal(f.rows[0].test,false,'classification does not rewrite financial records');
 });
 test('cash transport requests only authenticated server summary and CSV, rejecting forged totals and MIME',async()=>{
  const f=fixture(),summary=await f.service.summary(owner,{month:'2026-12'}),calls:any[]=[];

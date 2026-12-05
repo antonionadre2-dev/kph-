@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import type {Firestore} from 'firebase-admin/firestore';
 import {DashboardError,canonicalHash} from './dashboard-domain.ts';
+import {ADMIN_CUSTOMER_NOTES} from './dashboard-customers.ts';
 
 export const DASHBOARD_COLLECTIONS={profiles:'kraken_dashboard_profiles',properties:'kraken_dashboard_properties',quotes:'kraken_dashboard_quotes',messages:'kraken_dashboard_messages',audit:'kraken_dashboard_audit',operations:'kraken_dashboard_operations',effects:'kraken_dashboard_effects',bookings:'kraken_bookings',mail:'kraken_booking_outbox'} as const;
 const clean=(v:any)=>JSON.parse(JSON.stringify(v));
@@ -20,6 +21,8 @@ export function createDashboardStore(db:Firestore){
  return {
   async get(name:string,id:string){return(await collection(name).doc(id).get()).data()||null;},
   async list(name:string,field?:string,value?:any){const q=field?collection(name).where(field,'==',value):collection(name);const rows=(await q.limit(501).get()).docs;if(rows.length>500)throw new DashboardError('DATASET_LIMIT_REACHED',503);return rows.map(d=>d.data());},
+  async adminConversations(){const rows=(await project(collection('kraken_chat_conversations'),['id','ownerUid','name','updatedAt','lastText','needsReply','isTest']).limit(501).get()).docs;if(rows.length>500)throw new DashboardError('DATASET_LIMIT_REACHED',503);return rows.map(row=>row.data());},
+  async adminCustomerNotes(){const rows=(await project(collection(ADMIN_CUSTOMER_NOTES),['id','groupId','mode','text','revision','updatedAt','updatedByName']).limit(501).get()).docs;if(rows.length>500)throw new DashboardError('DATASET_LIMIT_REACHED',503);return rows.map(row=>row.data());},
   async customerProfile(uid:string){const ref=collection(DASHBOARD_COLLECTIONS.profiles).doc(uid);if(typeof db.getAll==='function')return(await db.getAll(ref,{fieldMask:PROFILE_FIELDS}))[0].data()||null;return(await ref.get()).data()||null;},
   async customerProperties(uid:string){const rows=(await project(collection(DASHBOARD_COLLECTIONS.properties).where('ownerId','==',uid),PROPERTY_FIELDS).limit(501).get()).docs;if(rows.length>500)throw new DashboardError('DATASET_LIMIT_REACHED',503);return rows.map(row=>row.data());},
   async customerBookings(uid:string){const rows=(await project(collection(DASHBOARD_COLLECTIONS.bookings).where('ownerUid','==',uid),CUSTOMER_BOOKING_FIELDS).limit(501).get()).docs;if(rows.length>500)throw new DashboardError('DATASET_LIMIT_REACHED',503);return rows.map(row=>row.data());},

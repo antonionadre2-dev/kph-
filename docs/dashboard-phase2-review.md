@@ -1,6 +1,6 @@
 # Fase 2 · ficha completa del encargo · revisión TEST
 
-La fase 1 está publicada en krakenpfm.ch: fuente `1d69bf9`, despliegue `dpl_A9DW23trGDrbRfwKTmUFCq2Thwpa`. La fase 2 está implementada en la rama `codex/dashboard-phase2-test-2026-12-05` y no se ha publicado. Según el proceso acordado, falta aprobar esta revisión antes de publicarla. La fase 3 no se ha iniciado.
+La fase 2 fue aprobada, publicada y comprobada en krakenpfm.ch el 5 de diciembre de 2026: fuente `7db016d`, despliegue `dpl_AxWGPjHiHZsgY1nBk5gf7eVzkwSv`. Se verificaron primero el candidato y después el dominio público. La fase 3 continúa en su rama de revisión, también autorizada para publicación al completar sus pruebas.
 
 ## Resultado
 
@@ -22,15 +22,15 @@ La fase 1 está publicada en krakenpfm.ch: fuente `1d69bf9`, despliegue `dpl_A9D
 - Correo ES/DE capturado en el límite del proveedor: un envío local por idioma, dos miniaturas y cero duplicados tras reintentos concurrentes. No se contactó con Resend. Cuatro vistas de correo, sin desbordamiento, con botón de 52 px.
 - Emulador local de Firestore: 40 denegaciones reales del SDK en las dos nuevas colecciones privadas y 30 solicitudes concurrentes correctas. Mismo correo comparte número; la repetición de la misma petición no duplica encargo ni aviso; correos distintos reciben números distintos. Emulador detenido, sin cambios en reglas remotas.
 
-## Revisión antes de publicar
+## Cierre de publicación
 
-1. Aprobar la ficha y el aviso de privacidad que sigue. Esta entrega no publica la fase 2.
+1. Ficha y aviso de privacidad aprobados y publicados. Comprobación pública: salud y configuración LIVE correctas; acceso privado sin sesión 401; seis páginas principales y seis políticas con las traducciones aprobadas; dieciséis recursos y doce PDF con sus huellas verificadas.
 2. Entrega real del nuevo correo TEST verificada en la bandeja de entrada de `antonionadre2@gmail.com`: exactamente un mensaje con sus dos miniaturas JPEG. Se ejecutó el transporte dentro de un despliegue temporal del proyecto TEST, usando su secreto existente sin extraerlo ni crear claves. La solicitud, fotos y cola fueron sintéticas y permanecieron en memoria; la función de prueba no accedió a Firestore y no se modificaron encargos reales, realizaron cobros ni enviaron correos a clientes. Esta prueba acredita la recepción de este aviso, no todos los correos de la web ni un rebote real. El despliegue temporal ya está retirado (404); la dirección estable del entorno TEST conserva su despliegue anterior y el acceso temporal ha sido eliminado. Todo consta en la prueba consolidada.
 3. Firestore queda pendiente por indicación del usuario: no se cambia su cuota gratuita global, capacidad, facturación, región ni reglas remotas. Las nuevas colecciones se verificaron solo localmente; sus accesos de navegador siguen denegados por las reglas propuestas/existentes del repositorio.
 
-El cargador completo de fotos por vivienda y los demás puntos de las fases 3–8 siguen en sus fases. Esta fase copia las fotos ya guardadas en una vivienda; no añade todavía ese nuevo cargador.
+El cargador completo de fotos por vivienda y los demás puntos de las fases 4–8 siguen en sus fases. Esta fase copia las fotos ya guardadas en una vivienda; no añade todavía ese nuevo cargador.
 
-## Texto de privacidad preparado en TEST
+## Texto de privacidad aprobado y publicado
 
 Al enviar una solicitud desde el área de cliente, las fotos guardadas en la vivienda se copian de forma independiente al encargo. El personal autorizado de Kraken puede verlas allí y se envían miniaturas al propietario de Kraken mediante Resend. Las copias del encargo se eliminan a los tres meses naturales desde la finalización registrada; si no consta, desde la fecha prevista del servicio o, si falta esa fecha, desde la solicitud. Esta eliminación no borra las miniaturas ya recibidas por correo.
 

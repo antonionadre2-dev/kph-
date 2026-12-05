@@ -75,10 +75,12 @@ test('connected Messages keeps the standard page heading and embeds the inbox wh
 });
 
 test('owner personal projection still excludes other customers and the staff contact inbox',()=>{
- const data={...snapshot,bookings:[{id:'own-order',customerId:snapshot.session.uid},{id:'other-order',customerId:'another-client'}],customers:[{id:snapshot.session.uid},{id:'another-client'}],properties:[{id:'own-home',ownerId:snapshot.session.uid},{id:'other-home',ownerId:'another-client'}],messages:[{id:'own-message',bookingId:'own-order'},{id:'other-message',bookingId:'other-order'}],audit:[{bookingId:'own-order'},{bookingId:'other-order'}],contactEnquiries:[{id:'staff-form'}]};
+ const data={...snapshot,bookings:[{id:'own-order',customerId:snapshot.session.uid,adminPresentation:{archived:true}},{id:'other-order',customerId:'another-client'}],customers:[{id:snapshot.session.uid},{id:'another-client'}],properties:[{id:'own-home',ownerId:snapshot.session.uid},{id:'other-home',ownerId:'another-client'}],messages:[{id:'own-message',bookingId:'own-order'},{id:'other-message',bookingId:'other-order'}],audit:[{bookingId:'own-order'},{bookingId:'other-order'}],contactEnquiries:[{id:'staff-form'}],adminWorkday:{queues:{unanswered:[{lastText:'Private staff queue'}]}},adminCustomers:[{id:'staff-group',internalNote:{text:'STAFF ONLY NOTE'}}]};
  const personal=personalDashboardData(data);
  assert.deepEqual(personal.bookings.map(row=>row.id),['own-order']);assert.deepEqual(personal.properties.map(row=>row.id),['own-home']);assert.deepEqual(personal.customers.map(row=>row.id),[snapshot.session.uid]);assert.deepEqual(personal.messages.map(row=>row.id),['own-message']);assert.equal(personal.audit.length,1);assert.equal(Object.hasOwn(personal,'contactEnquiries'),false);
  assert.equal(data.bookings.length,2);assert.equal(data.contactEnquiries.length,1);
+ assert.equal(Object.hasOwn(personal,'adminWorkday'),false);assert.equal(Object.hasOwn(personal,'adminCustomers'),false);assert.equal(Object.hasOwn(personal.bookings[0],'adminPresentation'),false);
+ assert.equal(data.adminCustomers[0].internalNote.text,'STAFF ONLY NOTE');assert.equal(data.bookings[0].adminPresentation.archived,true);
 });
 
 test('the actual booking event bridge selects only staff-authorized snapshot bookings and removes its listener',()=>{
