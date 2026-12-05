@@ -15,7 +15,7 @@ La fase 1 está publicada en krakenpfm.ch: fuente `1d69bf9`, despliegue `dpl_A9D
 ## Pruebas
 
 - Suite general: 1.571 pruebas; 1.558 aprobadas, cero fallos y 13 omitidas por necesitar conexiones específicas. Después se ejecutaron las pruebas focalizadas de los últimos ajustes de identidad, correo y privacidad; véase su registro final. No equivale a afirmar que se ejecutaron todas las pruebas externas.
-- TypeScript y build de producción local aprobados. Permanecen avisos ya existentes del empaquetado; no se han añadido dependencias.
+- Arranque compilado real aislado: salud, seis páginas y tres recursos con respuesta 200; cero conexiones a proveedores y cero lecturas de credenciales. TypeScript y build de producción local aprobados. Permanecen avisos ya existentes del empaquetado; no se han añadido dependencias.
 - Interfaz ES/DE: 1440×900, 1200×668, 390×844 y 844×390. Ocho vistas sin desbordamiento horizontal, sin desplegables en la ficha y con controles visibles nuevos de al menos 44 px. Copiar correo funcionó mediante interacción nativa.
 - Galería privada abierta, avance con flecha derecha a «2 / 2», cierre con Escape y retorno de foco al botón de apertura. Fotografías de las evidencias: diagramas TEST explícitos, nunca fotos de clientes.
 - Ficha antigua: 2,5 habitaciones, 65 m² y un baño visibles; planta, ascensor, mascotas e indicaciones desconocidas siguen como «No indicado».
@@ -25,7 +25,7 @@ La fase 1 está publicada en krakenpfm.ch: fuente `1d69bf9`, despliegue `dpl_A9D
 ## Revisión antes de publicar
 
 1. Aprobar la ficha y el aviso de privacidad que sigue. Esta entrega no publica la fase 2.
-2. Verificar la entrega real del nuevo correo con miniaturas al buzón TEST autorizado antes de activar el envío real. La prueba actual es local; no acredita recepción en Outlook/Gmail ni rebotes reales. El webhook y el proveedor de producción quedaron configurados con la fase 1.
+2. Entrega real del nuevo correo TEST verificada en la bandeja de entrada de `antonionadre2@gmail.com`: exactamente un mensaje con sus dos miniaturas JPEG. Se ejecutó el transporte dentro de un despliegue temporal del proyecto TEST, usando su secreto existente sin extraerlo ni crear claves. La solicitud, fotos y cola fueron sintéticas y permanecieron en memoria; no hubo escrituras en la base de datos remota, cobros ni correos a clientes. Esta prueba acredita la recepción de este aviso, no todos los correos de la web ni un rebote real. La retirada del despliegue temporal se documenta en la prueba consolidada.
 3. Firestore queda pendiente por indicación del usuario: no se cambia su cuota gratuita global, capacidad, facturación, región ni reglas remotas. Las nuevas colecciones se verificaron solo localmente; sus accesos de navegador siguen denegados por las reglas propuestas/existentes del repositorio.
 
 El cargador completo de fotos por vivienda y los demás puntos de las fases 3–8 siguen en sus fases. Esta fase copia las fotos ya guardadas en una vivienda; no añade todavía ese nuevo cargador.
