@@ -21,6 +21,17 @@ export interface Property {
 export type PropertyInput = Omit<Property, 'id' | 'ownerId' | 'revision' | 'archived' | 'snapshotIncomplete'>;
 export interface Scope { extras: string[]; notes: string; selection?: BookingSelection }
 export interface Price { totalCents: number | null; currency: 'CHF'; pricingVersion: string }
+/** Immutable request facts, validated and copied by the server. Null means not supplied. */
+export interface BookingIntakeSnapshot {
+  version: 1; source: 'public' | 'account' | 'legacy'; capturedAt: string;
+  customer: { name: string | null; email: string | null; phone: string | null; locale: Locale; accountAtRequest: boolean; customerNumber: string | null; previousBookings: number | null };
+  address: { street: string | null; number: string | null; postalCode: string | null; city: string | null; floor: string | null; elevator: boolean | null };
+  home: { type: 'apartment' | 'house' | null; rooms: number | null; areaM2: number | null; bathrooms: number | null; pets: boolean | null; fragranceFree: boolean | null };
+  service: { id: ServiceId; frequency: string | null; hours: number | null; extras: string[]; materials: boolean | null; selection: BookingSelection | null };
+  notes: { customer: string | null; access: string | null };
+  /** Private media identities; access URLs are fetched separately and never stored in this copy. */
+  photos: { id: string; width: number; height: number }[];
+}
 export interface Booking {
   id: string; reference: string; customerId: string; service: ServiceId;
   propertySnapshot: Property; scopeSnapshot: Scope; price: Price; confirmedPrice: Price | null;
@@ -38,6 +49,7 @@ export interface Booking {
   paymentDueAt?: string | null;
   immediatePayment?: boolean;
   paymentDeadlineRule?: string;
+  intakeSnapshot?: BookingIntakeSnapshot;
 }
 export interface ThreadMessage {
   id: string; bookingId: string; author: 'customer' | 'admin' | 'system'; text: string;

@@ -1,6 +1,6 @@
-# Fase 1 · candidato para revisión en TEST · 5 de diciembre de 2026
+# Fase 1 · publicada · 5 de diciembre de 2026
 
-Esta rama no se ha desplegado en producción. No inicia la fase 2.
+Publicada en krakenpfm.ch desde la fuente `1d69bf9`, despliegue `dpl_A9DW23trGDrbRfwKTmUFCq2Thwpa`. Verificación pública sin credenciales: salud 200, configuración LIVE con condiciones v4, pagos/correo/facturas/recordatorios configurados, dashboard privado 401; seis páginas, once recursos y doce PDF v3/v4 con SHA correcto. La fase 2 continúa en una rama TEST independiente. No se cambiaron encargos reales ni se hicieron cobros.
 
 ## Cambios
 
@@ -20,18 +20,18 @@ Esta rama no se ha desplegado en producción. No inicia la fase 2.
 - Pruebas de los manejadores HTTP reales con autenticación TEST y almacenamiento/proveedores en memoria: cliente sin acceso a Caja/pagos de propietario, identidad, CSRF, revisión, importe exacto, fecha y repetición de solicitudes.
 - Revisión visual real en escritorio ES, 1440 × 900: alertas sin desbordamiento; confirmación obligatoria; un reenvío en el buzón local; autor Antonio TEST; estados separados; CSV descargado y mes vacío comprobado con teclado.
 
-## Pendiente antes de solicitar publicación
+## Comprobaciones y límites pendientes
 
-- Terminar la matriz visual de ES/DE a 1440 × 900, 1200 × 668, 390 × 844 y 844 × 390, y la interacción completa de pago manual. El control del navegador se interrumpió durante la revisión.
+- Matriz visual completada: 16 vistas de Hoy/Caja ES/DE a 1440 × 900, 1200 × 668, 390 × 844 y 844 × 390, sin desbordamiento horizontal; controles nuevos de al menos 44 px. Pago en efectivo TEST completo en la interfaz, justificante disponible y sin duplicado. Recuperación automática comprobada en el navegador. 25 recargas correctas, con una ventana de 20 en 104,8 segundos.
 - Comprobar los correos con el proveedor y buzón TEST reales, incluidas las notificaciones de entrega/rebote. Los ensayos actuales usan un buzón local y eventos verificados sintéticos.
-- La prueba HTTP repetida se documenta aparte; no equivale a medir que React esté listo ni a validar la cuota real de Firestore.
+- Las pruebas HTTP y las recargas de interfaz se documentan aparte. Los ensayos locales no validan la velocidad ni la cuota de Firestore en producción. Los 12 casos omitidos por Firestore en la suite general se ejecutaron con el emulador; 40 accesos directos a las nuevas colecciones fueron denegados. La integración antigua de navegador del chat requiere otro servidor y sigue pendiente.
 - La cuota global gratuita de Firestore sigue siendo un límite externo. El tratamiento de errores y el lote de consultas reducen el daño, pero no aumentan esa cuota. La migración de región y los cambios de capacidad se deciden en su fase correspondiente.
 
-## Configuración preparada, todavía sin activar en producción
+## Configuración activada con la publicación
 
 - `BOOKING_PHASE1_MAINTENANCE_ENABLED=true` conecta la cola de reservas al ejecutor firmado existente de diez minutos. Un fallo del correo de chat no impide procesarla y sigue constando como fallo.
 - `DASHBOARD_FAILURE_ALERTS_ENABLED=true` habilita el aviso al propietario configurado y autorizado. En TEST requiere el destinatario y la lista JSON ya usados por TEST. Véase `dashboard-failure-notices.md`: la deduplicación conservadora permite como máximo un nuevo correo cada 24 horas. Durante una caída total del almacén, el umbral de tres fallos se reúne por proceso y es de mejor esfuerzo.
-- El webhook de Resend debe incluir los eventos de envío, entrega y rebote que se vayan a comprobar; no se ha cambiado su suscripción en esta fase.
+- Webhook de Resend habilitado en `/api/booking/email/webhook` para envío, entrega, retraso, rebote, queja, fallo y supresión. Firma privada guardada en Vercel Production; no está en el código. El webhook TEST de chat se conserva. La entrega a buzón TEST real no se ha acreditado con esta publicación.
 - Nuevas colecciones privadas del servidor: `kraken_booking_email_delivery` (metadatos y huella del destinatario para carreras de entrega) y `kraken_dashboard_health` (ventana de fallos y limitación de avisos). El navegador no recibe permiso de escritura ni acceso a estas colecciones. No hay migración de encargos reales.
 
 ## Preview aislada

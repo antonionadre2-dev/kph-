@@ -56,7 +56,9 @@ async function configureApplication() {
 
   app.use(compression());
   app.use(sameOriginCors);
-  const booking = createBookingHandlers({schedulePaymentEmails:createVercelPaymentEmailScheduler(runningOnVercel)});
+  // Lazy callbacks keep the two runtimes independent during cold initialization.
+  // Only a new request with a home, or an owner thumbnail send, reads private media.
+  const booking = createBookingHandlers({schedulePaymentEmails:createVercelPaymentEmailScheduler(runningOnVercel),getIntakePhotoRuntime:()=>chatIntegration.getRuntime()});
   const chatIntegration=createChatApplicationIntegration({getBookingRuntime:booking.initialize});
   chatIntegration.mountEarly(app);
   app.post('/api/booking/payrexx/webhook', express.raw({ type: 'application/json', limit: '32kb' }), booking.webhook);

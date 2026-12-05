@@ -232,3 +232,40 @@
 .kr-account .admin-urgent-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .kr-account .admin-urgent-actions .button { min-height: 44px; white-space: normal; text-align: center; text-decoration: none; }
 .kr-account .admin-audit li > span { display: block; margin-top: 4px; font-size: .875rem; }
+
+/* The request copy is open and readable at every size, alongside the existing owner tools. */
+.kr-account .admin-booking-snapshot { min-width: 0; }
+.kr-account .admin-intake-section { min-width: 0; border-top: 1px solid #d9e5ec; padding: 21px 0; }
+.kr-account .admin-intake-section h3 { margin: 0 0 13px; color: #092d4f; font-size: 1.08rem; line-height: 1.4; }
+.kr-account .admin-intake-caption { margin: -6px 0 12px; color: #53677a; font-size: .875rem; }
+.kr-account .admin-intake-definition { margin: 0; }
+.kr-account .admin-intake-definition > div { display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.2fr); gap: 12px; border-bottom: 1px solid #e5edf2; padding: 9px 0; font-size: .875rem; line-height: 1.5; }
+.kr-account .admin-intake-definition dt { color: #53677a; }
+.kr-account .admin-intake-definition dd { margin: 0; min-width: 0; color: #092d4f; overflow-wrap: anywhere; }
+.kr-account .admin-not-provided { color: #5c6e7d; }
+.kr-account .admin-intake-section address { margin: 0 0 10px; font-style: normal; font-weight: 600; font-size: .95rem; line-height: 1.65; }
+.kr-account .admin-intake-section address span { display: block; }
+.kr-account .admin-intake-contact-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.kr-account .admin-intake-contact-actions .button,.kr-account .admin-intake-map { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; max-width: 100%; padding: 10px 12px; font-size: .875rem; line-height: 1.4; text-align: center; text-decoration: none; }
+.kr-account .admin-intake-contact-actions .button svg,.kr-account .admin-intake-map svg { flex-shrink: 0; }
+.kr-account .admin-intake-map { margin-top: 14px; }
+.kr-account .admin-intake-copy-status { margin: 8px 0 0; color: #334f60; font-size: .875rem; }
+.kr-account .admin-intake-copy-status:empty { display: none; }
+.kr-account .admin-intake-notes { display: grid; gap: 12px; }
+.kr-account .admin-intake-notes > div { border: 1px solid #bfded3; border-left: 4px solid #448e79; border-radius: 10px; background: #edf8f3; padding: 13px; }
+.kr-account .admin-intake-notes h4 { font-size: .875rem; margin: 0 0 8px; color: #173e35; }
+.kr-account .admin-intake-notes p { margin: 0; color: #173e35; font-size: .9rem; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+.kr-account .admin-intake-notes .admin-not-provided { color: #526b62; }
+.kr-account .admin-intake-scope-facts { margin-top: 10px; }
+.kr-account .admin-booking-indicators { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; color: #244e62; }
+.kr-account .admin-booking-indicators > span { display: inline-flex; align-items: center; gap: 4px; }
+.kr-account .admin-detail-card .admin-audit { padding: 22px 0 0!important; border-top: 1px solid #d9e5ec; margin-top: 22px; }
+.kr-account .admin-detail-card .admin-audit h3 { font-size: 1.08rem; margin: 0 0 14px; }
+.kr-account .admin-detail-card .admin-audit li { font-size: .875rem; line-height: 1.5; }
+.kr-account .admin-detail-card .admin-audit li small { color: #53677a; }
+.kr-account .admin-intake-photos .kr-chat-private-photos button { min-width: 44px; min-height: 44px; }
+.kr-account .admin-intake-photos .kr-chat-photo-tile { min-height: 100px; }
+@media (min-width: 1451px) { .kr-account .admin-workspace:has(.admin-booking-snapshot) { grid-template-columns: minmax(0,1fr) 380px; } }
+@media (min-width: 1101px) and (max-width: 1450px) { .kr-account .admin-workspace:has(.admin-booking-snapshot) { grid-template-columns: minmax(0,1fr) 350px; } }
+@media (max-width: 1100px) { .kr-account .admin-rail:has(.admin-booking-snapshot) { display: flex; flex-direction: column; } .kr-account .admin-rail:has(.admin-booking-snapshot) > * { width: 100%; } }
+@media (max-width: 480px) { .kr-account .admin-detail-card { padding: 20px!important; } .kr-account .admin-detail-card h2 { font-size: 1.6rem; } .kr-account .admin-intake-definition > div { grid-template-columns: minmax(0,1fr) minmax(0,1.15fr); gap: 10px; } }

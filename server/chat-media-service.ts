@@ -4,6 +4,7 @@ import {DashboardError,canonicalHash,only} from './dashboard-domain.ts';
 import type {DashboardActor} from './dashboard-service.ts';
 import {CHAT_COLLECTIONS as C,type ChatStore,type ChatTransaction} from './chat-store.ts';
 import {assertChatMediaConfig,CHAT_MEDIA_MAX_BYTES,CHAT_MEDIA_PREPARED_MAX_BYTES,CHAT_MEDIA_TOKEN_MS,CHAT_MEDIA_RESERVATION_MS,signChatMediaToken,verifyChatMediaToken,type ChatMediaConfig,type ChatMediaObject,type ChatMediaReceiptClaims,type ChatMediaUploadClaims} from './chat-media-config.ts';
+import {createBookingMediaSnapshots,assertBookingSnapshotReadable,bookingPhotoRetentionDeadline,bookingPhotoSnapshotMatches} from './booking-media-snapshots.ts';
 
 export const CHAT_MEDIA_COLLECTIONS={media:'kraken_chat_media',quota:'kraken_chat_media_quota'} as const;
 export interface ChatPhotoReference {id:string;width:number;height:number}
@@ -19,6 +20,7 @@ export interface ChatMediaManifest {
  state:'reserved'|'ready'|'attached'|'copying'|'deleted';nonce:string;createdAt:number;reservationUntil:number;
  quotaMonth:string;isTest:boolean;messageId?:string;deletedAt?:number;full?:ChatMediaObject;thumbnail?:ChatMediaObject;
  sourceBytes?:number;sourceFormat?:'jpeg'|'png'|'heic';retentionUntil:number|null;sourceMediaId?:string;sweepAt:number;objectsDeleted?:boolean;
+ purpose?:'booking_snapshot';sourcePropertyId?:string;
 }
 const validId=/^[A-Za-z0-9_-]{1,128}$/;
 const isId=(value:unknown):value is string=>typeof value==='string'&&validId.test(value);
@@ -45,6 +47,7 @@ export function createChatMediaService({store,storage,config,clock=Date.now}:{st
  function audit(tx:ChatTransaction,actor:DashboardActor,key:string,action:string,id:string){const aid=canonicalHash({actor:actor.uid,key,action,id});tx.create(C.audit,aid,{id:aid,actorUid:actor.uid,action,mediaId:id,createdAt:new Date(clock()).toISOString(),isTest});}
  async function removeObjects(row:ChatMediaManifest){await Promise.all([storage.remove(row.full?.path||prefix(row)+'/full.jpg',row.full?.generation),storage.remove(row.thumbnail?.path||prefix(row)+'/thumb.jpg',row.thumbnail?.generation)]);}
  return{
+  ...createBookingMediaSnapshots({store,storage,config,clock}),
   async reserve(actor:DashboardActor,key:string,input:any){
    actorRequired(actor);only(input,['conversationId','bookingId','files']);
    if(!isId(input.conversationId)||!actor.admin&&input.conversationId!==actor.uid||input.bookingId!==undefined&&input.bookingId!==null&&!isId(input.bookingId))throw new DashboardError('NOT_FOUND',404);
@@ -95,6 +98,7 @@ export function createChatMediaService({store,storage,config,clock=Date.now}:{st
    const row=(await store.transact(actor.uid,'chat-media-delete',key,{id},async tx=>{
     const value=await tx.get(CHAT_MEDIA_COLLECTIONS.media,id);
     if(!value||value.isTest!==isTest||(!actor.admin&&(value.ownerUid!==actor.uid||value.uploaderUid!==actor.uid)))throw new DashboardError('NOT_FOUND',404);
+    if(value.purpose==='booking_snapshot')throw new DashboardError('BOOKING_PHOTO_IMMUTABLE',409);
     if(value.state==='deleted')return value;
     const qid=quotaId(value.ownerUid,value.quotaMonth),quota=await tx.get(CHAT_MEDIA_COLLECTIONS.quota,qid);
     if(value.state==='reserved'&&quota){const leases=liveLeases(quota,clock());delete leases[id];tx.set(CHAT_MEDIA_COLLECTIONS.quota,qid,{...quota,leases});}
@@ -102,7 +106,7 @@ export function createChatMediaService({store,storage,config,clock=Date.now}:{st
    })).data as ChatMediaManifest;
    await removeObjects(row);return{deleted:true};
   },
-  async access(actor:DashboardActor,id:string){const row=await get(actor,id);readable(row,actor);const iat=clock();return{id:row.id,width:row.full!.width,height:row.full!.height,expiresAt:iat+CHAT_MEDIA_TOKEN_MS,
+  async access(actor:DashboardActor,id:string){const row=await get(actor,id);readable(row,actor);await assertBookingSnapshotReadable(store,row,isTest,clock());const iat=clock();return{id:row.id,width:row.full!.width,height:row.full!.height,expiresAt:iat+CHAT_MEDIA_TOKEN_MS,
    src:'/api/kraken-dashboard/chat/media/'+row.id+'/content?token='+encodeURIComponent(signChatMediaToken({v:1,purpose:'access',projectId:config.projectId,mediaId:row.id,ownerUid:row.ownerUid,viewerUid:actor.uid,nonce:row.nonce,variant:'full',iat,exp:iat+CHAT_MEDIA_TOKEN_MS},'access',config.secret)),
    thumbnail:'/api/kraken-dashboard/chat/media/'+row.id+'/content?token='+encodeURIComponent(signChatMediaToken({v:1,purpose:'access',projectId:config.projectId,mediaId:row.id,ownerUid:row.ownerUid,viewerUid:actor.uid,nonce:row.nonce,variant:'thumbnail',iat,exp:iat+CHAT_MEDIA_TOKEN_MS},'access',config.secret))};},
   async content(id:string,token:unknown){
@@ -110,6 +114,7 @@ export function createChatMediaService({store,storage,config,clock=Date.now}:{st
    if(claims.projectId!==config.projectId||claims.mediaId!==id||!validId.test(claims.viewerUid)||!['full','thumbnail'].includes(claims.variant))throw new DashboardError('NOT_FOUND',404);
    const row=await store.get(CHAT_MEDIA_COLLECTIONS.media,id) as ChatMediaManifest|null;
    if(!row||row.isTest!==isTest||!['ready','attached'].includes(row.state)||row.ownerUid!==claims.ownerUid||row.nonce!==claims.nonce)throw new DashboardError('NOT_FOUND',404);
+   await assertBookingSnapshotReadable(store,row,isTest,clock());
    if(row.propertyId){const property=await store.get('kraken_dashboard_properties',row.propertyId);if(!property||property.archived||property.ownerId!==row.ownerUid)throw new DashboardError('NOT_FOUND',404);}
    const object=claims.variant==='full'?row.full:row.thumbnail;if(!object)throw new DashboardError('NOT_FOUND',404);
    const data=await storage.read(object.path,object.generation);if(data.length!==object.bytes||crypto.createHash('sha256').update(data).digest('hex')!==object.sha256)throw new DashboardError('CHAT_MEDIA_OBJECT_INVALID',503);
@@ -120,6 +125,7 @@ export function createChatMediaService({store,storage,config,clock=Date.now}:{st
    const targetId=canonicalHash({mediaId:id,propertyId:input.propertyId}).slice(0,32);
    await store.transact(actor.uid,'chat-media-save-property',key,{id,propertyId:input.propertyId},async tx=>{
     const source=own(await tx.get(CHAT_MEDIA_COLLECTIONS.media,id),actor),property=await tx.get('kraken_dashboard_properties',input.propertyId),prior=await tx.get(CHAT_MEDIA_COLLECTIONS.media,targetId);readable(source,actor);
+    if(source.purpose==='booking_snapshot')throw new DashboardError('BOOKING_PHOTO_IMMUTABLE',409);
     if(!property||property.ownerId!==source.ownerUid||property.archived)throw new DashboardError('NOT_FOUND',404);
     if(prior){if(prior.state==='deleted')throw new DashboardError('NOT_FOUND',404);return prior;}
     // A copying manifest must never inherit the source paths: crash cleanup
@@ -155,7 +161,12 @@ export function createChatMediaService({store,storage,config,clock=Date.now}:{st
      if(!row||row.isTest!==isTest||row.sweepAt>stamp)return null;
      let expire=row.state==='deleted'||['reserved','ready','copying'].includes(row.state)&&row.reservationUntil<=stamp;
      let deadline=row.retentionUntil||chatPhotoRetentionDeadline(row.createdAt);
-     if(row.state==='attached'&&row.propertyId){const property=await tx.get('kraken_dashboard_properties',row.propertyId);expire=!property||property.archived===true||property.ownerId!==row.ownerUid;}
+     if(row.state==='attached'&&row.purpose==='booking_snapshot'){
+      const booking=row.bookingId?await tx.get('kraken_bookings',row.bookingId):null;
+      if(bookingPhotoSnapshotMatches(booking,row,isTest)){deadline=bookingPhotoRetentionDeadline(booking,row.createdAt);expire=deadline<=stamp;}
+      else expire=row.reservationUntil<=stamp;
+     }
+     else if(row.state==='attached'&&row.propertyId){const property=await tx.get('kraken_dashboard_properties',row.propertyId);expire=!property||property.archived===true||property.ownerId!==row.ownerUid;}
      else if(row.state==='attached'){
       if(row.bookingId){const booking=await tx.get('kraken_bookings',row.bookingId),completed=booking?.dashboardExecution?.completedAt;if(booking?.ownerUid===row.ownerUid&&booking.status==='completed'&&Number.isFinite(completed)&&completed>0)deadline=chatPhotoRetentionDeadline(completed);}
       expire=deadline<=stamp;

@@ -30,6 +30,28 @@ export function appendRequestAccountInvitation<T extends {html:string;text:strin
 }
 
 const MAX_PDF_ATTACHMENT_BYTES = 768 * 1024;
+const trustedOwnerImages = new WeakMap<object, {recipient:string;bookingId:string;intakeHash:string;images:Array<{filename:string;content:string;content_id:string}>}>();
+/** Called only after the owner outbox has checked its allowlisted destination
+ * and hydrated sanitized private thumbnails. The capability never survives JSON
+ * serialization, so customer envelopes cannot enable image attachments. */
+export function attachOwnerRequestImages(message:any, files:Array<{filename:string;content:Buffer;contentId:string}>){
+  const invalid=():never=>{throw Object.assign(new BookingError('OWNER_EMAIL_IMAGES_INVALID',400),{definitelyNotSent:true});};
+  if(!message?.ownerRequest||message.ownerRequest.version!==1||message.ownerRequest.recipient!==message.to
+    ||typeof message.ownerRequest.bookingId!=='string'||!Array.isArray(message.ownerRequestPhotos)||message.ownerRequestPhotos.length>12
+    ||!Array.isArray(files)||files.length!==message.ownerRequestPhotos.length||message.attachments||message.invoiceAttachments)return invalid();
+  let total=0;
+  const images=message.ownerRequestPhotos.map((photo:any,index:number)=>{
+    const file=files[index];
+    if(!photo||!/^[a-f0-9]{32}$/.test(photo.id)||photo.contentId!=='kraken-booking-'+photo.id||!file
+      ||file.contentId!==photo.contentId||file.filename!==`kraken-${photo.id}.jpg`||!Buffer.isBuffer(file.content)
+      ||file.content.length<4||file.content.length>256*1024||file.content[0]!==0xff||file.content[1]!==0xd8
+      ||file.content.at(-2)!==0xff||file.content.at(-1)!==0xd9)return invalid();
+    total+=file.content.length;
+    if(total>3*1024*1024)return invalid();
+    return{filename:file.filename,content:file.content.toString('base64'),content_id:file.contentId};
+  });
+  const outgoing={...message};trustedOwnerImages.set(outgoing,{recipient:message.to,bookingId:message.ownerRequest.bookingId,intakeHash:message.ownerRequest.intakeHash,images});return outgoing;
+}
 /** Only server-produced PDFs are accepted. Remote paths and arbitrary payloads
  * are deliberately excluded; archived bytes are hydrated just before sending. */
 function pdfAttachments(value:unknown):Array<{filename:string;content:string}>|undefined {
@@ -85,7 +107,10 @@ export function createResendEmailAdapter(apiKey:string, fetcher:typeof fetch=fet
   const send = async (message:any)=>{
     let response:Response;
     const from=typeof message.from==='object'?`${JSON.stringify(message.from.name)} <${message.from.email}>`:message.from;
-    const attachments=pdfAttachments(message.attachments);
+    const trusted=trustedOwnerImages.get(message);
+    if(trusted&&(message.to!==trusted.recipient||message.ownerRequest?.recipient!==trusted.recipient||message.ownerRequest?.bookingId!==trusted.bookingId||message.ownerRequest?.intakeHash!==trusted.intakeHash))throw Object.assign(new BookingError('OWNER_EMAIL_IMAGES_INVALID',400),{definitelyNotSent:true});
+    if(message.ownerRequestPhotos?.length&&!trusted)throw Object.assign(new BookingError('OWNER_EMAIL_IMAGES_NOT_HYDRATED',400),{definitelyNotSent:true});
+    const attachments=trusted?.images.length?trusted.images:pdfAttachments(message.attachments);
     try { response=await fetcher('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${apiKey}`,'Content-Type':'application/json','Idempotency-Key':message.idempotencyKey},body:JSON.stringify({from,to:[message.to],subject:message.subject,html:message.html,text:message.text,...(message.replyTo?{reply_to:message.replyTo}:{}),...(message.headers?{headers:message.headers}:{}),...(message.scheduledAt?{scheduled_at:message.scheduledAt}:{}),...(attachments?{attachments}:{})}),signal:AbortSignal.timeout(10000)}); }
     catch { throw new BookingError('EMAIL_OUTCOME_UNKNOWN',503); }
     const parsed=await response.json().catch(()=>null);

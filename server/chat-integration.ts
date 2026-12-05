@@ -38,6 +38,7 @@ export function createChatApplicationIntegration({env=process.env,getBookingRunt
   const ingest=createChatMediaIngestRoutes(options),media=createChatMediaRoutes(options);
   return{
    config:chat.config,
+   getRuntime:chat.getRuntime,
    mountEarly(app:Express){mail.mountEarly(app);whatsapp.mountEarly(app);if(chat.config)app.use(ingest);maintenance.mountEarly(app);},
    mountAuthenticated(app:Express){app.use(media);app.use(chat.middleware);},
   };
@@ -45,6 +46,6 @@ export function createChatApplicationIntegration({env=process.env,getBookingRunt
   if(env.VERCEL_ENV!=='production'&&env.KRAKEN_CHAT_PRODUCTION_ENABLED!=='true')throw error;
   console.warn('[chat:production-config]',{code:'CHAT_OPTIONAL_CONFIGURATION_UNAVAILABLE'});
   const chat=createUnavailableChatHandlers();
-  return{config:null,mountEarly(_app:Express){},mountAuthenticated(app:Express){app.use(chat.middleware);}};
+  return{config:null,getRuntime:chat.getRuntime,mountEarly(_app:Express){},mountAuthenticated(app:Express){app.use(chat.middleware);}};
  }
 }

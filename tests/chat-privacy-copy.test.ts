@@ -7,7 +7,7 @@ test('chat and photo privacy describes the actual processors and technical bound
   assert.deepEqual([...chatPrivacyLanguages].sort(),['de','en','es','fr','it','pt']);
   for(const language of chatPrivacyLanguages){
     const copy=chatPrivacyCopy(language),text=copy.paragraphs.join('\n');
-    assert.ok(copy.title.trim());assert.equal(copy.paragraphs.length,5);
+    assert.ok(copy.title.trim());assert.ok(copy.paragraphs.length>=5);
     for(const provider of['Firebase Authentication','Firestore','Supabase','Resend','Cloudflare'])assert.ok(text.includes(provider),language+': '+provider);
     assert.match(text,/GPS/);assert.match(text,/JPEG/);assert.match(text,/50/);assert.match(text,/kai@krakenpfm\.ch/);
     assert.doesNotMatch(text,/\bTEST\b|end.to.end|Ende.zu.Ende|extremo a extremo|100\s*%|garantiz|garantiert/i);
@@ -23,6 +23,9 @@ test('unsupported languages use German while Spanish retains exact link and rete
   assert.match(spanish,/Quien tenga un enlace válido puede ver la fotografía hasta que caduque/);
   assert.match(spanish,/desde su última actualización/);
   assert.match(spanish,/no aparecen automáticamente en el chat/);
+  assert.match(spanish,/se copian de forma independiente al encargo/);
+  assert.match(spanish,/miniaturas al propietario de Kraken mediante Resend/);
+  assert.match(spanish,/no borra las miniaturas ya recibidas por correo/);
 });
 test('production photo-storage notice uses the selected Ireland EU region in every language',()=>{
   const regions={de:'Irland (EU)',en:'Ireland (EU)',es:'Irlanda (UE)',pt:'Irlanda (UE)',it:'Irlanda (UE)',fr:'Irlande (UE)'};

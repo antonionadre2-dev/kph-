@@ -6,7 +6,10 @@ import type { Request, Response, RequestHandler } from 'express';
 import { calculatePrice, defaultSelection, PRICING_VERSION } from '../src/booking/pricing.ts';
 import { BOOKING_TERMS_VERSION, checkoutTermsMatch } from '../src/booking/terms.ts';
 import { depositPaymentDeadline, paymentDeadlineSnapshot, usesTermsPaymentDeadline } from '../src/booking/paymentDeadline.ts';
-import { urgentPaymentOwnerJob, eligibleUrgentPaymentOwner, urgentPaymentOwnerEnvelope, type UrgentPaymentOwnerPolicy } from './booking-urgent-payment.ts';
+import { urgentPaymentOwnerJob, eligibleUrgentPaymentOwner, urgentPaymentOwnerEnvelope } from './booking-urgent-payment.ts';
+import {ownerRequestJob,eligibleOwnerRequest,ownerRequestEnvelope,type OwnerRequestPolicy} from './booking-owner-request-email.ts';
+import {bookingIntakeSnapshot} from './booking-intake-snapshot.ts';
+import {attachOwnerRequestImages} from './booking-email.ts';
 import {createTermsAcceptance,currentTermsDocuments,termsMetadata} from '../src/legal/terms-registry.ts';
 import { createFirestoreBookingStore, BookingError, digest, type BookingStore } from './booking-store.ts';
 import { createPayrexxAdapter } from './booking-payrexx.ts';
@@ -101,11 +104,12 @@ export function validateBookingRequest(input:any,now=Date.now()) {
   return {selection,quote,customer:{name,email:customer.email.trim().toLowerCase(),phone,address,postalCode:customer.postalCode,city},requestedDate:input.requestedDate,requestedTime:input.requestedTime,language:acceptedLanguage,termsVersion:BOOKING_TERMS_VERSION,termsHash:document.sha256,notes:string(input.notes??'',4000,'INVALID_NOTES',0),idempotencyKey,recovery:input.recovery};
 }
 
-export function createBookingService({store,tokenSecret,origin,mode='unconfigured',payment=null,sendEmail=null,sender='',clock=Date.now,recovery=null,emailCollectionEnabled=false,paymentNotificationsEnabled=false,urgentPaymentOwner}: {store:BookingStore;tokenSecret:string;origin:string;mode?:string;payment?:any;sendEmail?:any;sender?:string;clock?:()=>number;recovery?:any;emailCollectionEnabled?:boolean;paymentNotificationsEnabled?:boolean;urgentPaymentOwner?:UrgentPaymentOwnerPolicy}) {
+export function createBookingService({store,tokenSecret,origin,mode='unconfigured',payment=null,sendEmail=null,sender='',clock=Date.now,recovery=null,emailCollectionEnabled=false,paymentNotificationsEnabled=false,urgentPaymentOwner}: {store:BookingStore;tokenSecret:string;origin:string;mode?:string;payment?:any;sendEmail?:any;sender?:string;clock?:()=>number;recovery?:any;emailCollectionEnabled?:boolean;paymentNotificationsEnabled?:boolean;urgentPaymentOwner?:OwnerRequestPolicy}) {
   const token=(id:string)=>crypto.createHmac('sha256',tokenSecret).update(`booking:${id}`).digest('base64url');
   let recoveryService=recovery;
   let createCustomerAccessLink:((email:string,language:string)=>Promise<string>)|null=null;
   let invoiceIntegration:ReturnType<typeof createBookingInvoiceLifecycle>|null=null;
+  let ownerRequestPhotoHydrator:((record:any,ids:string[])=>Promise<any[]>)|null=null;
   const checkoutDeadline=(record:any)=>usesFullPrepayment(record)?Date.parse(record.payment.checkoutAvailableUntil||bookingAppointmentStart(record)||''):Math.min(Date.parse(record.scheduling.holdExpiresAt),usesTermsPaymentDeadline(record)?Date.parse(record.payment.depositDueAt):Infinity);
   const canCheckout=(record:any)=>Boolean((!record.dashboard||(!record.dashboard.requiresCustomerAcceptance&&record.dashboard.confirmedPrice)) && payment && ['confirmed','held'].includes(record.scheduling.status) && checkoutDeadline(record)>clock() && (usesFullPrepayment(record)?record.payment.totalDueCents:record.quote.totalCents)>0 && !record.quote.manualReviewReasons.length && !['paid','test_paid','refunded','partially_refunded','chargeback','disputed','reconciliation_required'].includes(record.payment.status) && !['cancelled','expired','completed'].includes(record.status));
   const cancellationQuote=(record:any)=>{if(!usesFullPrepayment(record))return undefined;try{return cancellationRefundQuote(record,Date.parse(bookingAppointmentStart(record)!),record.cancelledAt||clock());}catch{return null;}};
@@ -121,6 +125,7 @@ export function createBookingService({store,tokenSecret,origin,mode='unconfigure
     if(job.kind==='customer_access')return job.expiresAt>clock();
     if(!record)return false;
     if(job.kind==='urgent_payment_owner')return eligibleUrgentPaymentOwner(record,job);
+    if(job.kind==='owner_request')return eligibleOwnerRequest(record,job);
     if(['payment_ready','payment_reminder'].includes(job.kind))return canCheckout(record)&&(!record.dashboard||(job.kind==='payment_ready'?record.dashboard.paymentReadyJobId===job.id:record.dashboard.reminderJobId===job.id))&&(!job.paymentDueAt||job.paymentDueAt===record.payment.paymentDueAt);
     if(job.kind==='extra_payment_ready')return usesFullPrepayment(record)&&record.payment.extraPayment?.status==='pending'&&!['cancelled','expired'].includes(record.status);
     if(job.kind==='receipt')return ['paid','test_paid'].includes(record.payment.status);
@@ -164,6 +169,13 @@ export function createBookingService({store,tokenSecret,origin,mode='unconfigure
     setRecovery(value:any){recoveryService=value;},
     setCustomerAccessLink(value:(email:string,language:string)=>Promise<string>){createCustomerAccessLink=value;},
     setInvoiceIntegration(value:ReturnType<typeof createBookingInvoiceLifecycle>){invoiceIntegration=value;},
+    setOwnerRequestPhotoHydrator(hydrator:NonNullable<typeof ownerRequestPhotoHydrator>){ownerRequestPhotoHydrator=hydrator;},
+    newRequestOwnerJob(record:any){return urgentPaymentOwner?ownerRequestJob(record,clock()):null;},
+    async dispatchNewRequestOwner(id:string){
+      if(!urgentPaymentOwner)return;
+      const record=await store.get(id),job=record&&ownerRequestJob(record,clock());
+      if(job)await service.runDue({jobId:job.id,limit:1});
+    },
     async create(input:any) {
       const value=validateBookingRequest(input,clock());
       // Validate a linked recovery capability before creating the booking.
@@ -178,9 +190,11 @@ export function createBookingService({store,tokenSecret,origin,mode='unconfigure
       const full=usesFullPrepayment({termsVersion:BOOKING_TERMS_VERSION}),monthly=full&&isMonthlySelection(value.selection);
       const fullPayment={model:'full_prepayment',billingMode:monthly?'monthly':'single',status:'not_started',totalDueCents:monthly?null:total,amountDueNowCents:monthly?0:total??0,amountPaidCents:0,outstandingCents:monthly?0:total??0,refundedCents:0};
       const coverageReview=bookingAreaReview(value.customer.postalCode,value.customer.city);
-      const record={bookingId:id,reference:createBookingReference(),status:'awaiting_confirmation',mode,createdAt:now,revision:1,selection:value.selection,quote:value.quote,quoteRevision:1,customer:value.customer,notes:value.notes,language:value.language,languageSnapshot:selectedEmailSnapshot(value.language),termsVersion:BOOKING_TERMS_VERSION,termsAcceptedAt:now,termsAcceptance:createTermsAcceptance(value.language,now),scheduling:{status:'requested',date:value.requestedDate,time:value.requestedTime,timeZone:'Europe/Zurich'},payment:full?fullPayment:{status:'not_started',depositPercent:DEPOSIT_PERCENT,amountDueNowCents:total===null?0:Math.round((value.quote.depositBasisCents??value.quote.minimumChargeCents??total)*DEPOSIT_PERCENT/100),amountPaidCents:0,remainingBalanceCents:total??0},coverageReview,reviewReasons:coverageReview==='outside'?['outside_service_area']:[],email:{request:'queued'},...(value.recovery?{recoveryId:value.recovery.id}:{})};
+      const record:any={bookingId:id,reference:createBookingReference(),status:'awaiting_confirmation',mode,createdAt:now,revision:1,selection:value.selection,quote:value.quote,quoteRevision:1,customer:value.customer,notes:value.notes,language:value.language,languageSnapshot:selectedEmailSnapshot(value.language),termsVersion:BOOKING_TERMS_VERSION,termsAcceptedAt:now,termsAcceptance:createTermsAcceptance(value.language,now),scheduling:{status:'requested',date:value.requestedDate,time:value.requestedTime,timeZone:'Europe/Zurich'},payment:full?fullPayment:{status:'not_started',depositPercent:DEPOSIT_PERCENT,amountDueNowCents:total===null?0:Math.round((value.quote.depositBasisCents??value.quote.minimumChargeCents??total)*DEPOSIT_PERCENT/100),amountPaidCents:0,remainingBalanceCents:total??0},coverageReview,reviewReasons:coverageReview==='outside'?['outside_service_area']:[],email:{request:'queued'},...(value.recovery?{recoveryId:value.recovery.id}:{})};
+      record.intakeSnapshot=bookingIntakeSnapshot(record,'public');
       const fingerprint=digest(canonical({...value,recovery:value.recovery||null}));
-      const saved=await store.create(value.idempotencyKey,fingerprint,record,mailJob(record,'request','request_received',`${id}:requested:1`,`${id}:request:1`));
+      const requestJob=(saved:any)=>mailJob(saved,'request','request_received',`${saved.bookingId}:requested:1`,`${saved.bookingId}:request:1`);
+      const saved=await store.create(value.idempotencyKey,fingerprint,record,urgentPaymentOwner?(finalized:any)=>[requestJob(finalized),ownerRequestJob(finalized,clock())]:requestJob(record));
       if(value.recovery)await recoveryService.linkBooking({...value.recovery,email:value.customer.email,bookingId:saved.bookingId});
       return view(saved,true);
     },
@@ -496,9 +510,9 @@ export function createBookingService({store,tokenSecret,origin,mode='unconfigure
         if(job.kind==='customer_access' && ((!job.message&&job.accessProvider!=='firebase') || job.expiresAt<=clock())) {await store.finishMail(job.id,'cancelled',null);continue;}
         if(!eligibleNotification(record,job)){await store.finishMail(job.id,'cancelled',null);continue;}
         let ownerEnvelope:any;
-        if(job.kind==='urgent_payment_owner'){
-          try{ownerEnvelope=urgentPaymentOwnerEnvelope(record,job,urgentPaymentOwner,origin,sender);}
-          catch{await store.finishMail(job.id,'failed',null,undefined,{code:'URGENT_OWNER_NOTICE_NOT_CONFIGURED'});continue;}
+        if(job.kind==='urgent_payment_owner'||job.kind==='owner_request'){
+          try{ownerEnvelope=job.kind==='owner_request'?ownerRequestEnvelope(record,job,urgentPaymentOwner,origin,sender):urgentPaymentOwnerEnvelope(record,job,urgentPaymentOwner,origin,sender);}
+          catch{await store.finishMail(job.id,'failed',null,undefined,{code:job.kind==='owner_request'?'OWNER_REQUEST_NOTICE_NOT_CONFIGURED':'URGENT_OWNER_NOTICE_NOT_CONFIGURED'});continue;}
         }
         const recipient=ownerEnvelope?.to||job.email||record.customer.email;
         if(await store.isEmailSuppressed(recipient)) {await store.finishMail(job.id,'cancelled',null);if(record&&job.kind!=='customer_access')await store.mutate(record.bookingId,current=>({...current,email:{...current.email,[job.kind]:'failed'}}));continue;}
@@ -540,6 +554,11 @@ export function createBookingService({store,tokenSecret,origin,mode='unconfigure
             if(!invoiceIntegration)throw Object.assign(new Error('INVOICE_ATTACHMENTS_UNAVAILABLE'),{definitelyNotSent:true});
             outgoing={...message,attachments:await invoiceIntegration.hydrate(record,message.to,message.invoiceAttachments,message.invoiceAttachmentLocale)};
           }
+          if(job.kind==='owner_request'&&message.ownerRequestPhotos?.length){
+            if(!ownerRequestPhotoHydrator)throw Object.assign(Error('OWNER_REQUEST_PHOTOS_UNAVAILABLE'),{definitelyNotSent:true});
+            const images=await ownerRequestPhotoHydrator(record,message.ownerRequestPhotos.map((photo:any)=>photo.id));
+            outgoing=attachOwnerRequestImages(message,images);
+          }
           // Hydration can perform private archive reads. Recheck the canonical
           // state after that I/O so a concurrent payment/cancellation/proposal
           // cannot dispatch an obsolete payment request.
@@ -571,7 +590,7 @@ export function createBookingService({store,tokenSecret,origin,mode='unconfigure
 }
 
 interface Runtime { dashboard?:ReturnType<typeof createDashboardService>; bankPayments?:ReturnType<typeof createBookingBankPayments>; invoiceCash?:ReturnType<typeof createBookingInvoiceCash>; dashboardFailure?:ReturnType<typeof createDashboardFailureMonitor>; invoices?:ReturnType<typeof createBookingInvoicesService>; invoiceDocuments?:ReturnType<typeof createBookingInvoiceDocuments>; invoiceLifecycle?:ReturnType<typeof createBookingInvoiceLifecycle>; service:ReturnType<typeof createBookingService>|null; recovery:any; handleRecovery:any; store:BookingStore|null; auth:any; origin:string; mode:string; paymentReady:boolean; emailReady:boolean; customerAccess:boolean; secret:string; db?:import('firebase-admin/firestore').Firestore; sendEmail?:any; }
-export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.now,schedulePaymentEmails}:{env?:NodeJS.ProcessEnv;fetcher?:typeof fetch;clock?:()=>number;schedulePaymentEmails?:PaymentEmailScheduler}={}) {
+export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.now,schedulePaymentEmails,getIntakePhotoRuntime}:{env?:NodeJS.ProcessEnv;fetcher?:typeof fetch;clock?:()=>number;schedulePaymentEmails?:PaymentEmailScheduler;getIntakePhotoRuntime?:()=>Promise<{media?:any}>}={}) {
   let initialization:Promise<Runtime>|null=null;
   let operatorAuth:Promise<import('firebase-admin/auth').Auth>|null=null;
   const initialize=()=>initialization ||= (async()=>{
@@ -623,12 +642,13 @@ export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.
         canSchedule:()=>schedulingEmail?schedulingEmail.canSchedule():Promise.resolve(false),
       }):null;
       const emailCollection=collectionConfiguration(env,origin);
-      let urgentPaymentOwner:UrgentPaymentOwnerPolicy|undefined;
+      let urgentPaymentOwner:OwnerRequestPolicy|undefined;
+      const ownerLocale=(mode==='test'?env.KRAKEN_CHAT_TEST_OWNER_LOCALE:env.KRAKEN_CHAT_PRODUCTION_OWNER_LOCALE)==='de'?'de':'es';
       if(mode==='test'){
         let allowed:unknown;try{allowed=JSON.parse(env.KRAKEN_CHAT_TEST_ALLOWED_EMAILS||'[]');}catch{allowed=[];}
-        if(Array.isArray(allowed)&&allowed.every(value=>typeof value==='string'))urgentPaymentOwner={recipient:env.KRAKEN_CHAT_TEST_OWNER_EMAIL||'antonionadre2@gmail.com',allowedRecipients:allowed};
+        if(Array.isArray(allowed)&&allowed.every(value=>typeof value==='string'))urgentPaymentOwner={recipient:env.KRAKEN_CHAT_TEST_OWNER_EMAIL||'antonionadre2@gmail.com',allowedRecipients:allowed,locale:ownerLocale};
       }else if(mode==='live'&&env.KRAKEN_CHAT_PRODUCTION_OWNER_EMAIL){
-        urgentPaymentOwner={recipient:env.KRAKEN_CHAT_PRODUCTION_OWNER_EMAIL,allowedRecipients:['antonionadre2@gmail.com','kai@krakenpfm.ch']};
+        urgentPaymentOwner={recipient:env.KRAKEN_CHAT_PRODUCTION_OWNER_EMAIL,allowedRecipients:['antonionadre2@gmail.com','kai@krakenpfm.ch'],locale:ownerLocale};
       }
       const service=createBookingService({store,tokenSecret:secret,origin,mode,payment,sendEmail,sender:env.BOOKING_EMAIL_FROM,clock,emailCollectionEnabled:emailCollection.enabled,paymentNotificationsEnabled:env.BOOKING_EMAIL_COLLECTION_PAYMENTS_ENABLED==='true',urgentPaymentOwner});
       const invoiceStore=env.BOOKING_INVOICES_ENABLED==='true'&&['live','test'].includes(mode)?createFirestoreBookingInvoiceStore(db):null;
@@ -641,6 +661,18 @@ export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.
       const checkoutOrigins=paymentReady?[`https://${env.PAYREXX_INSTANCE}.payrexx.com`,`https://${env.PAYREXX_INSTANCE}.payrexx.ch`]:[];
       const dashboardStore=createDashboardStore(db);
       const dashboard=createDashboardService({store:dashboardStore,bookingService:service,bookingStore:store,origin,mode,paymentReady,emailReady,emailReplies:emailReady&&emailCollection.enabled,allowedCheckoutOrigins:checkoutOrigins,validateAppointment,validatePropertyLocality:createDashboardLocalityValidator({clock}),clock,invoicesEnabled:Boolean(invoices),onInvoiceConfirmed:invoiceLifecycle?.capture});
+      if(getIntakePhotoRuntime){
+        dashboard.setIntakePhotoSnapshotter(async input=>{
+          const media=(await getIntakePhotoRuntime()).media;
+          if(!media?.snapshotBookingPhotos)throw new BookingError('BOOKING_PHOTOS_UNAVAILABLE',503);
+          return media.snapshotBookingPhotos(input);
+        });
+        service.setOwnerRequestPhotoHydrator(async(record,ids)=>{
+          const media=(await getIntakePhotoRuntime()).media;
+          if(!media?.hydrateOwnerRequestThumbnails)throw new BookingError('BOOKING_PHOTOS_UNAVAILABLE',503);
+          return media.hydrateOwnerRequestThumbnails(record,ids);
+        });
+      }
       const bankPayments=invoices?createBookingBankPayments({store:dashboardStore,bookingService:service,mode,clock}):undefined;
       const invoiceCash=invoices?createBookingInvoiceCash({invoices,store:dashboardStore,mode:mode as 'live'|'test',clock}):undefined;
       let dashboardFailure:ReturnType<typeof createDashboardFailureMonitor>|undefined;
@@ -762,6 +794,7 @@ export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.
         let result=created;
         try {
           await runtime.service.runDue({jobId:`${created.bookingId}:request:1`,limit:1});
+          await runtime.service.dispatchNewRequestOwner(created.bookingId);
           result=runtime.service.view(await runtime.service.authenticated(created.bookingId,created.publicToken),true);
         } catch {
           console.warn('[booking:email-dispatch]',{phase:'request'});

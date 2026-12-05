@@ -68,7 +68,8 @@ test('legacy bookings keep history visible with no financial, workflow or messag
   const html = render('orders', { bookings: [booking({ legacy: true, propertySnapshot: { ...property, rooms: 0, areaM2: 0, bathrooms: 0, snapshotIncomplete: true } })] }, 'en');
   assert.match(html, /Historical order/); assert.match(html, /LOCAL-ORDER/);
   assert.doesNotMatch(html, />Start service<|>Cancel order<|>Record message<|>Record hours and complete</);
-  assert.match(html, /— rooms · — m² · — bathrooms/);
+  assert.match(html, /<dt>Rooms<\/dt><dd><span class="admin-not-provided">Not provided<\/span>/);
+  assert.doesNotMatch(html, /— rooms|<details/);
 });
 
 test('message/refund controls reflect disabled server capabilities and never call sent mail delivered', () => {
@@ -81,6 +82,7 @@ test('message/refund controls reflect disabled server capabilities and never cal
 
 test('Today renders only server-projected urgent alerts and offers confirmation before a payment resend',()=>{
  const order=booking({isTest:true,paymentStatus:'awaiting_payment',paidCents:0});
+ order.intakeSnapshot={version:1,source:'account',capturedAt:order.createdAt,customer:{name:'Original synthetic customer',email:'original@example.test',phone:'+41 77 000 00 00',locale:'de',accountAtRequest:true,customerNumber:'TEST-KD-10001',previousBookings:0},address:{street:'Synthetic Street',number:'1',postalCode:'8203',city:'Schaffhausen',floor:null,elevator:null},home:{type:'apartment',rooms:2.5,areaM2:65,bathrooms:1,pets:null,fragranceFree:null},service:{id:'regular',frequency:null,hours:null,extras:[],materials:null,selection:null},notes:{customer:null,access:null},photos:[]};
  const alert={id:'synthetic-alert',kind:'unpaid_service_48h',bookingId:order.id,reference:order.reference,appointmentStart:order.confirmedStart,canResendPaymentLink:true};
  const data={bookings:[order],customers:[{id:'local-customer',name:'Synthetic customer',email:'customer@example.test',phone:'+41 77 000 00 00',locale:'de',isTest:true}],adminAlerts:[alert]};
  for(const language of ['de','es']){

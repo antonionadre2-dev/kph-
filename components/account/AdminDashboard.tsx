@@ -10,6 +10,7 @@ import {AdminChatInbox,ChatEntry,ChatSettings,ChatUnreadBadge,useKrakenChat} fro
 import {chatText} from '../../src/chat/copy';
 import {adminMessagesBooking,messagesShellText} from './messages-shell-copy';
 import {auditActorName,isMailIncident,MAIL_ACTIVITY_LABELS} from './admin-presentation';
+import AdminBookingSnapshot,{BookingContentIndicators,bookingDetailSnapshot,originalBookingCustomerName} from './AdminBookingSnapshot';
 
 type Filter = 'all' | 'requested' | 'payment' | 'refund' | 'mail';
 type DialogAction = 'confirm' | 'propose_date' | 'cancel' | 'start' | 'complete' | 'request_refund' | 'retry_message' | 'resend_payment_link';
@@ -39,7 +40,7 @@ function parseMoney(value: string, t: AdminTranslator) {
 }
 class AdminValidationError extends Error {}
 function errorMessage(error: unknown, t: AdminTranslator) { if(error instanceof AdminValidationError) return error.message; if(error instanceof GatewayError && ['REVISION_CONFLICT','BOOKING_CHANGED','REVISION_MISMATCH'].includes(error.code)) return t('El encargo ha cambiado. Cierra esta ventana, actualiza y revisa los datos antes de repetir.'); return t('No se ha podido completar la operación. Conserva los datos y vuelve a intentarlo.'); }
-function customerName(props: PageProps, booking: Booking, t: AdminTranslator) { return props.data.customers.find(c => c.id === booking.customerId)?.name || t("Cliente"); }
+function customerName(_props: PageProps, booking: Booking, t: AdminTranslator) { return originalBookingCustomerName(booking) || t("Cliente"); }
 function activeAppointment(booking: Booking) { return booking.status === 'date_proposed' ? booking.proposedStart || booking.confirmedStart || booking.requestedStart : booking.confirmedStart || booking.proposedStart || booking.requestedStart; }
 
 export default function AdminDashboard(props: PageProps) {
@@ -52,7 +53,10 @@ export default function AdminDashboard(props: PageProps) {
   const { data, gateway, tab, onTabChange, refresh, notify } = props;
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
-  const [selectedId, setSelectedId] = useState(data.bookings.find(b => b.status === 'confirmed')?.id || data.bookings[0]?.id || '');
+  const [selectedId, setSelectedId] = useState(()=>{
+    const linked=typeof window!=='undefined'?new URLSearchParams(window.location.search).get('bookingId'):null;
+    return linked||data.bookings.find(b=>b.status==='confirmed')?.id||data.bookings[0]?.id||'';
+  });
   const [action, setAction] = useState<ActionDialog | null>(null);
   const [client, setClient] = useState<Customer | null>(null);
   const [busy, setBusy] = useState(false);
@@ -60,7 +64,7 @@ export default function AdminDashboard(props: PageProps) {
   const [messageText, setMessageText] = useState('');
   const [agendaDate, setAgendaDate] = useState('');
   const idempotency = useRef(new Map<string, string>());
-  const selected = data.bookings.find(b => b.id === selectedId) || data.bookings[0] || null;
+  const selected = data.bookings.find(b => b.id === selectedId) || null;
   const proposalPreview = selected?.status === 'date_proposed' && selected.requiresCustomerAcceptance;
   const showEmailPreview = Boolean(selected && selected.paidCents === 0 && (
     proposalPreview || (selected.status === 'confirmed' && selected.paymentStatus === 'awaiting_payment' && !selected.requiresCustomerAcceptance)
@@ -87,6 +91,12 @@ export default function AdminDashboard(props: PageProps) {
     window.addEventListener('kraken-chat-open-booking',openBooking);
     return()=>window.removeEventListener('kraken-chat-open-booking',openBooking);
   },[data.session.role,data.bookings,onTabChange]);
+
+  useEffect(()=>{
+    const readLinkedBooking=()=>{const linked=new URLSearchParams(window.location.search).get('bookingId');if(linked){setSelectedId(linked);setError('');setMessageText('');}};
+    window.addEventListener('popstate',readLinkedBooking);
+    return()=>window.removeEventListener('popstate',readLinkedBooking);
+  },[]);
 
   const matches = (booking: Booking) => {
     const search = `${booking.reference} ${customerName(props, booking, t)} ${booking.propertySnapshot.city} ${SERVICE_LABELS[booking.service]}`.toLowerCase();
@@ -172,7 +182,7 @@ export default function AdminDashboard(props: PageProps) {
     <div className={showRail ? 'admin-workspace' : 'admin-workspace single'}>
       <div className="admin-main">
         {showStats&&urgentAlerts.length>0&&<section className="admin-urgent-alerts" aria-label={t('Atención urgente')}>
-          {urgentAlerts.map(({alert,booking})=>{const customer=data.customers.find(row=>row.id===booking.customerId),phone=(customer?.phone||'').replace(/[^+\d]/g,''),whatsapp=phone.replace(/\D/g,'');return <article className="admin-urgent-alert" key={alert.id}>
+          {urgentAlerts.map(({alert,booking})=>{const phone=(bookingDetailSnapshot(booking).customer.phone||'').replace(/[^+\d]/g,''),whatsapp=phone.replace(/\D/g,'');return <article className="admin-urgent-alert" key={alert.id}>
             <div className="admin-urgent-heading"><Icon name="warning" size={22}/><h2>{alert.kind==='unpaid_service_48h'?t('Servicio en menos de 48 h sin pagar'):t('Solicitud sin confirmar con servicio en menos de 72 h')}</h2></div>
             <p><strong>{booking.reference}</strong> · {customerName(props,booking,t)}<br/>{SERVICE_LABELS[booking.service]} · {dateLabel(alert.appointmentStart)}</p>
             <div className="admin-urgent-actions">{phone&&<a className="button secondary" href={'tel:'+phone}>{t('Llamar')}</a>}{whatsapp&&<a className="button secondary" href={'https://wa.me/'+whatsapp} target="_blank" rel="noopener noreferrer">WhatsApp</a>}<button type="button" className="button secondary" onClick={()=>{selectBooking(booking);onTabChange('orders');}}>{t('Ver encargo')}</button>{alert.canResendPaymentLink&&<button type="button" className="button" disabled={busy} onClick={()=>openAction('resend_payment_link',booking)}>{t('Reenviar enlace de pago')}</button>}</div>
@@ -198,7 +208,7 @@ export default function AdminDashboard(props: PageProps) {
           </div>
           {filtered.length ? <div className="card admin-table-wrap"><table className="admin-orders-table"><thead><tr><th>{t("Encargo")}</th><th>{t("Servicio")}</th><th>{t("Pago")}</th></tr></thead><tbody>
             {filtered.map(booking => <tr key={booking.id} className={selected?.id === booking.id ? 'selected' : ''}>
-              <td><button className="admin-order-select" aria-pressed={selected?.id === booking.id} onClick={() => selectBooking(booking)}><span className="icon-tile"><Icon name={booking.service} size={25}/></span><span><strong>{booking.reference} · {SERVICE_LABELS[booking.service]}{booking.isTest && <span className="badge neutral">TEST</span>}</strong><small><Icon name="pin" size={15}/>{booking.propertySnapshot.city}</small></span></button></td>
+              <td><button className="admin-order-select" aria-pressed={selected?.id === booking.id} onClick={() => selectBooking(booking)}><span className="icon-tile"><Icon name={booking.service} size={25}/></span><span><strong>{booking.reference} · {SERVICE_LABELS[booking.service]}{booking.isTest && <span className="badge neutral">TEST</span>}</strong><small><Icon name="pin" size={15}/>{booking.propertySnapshot.city}<BookingContentIndicators booking={booking} language={locale}/></small></span></button></td>
               <td><Badge kind="order" value={booking.status}/><small className="admin-date"><Icon name="calendar" size={14}/>{dateLabel(activeAppointment(booking))}</small></td>
               <td><Badge kind="payment" value={booking.paymentStatus}/>{booking.refundStatus !== 'none' && <Badge kind="refund" value={booking.refundStatus}/>}</td>
             </tr>)}
@@ -253,13 +263,10 @@ export default function AdminDashboard(props: PageProps) {
         {selected ? <>
           <section className="card admin-detail-card">
             <header><span className="eyebrow">{t("ENCARGO SELECCIONADO")}</span><h2>{selected.reference}</h2>{selected.isTest && <span className="badge neutral">TEST</span>}<p>{SERVICE_LABELS[selected.service]}</p></header>
-            <div className="admin-detail-row"><Icon name="user" size={24}/><span><strong>{customerName(props, selected, t)}</strong><small>{t("Idioma del cliente:")}{' '}{LOCALE_NAMES[selected.locale]}</small></span></div>
-            <div className="admin-detail-row"><Icon name="calendar" size={23}/><span><strong>{dateLabel(activeAppointment(selected))}</strong><small>{selected.status === 'date_proposed' ? t("Fecha propuesta") : selected.confirmedStart ? t("Fecha confirmada") : t("Fecha solicitada")}</small></span></div>
-            <div className="admin-detail-row"><Icon name="cash" size={23}/><span><strong><Money cents={effectiveTotal(selected)}/></strong><small>{t("Pago íntegro tras confirmar")}</small></span></div>
             <div className="admin-detail-badges"><Badge kind="order" value={selected.status}/><Badge kind="payment" value={selected.paymentStatus}/>{selected.refundStatus !== 'none' && <Badge kind="refund" value={selected.refundStatus}/>}</div>
             {selected.requiresCustomerAcceptance && <p className="admin-callout compact">{t("La nueva fecha o precio requiere aceptación del cliente antes del pago.")}</p>}
             {selected.legacy && <p className="admin-callout compact admin-legacy-note"><strong>{t("Encargo histórico · solo lectura")}</strong><br/>{t("Este encargo conserva sus condiciones y datos originales. Sus acciones no están disponibles en este panel.")}</p>}
-            <dl className="admin-definition"><div><dt>{t("Fecha solicitada")}</dt><dd>{dateLabel(selected.requestedStart)}</dd></div>{selected.proposedStart && <div><dt>{t("Fecha propuesta")}</dt><dd>{dateLabel(selected.proposedStart)}</dd></div>}{selected.confirmedStart && <div><dt>{t("Fecha confirmada")}</dt><dd>{dateLabel(selected.confirmedStart)}</dd></div>}<div><dt>{t("Precio inicial")}</dt><dd><Money cents={selected.price.totalCents}/></dd></div>{selected.confirmedPrice && <div><dt>{t("Precio confirmado")}</dt><dd><Money cents={selected.confirmedPrice.totalCents}/></dd></div>}</dl>
+            <AdminBookingSnapshot booking={selected} language={locale} media={chat?.client.media}/>
             {!selected.legacy && <div className="admin-detail-actions">
               {['requested', 'date_proposed'].includes(selected.status) && selected.paidCents === 0 && selected.paymentStatus !== 'processing' && <button className="button" onClick={() => openAction('confirm', selected)}>{t("Revisar y confirmar")}</button>}
               {['requested', 'date_proposed', 'confirmed'].includes(selected.status) && selected.paidCents === 0 && selected.paymentStatus !== 'processing' && <button className="button secondary" onClick={() => openAction('propose_date', selected)}>{t("Proponer otra fecha")}</button>}
@@ -268,11 +275,12 @@ export default function AdminDashboard(props: PageProps) {
               {!['completed', 'cancelled'].includes(selected.status) && <button className="text-button danger-text" disabled={selected.paymentStatus === 'processing'} onClick={() => openAction('cancel', selected)}>{t("Cancelar encargo")}</button>}
             </div>}
             {showEmailPreview && <div className="admin-email-preview"><strong>{t("Vista previa ·")}{' '}{LOCALE_NAMES[selected.locale]}</strong><div><h3>{confirmationCopy(selected.locale, Boolean(proposalPreview))[0]}</h3><p>{confirmationCopy(selected.locale, Boolean(proposalPreview))[1]}</p></div><small>{t("Ejemplo del mensaje de")}{' '}{proposalPreview ? t("propuesta") : t("confirmación")}{t(". No acredita un envío.")}</small></div>}
-            <details className="admin-snapshot"><summary>{t("Vivienda y alcance guardados")}</summary><p><strong>{selected.propertySnapshot.name}</strong><br/>{selected.propertySnapshot.street} {selected.propertySnapshot.number}<br/>{selected.propertySnapshot.postalCode} {selected.propertySnapshot.city}</p><p>{selected.propertySnapshot.snapshotIncomplete ? "—" : selected.propertySnapshot.rooms}{' '}{t("habitaciones ·")}{' '}{selected.propertySnapshot.snapshotIncomplete ? "—" : selected.propertySnapshot.areaM2} m² · {selected.propertySnapshot.snapshotIncomplete ? "—" : selected.propertySnapshot.bathrooms}{' '}{t("baños")}</p>{selected.scopeSnapshot.extras.length > 0 && <p>{t("Extras:")}{' '}{selected.scopeSnapshot.extras.join(', ')}</p>}{selected.scopeSnapshot.notes && <p>{selected.scopeSnapshot.notes}</p>}<p className="muted">{t("Condiciones")}{' '}{selected.terms.version} · {dateLabel(selected.terms.acceptedAt)}</p></details>
+
+          <section className="admin-audit" aria-label={t("Actividad del encargo")}><h3>{t("Actividad del encargo")}</h3><ol>{data.audit.filter(event => event.bookingId === selected.id).sort((a,b)=>a.createdAt.localeCompare(b.createdAt)).map(event => <li key={event.id}><strong>{event.mailType?t(MAIL_ACTIVITY_LABELS[event.mailType]||'Correo al cliente'):auditLabels[event.action] || t("Actividad registrada")}</strong><small>{dateLabel(event.createdAt)} · {auditActorName(event,data)||(event.actor==='customer'?t('Cliente'):'Kraken')}{event.isTest ? ' · TEST' : ''}</small>{event.delivery&&<span className={isMailIncident(event.delivery)?'danger-text':'muted'}>{DELIVERY_NAMES[event.delivery]||t('Estado de envío por verificar')}</span>}</li>)}</ol>{!data.audit.some(event => event.bookingId === selected.id) && <p className="muted">{t("Sin actividad registrada.")}</p>}</section>
           </section>
           {!selected.legacy && selected.paidCents > selected.refundedCents && <section className="card admin-refund-card"><span className="icon-tile"><Icon name="repeat" size={26}/></span><h3>{selected.refundStatus === 'processing' ? t("Devolución en proceso") : t("Revisar devolución")}</h3><p>{t("Importe autorizado según las condiciones:")}{' '}<strong><Money cents={selected.refundableAllowanceCents === null ? null : refundableCents(selected)}/></strong>.</p><p className="muted">{t("Revisa las condiciones y el importe antes de solicitarla.")}</p><button className="button secondary" disabled={!canRefund || refundableCents(selected) === 0 || selected.refundStatus === 'processing'} onClick={() => openAction('request_refund', selected)}>{selected.refundStatus === 'processing' ? t("Esperando confirmación") : t("Revisar devolución")}</button>{refundableCents(selected) === 0 && <p className="muted">{t("No hay un importe autorizado disponible para una nueva solicitud de devolución.")}</p>}{!canRefund && <p className="muted">{t("Devoluciones pendientes de configuración.")}</p>}</section>}
           {chat?<section className="card admin-messages-card"><ChatEntry conversationId={selected.customerId} bookingId={selected.id} onOpen={()=>onTabChange('messages')}/><h3><Icon name="mail"/>{t("Mensajes del encargo")}</h3><div className="admin-messages-list">{selectedMessages.length ? selectedMessages.map(message => <article className={`admin-message ${message.author}`} key={message.id}><header><strong>{message.author === 'admin' ? 'Kraken' : message.author === 'system' ? t("Sistema") : t("Cliente")}</strong><time dateTime={message.createdAt}>{dateLabel(message.createdAt)}</time></header><p>{message.text}</p><small className={isMailIncident(message.delivery) ? 'danger-text' : 'muted'}>{DELIVERY_NAMES[message.delivery] || t("Estado de envío por verificar")}</small></article>) : <p className="muted">{t("No hay mensajes todavía.")}</p>}</div></section>:<section className="card admin-messages-card"><h3><Icon name="mail"/>{t("Mensajes del encargo")}</h3><div className="admin-messages-list">{selectedMessages.length ? selectedMessages.map(message => <article className={`admin-message ${message.author}`} key={message.id}><header><strong>{message.author === 'admin' ? 'Kraken' : message.author === 'system' ? t("Sistema") : t("Cliente")}</strong><time dateTime={message.createdAt}>{dateLabel(message.createdAt)}</time></header><p>{message.text}</p><small className={isMailIncident(message.delivery) ? 'danger-text' : 'muted'}>{DELIVERY_NAMES[message.delivery] || t("Estado de envío por verificar")}</small>{message.delivery === 'failed' && !selected.legacy && <button className="text-button" disabled={busy || !canRetryMessages} onClick={() => openAction('retry_message', selected, message.id)}><Icon name="repeat" size={15}/>{t("Revisar reenvío")}</button>}</article>) : <p className="muted">{t("No hay mensajes todavía.")}</p>}</div>{!selected.legacy && <form onSubmit={sendMessage}><FormField label={t("Nuevo mensaje")}><textarea rows={3} maxLength={4000} disabled={busy || !canWriteMessages} value={messageText} onChange={event => setMessageText(event.target.value)} placeholder={t("Escribe sobre este encargo…")} required/></FormField><button className="button secondary" disabled={busy || !canWriteMessages || !messageText.trim()}><Icon name="send" size={17}/>{busy ? t("Guardando…") : t("Registrar mensaje")}</button>{!canWriteMessages && <p className="muted">{t("Mensajería pendiente de configuración. Los mensajes existentes siguen disponibles.")}</p>}{canWriteMessages && data.capabilities?.emailReplies !== true && <p className="muted">{t("Los mensajes se guardan en el panel; el envío por correo todavía no está disponible.")}</p>}</form>}</section>}
-          <details className="card admin-audit"><summary>{t("Actividad del encargo")}</summary><ol>{data.audit.filter(event => event.bookingId === selected.id).sort((a,b)=>a.createdAt.localeCompare(b.createdAt)).map(event => <li key={event.id}><strong>{event.mailType?t(MAIL_ACTIVITY_LABELS[event.mailType]||'Correo al cliente'):auditLabels[event.action] || t("Actividad registrada")}</strong><small>{dateLabel(event.createdAt)} · {auditActorName(event,data)||(event.actor==='customer'?t('Cliente'):'Kraken')}{event.isTest ? ' · TEST' : ''}</small>{event.delivery&&<span className={isMailIncident(event.delivery)?'danger-text':'muted'}>{DELIVERY_NAMES[event.delivery]||t('Estado de envío por verificar')}</span>}</li>)}</ol>{!data.audit.some(event => event.bookingId === selected.id) && <p className="muted">{t("Sin actividad registrada.")}</p>}</details>
+
         </> : <Empty title={t("Selecciona un encargo")} text={t("Aquí encontrarás la fecha, pago y conversación correspondientes.")}/>}
       </aside>}
     </div>

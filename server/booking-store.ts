@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import type { Firestore } from 'firebase-admin/firestore';
 import { mailRetryBlock } from './booking-mail-safety.ts';
 import {nextMailDelivery} from './booking-mail-delivery.ts';
+import {allocateIntakeIdentity} from './booking-intake-snapshot.ts';
 
 export const digest = (value:string) => crypto.createHash('sha256').update(value).digest('hex');
 const clean = <T>(value:T):T => JSON.parse(JSON.stringify(value));
@@ -56,11 +57,19 @@ export function createFirestoreBookingStore(db:Firestore) {
           tx.create(ref,{id:existing.bookingId,fingerprint,createdAt:record.createdAt});
           return existing;
         }
-        tx.create(bookings.doc(record.bookingId),clean(record));
-        tx.create(ref,{id:record.bookingId,fingerprint,createdAt:record.createdAt});
-        if(recoveryRef)tx.create(recoveryRef,{id:record.bookingId,createdAt:record.createdAt});
-        if(mail)tx.create(outbox.doc(digest(mail.id)),clean(mail));
-        return record;
+        let finalized=record;
+        if(record.intakeSnapshot?.version===1){
+          const prior=(await tx.get(bookings.where('customer.email','==',record.customer.email).limit(501))).docs;
+          if(prior.length>500)throw new BookingError('DATASET_LIMIT_REACHED',503);
+          const existing=prior.map(row=>row.data()).filter(row=>row.mode===record.mode).length;
+          finalized=await allocateIntakeIdentity({get:async(name,id)=>(await tx.get(db.collection(name).doc(id))).data()||null,set:(name,id,value)=>tx.set(db.collection(name).doc(id),clean(value))},record,existing);
+        }
+        const made=typeof mail==='function'?mail(finalized):mail,jobs=Array.isArray(made)?made:made?[made]:[];
+        tx.create(bookings.doc(finalized.bookingId),clean(finalized));
+        tx.create(ref,{id:finalized.bookingId,fingerprint,createdAt:finalized.createdAt});
+        if(recoveryRef)tx.create(recoveryRef,{id:finalized.bookingId,createdAt:finalized.createdAt});
+        for(const job of jobs)if(job)tx.create(outbox.doc(digest(job.id)),clean(job));
+        return finalized;
       });
     },
     async mutate(id:string, transform:(current:any)=>any) {
@@ -178,8 +187,8 @@ export function createFirestoreBookingStore(db:Firestore) {
       await db.runTransaction(async tx=>{const ref=emailSuppressions.doc(digest(email)),current=(await tx.get(ref)).data();tx.set(ref,{reason:current?.reason==='complaint'?'complaint':reason,createdAt:current?.createdAt||now});});
       const matching=await bookings.where('customer.email','==',email).get();
       const queries=[outbox.where('email','==',email),...matching.docs.map(doc=>outbox.where('bookingId','==',doc.id))];
-      for(const query of queries)for(const doc of (await query.get()).docs)await db.runTransaction(async tx=>{const job=(await tx.get(doc.ref)).data();if(job?.status==='queued')tx.update(doc.ref,{status:'cancelled',...(job.kind==='customer_access'?{message:null,prepared:null,authorisedLinks:null}:{})});});
-      for(const doc of matching.docs)await db.runTransaction(async tx=>{const record=(await tx.get(doc.ref)).data();if(record){const email=Object.fromEntries(Object.entries(record.email||{}).map(([kind,status])=>[kind,status==='queued'||status==='sending'?'failed':status]));tx.update(doc.ref,{email,emailDelivery:{status:reason,updatedAt:now}});}});
+      for(const query of queries)for(const doc of (await query.get()).docs)await db.runTransaction(async tx=>{const job=(await tx.get(doc.ref)).data();if(job?.audience==='owner'&&(job.prepared?.to||job.email)!==email)return;if(job?.status==='queued')tx.update(doc.ref,{status:'cancelled',...(job.kind==='customer_access'?{message:null,prepared:null,authorisedLinks:null}:{})});});
+      for(const doc of matching.docs)await db.runTransaction(async tx=>{const record=(await tx.get(doc.ref)).data();if(record){const email=Object.fromEntries(Object.entries(record.email||{}).map(([kind,status])=>[kind,['owner_request','urgent_payment_owner'].includes(kind)?status:status==='queued'||status==='sending'?'failed':status]));tx.update(doc.ref,{email,emailDelivery:{status:reason,updatedAt:now}});}});
     },
     async emailEventProcessed(id:string, fingerprint:string) {const result=(await emailEvents.doc(digest(id)).get()).data();if(result&&result.fingerprint!==fingerprint)throw new BookingError('EVENT_CONFLICT',409);return Boolean(result);},
     async finishEmailEvent(id:string,fingerprint:string,now:number) {await db.runTransaction(async tx=>{const ref=emailEvents.doc(digest(id)),current=(await tx.get(ref)).data();if(current&&current.fingerprint!==fingerprint)throw new BookingError('EVENT_CONFLICT',409);if(!current)tx.create(ref,{fingerprint,processedAt:now});});},
