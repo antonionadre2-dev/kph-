@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, lstatSync } from 'node:fs';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { prepareVercelOutput } from '../scripts/prepare-vercel-output.mjs';
@@ -78,6 +78,19 @@ test('prebuilt preparation repairs absent generated bundles, validates hashes an
     write('.vercel/output/static/assets/index-a1b2.js', 'CHANGED');
     assert.throws(() => prepareVercelOutput(root, { trackedPublicFiles, verifyOnly: true }), /Missing or changed CDN file/);
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('sealed low-disk packaging uses regular hardlinks, verifies all hashes and can discard output without removing sources',()=>{
+ const {root,trackedPublicFiles}=fixture();
+ try{
+  const result=prepareVercelOutput(root,{trackedPublicFiles,linkStaticFiles:true});
+  const source=path.join(root,'public/assets/index-a1b2.js'),copy=path.join(root,'.vercel/output/static/assets/index-a1b2.js');
+  assert.ok(lstatSync(copy).isFile());assert.equal(lstatSync(copy).isSymbolicLink(),false);
+  assert.equal(lstatSync(source).ino,lstatSync(copy).ino);assert.equal(lstatSync(copy).nlink,2);
+  assert.equal(prepareVercelOutput(root,{trackedPublicFiles,verifyOnly:true}).sha256Verified,result.sha256Verified);
+  rmSync(path.join(root,'.vercel/output/static'),{recursive:true,force:true});
+  assert.equal(readFileSync(source,'utf8'),'BUILT_JS');
+ }finally{rmSync(root,{recursive:true,force:true});}
 });
 
 test('preflight rejects missing CDN bundles and stale Vite copies before publication', () => {

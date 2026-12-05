@@ -47,9 +47,9 @@ export function createDashboardStore(db:Firestore){
    if(typeof collection(DASHBOARD_COLLECTIONS.mail).select!=='function')return(await bounded(ids,customerMailForBooking)).flat();
    const buckets=new Map<string,any[]>(ids.map(id=>[id,[]]));
    const groups=await bounded(batches(ids),async group=>{
-    const rows=(await project(collection(DASHBOARD_COLLECTIONS.mail).where('bookingId','in',group),MAIL_FIELDS).limit(501).get()).docs;
+    const rows=(await project(collection(DASHBOARD_COLLECTIONS.mail).where('bookingId','in',group),MAIL_FIELDS).limit(50).get()).docs;
     for(const row of rows){const job=row.data(),bucket=buckets.get(job.bookingId);if(bucket&&bucket.length<50)bucket.push(job);}
-    return rows.length===501?group.filter(id=>buckets.get(id)!.length<50):[];
+    return rows.length===50?group.filter(id=>buckets.get(id)!.length<50):[];
    });
    // Run fallback reads in one pool so multiple saturated groups cannot multiply
    // the six-query concurrency limit.

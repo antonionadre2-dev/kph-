@@ -117,7 +117,7 @@ test('customer mail batches thirty owned IDs, preserves delivery metadata and ke
  f.values.set(C.mail+'/foreign-mail',{id:'foreign-mail',bookingId:'another-customer-order',status:'queued'});
  f.resetMetrics();const rows=await f.store.customerMailForBookings([...ids,ids[0]]);
  assert.equal(rows.length,200);assert.equal(f.metrics.reads.length,7);assert.ok(f.metrics.peak>1&&f.metrics.peak<=6);
- assert.ok(f.metrics.reads.every(read=>read.kind==='query'&&read.collection===C.mail&&read.filters[0][0]==='bookingId'&&read.filters[0][1]==='in'&&read.filters[0][2].length<=30&&read.bound===501));
+ assert.ok(f.metrics.reads.every(read=>read.kind==='query'&&read.collection===C.mail&&read.filters[0][0]==='bookingId'&&read.filters[0][1]==='in'&&read.filters[0][2].length<=30&&read.bound===50));
  assert.ok(rows.every(row=>row.delivery.state==='delivered'));assert.doesNotMatch(JSON.stringify(rows),/PRIVATE-PREPARED-BODY|PRIVATE-NOTIFICATION-DATA|foreign-mail/);
  f.resetMetrics();assert.deepEqual(await f.store.customerMailForBookings([]),[]);assert.equal(f.metrics.reads.length,0);
  await assert.rejects(f.store.customerMailForBookings(Array.from({length:501},(_,index)=>'test-'+index)),{code:'DATASET_LIMIT_REACHED'});

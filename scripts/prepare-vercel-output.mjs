@@ -1,4 +1,4 @@
-import { constants, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { constants, cpSync, existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
@@ -82,7 +82,7 @@ function validateRuntime(root) {
   return { output, html, functionConfig, directory };
 }
 
-export function prepareVercelOutput(root, { trackedPublicFiles, verifyOnly = false } = {}) {
+export function prepareVercelOutput(root, { trackedPublicFiles, verifyOnly = false, linkStaticFiles = false } = {}) {
   root = path.resolve(root);
   const { output, html, functionConfig, directory } = validateRuntime(root);
   // These fragments are runtime inputs, not optional static optimizations.
@@ -143,8 +143,11 @@ export function prepareVercelOutput(root, { trackedPublicFiles, verifyOnly = fal
     for (const [relative, source] of files) {
       const destination = path.join(staticDirectory, relative);
       mkdirSync(path.dirname(destination), { recursive: true });
-      // Clone blocks when supported; other filesystems fall back to a regular copy.
-      cpSync(source, destination, { mode: constants.COPYFILE_FICLONE });
+      // A clean, sealed local build can reuse regular file inodes while it is
+      // uploaded. This opt-in avoids duplicating large public originals on a
+      // constrained disk. No symlinks or external runtime paths are published.
+      if (linkStaticFiles) linkSync(source, destination);
+      else cpSync(source, destination, { mode: constants.COPYFILE_FICLONE });
     }
   }
   if (!existsSync(staticDirectory)) throw new Error('Missing static output.');
