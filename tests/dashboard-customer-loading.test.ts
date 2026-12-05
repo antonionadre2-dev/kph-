@@ -92,7 +92,7 @@ test('a newly linked guest keeps the exact original TEST invoice, PDF, agreement
   assert.deepEqual(f.providers,{checkout:0,refund:0,email:0});
 });
 
-test('customer history uses projections and bounded parallel mail queries, with no unrelated or prepared mail payload',async()=>{
+test('customer history batches projected mail queries, with no unrelated or prepared mail payload',async()=>{
   const f=await createCustomerDashboardTestRuntime({latencyMs:2});
   for(let index=0;index<14;index++){
     const id='owned-history-'+index,job='mail-history-'+index;
@@ -107,7 +107,37 @@ test('customer history uses projections and bounded parallel mail queries, with 
   const history=f.metrics.reads.filter(read=>read.kind==='query'&&[C.messages,C.audit,C.mail,C.bookings].includes(read.collection));
   assert.ok(history.every(read=>Array.isArray(read.fields)&&read.fields.length>0));
   assert.ok(history.filter(read=>read.collection===C.messages||read.collection===C.audit).every(read=>read.filters[0][1]==='in'));
+  const mail=history.filter(read=>read.collection===C.mail);assert.equal(mail.length,1);assert.equal(mail[0].filters[0][1],'in');
   assert.doesNotMatch(JSON.stringify(data),/SECRET-PREPARED-BODY|technicalPrivateSnapshot|privateProviderBlob/);
+});
+
+test('customer mail batches thirty owned IDs, preserves delivery metadata and keeps six queries in flight',async()=>{
+ const f=await createCustomerDashboardTestRuntime({latencyMs:1}),ids=Array.from({length:200},(_,index)=>'customer-mail-order-'+index);
+ ids.forEach((bookingId,index)=>f.values.set(C.mail+'/customer-mail-'+index,{id:'customer-mail-'+index,bookingId,status:'sent',delivery:{state:'delivered',at:f.clock()},prepared:{private:'PRIVATE-PREPARED-BODY'},notification:{templateId:'support_received',data:{private:'PRIVATE-NOTIFICATION-DATA'},languageSnapshot:{language:'de'}}}));
+ f.values.set(C.mail+'/foreign-mail',{id:'foreign-mail',bookingId:'another-customer-order',status:'queued'});
+ f.resetMetrics();const rows=await f.store.customerMailForBookings([...ids,ids[0]]);
+ assert.equal(rows.length,200);assert.equal(f.metrics.reads.length,7);assert.ok(f.metrics.peak>1&&f.metrics.peak<=6);
+ assert.ok(f.metrics.reads.every(read=>read.kind==='query'&&read.collection===C.mail&&read.filters[0][0]==='bookingId'&&read.filters[0][1]==='in'&&read.filters[0][2].length<=30&&read.bound===501));
+ assert.ok(rows.every(row=>row.delivery.state==='delivered'));assert.doesNotMatch(JSON.stringify(rows),/PRIVATE-PREPARED-BODY|PRIVATE-NOTIFICATION-DATA|foreign-mail/);
+ f.resetMetrics();assert.deepEqual(await f.store.customerMailForBookings([]),[]);assert.equal(f.metrics.reads.length,0);
+ await assert.rejects(f.store.customerMailForBookings(Array.from({length:501},(_,index)=>'test-'+index)),{code:'DATASET_LIMIT_REACHED'});
+ await assert.rejects(f.store.customerMailForBookings(['../another-customer-order']),{code:'DATASET_LIMIT_REACHED'});
+ assert.equal(f.metrics.writes,0);assert.deepEqual(f.providers,{checkout:0,refund:0,email:0});
+});
+
+test('a saturated shared mail query preserves every booking and the previous fifty-row limit',async()=>{
+ const f=await createCustomerDashboardTestRuntime({latencyMs:1}),ids=Array.from({length:65},(_,index)=>'customer-large-history-'+index);
+ // Saturate all three groups before other booking mail is encountered. This
+ // also exercises the shared fallback pool rather than a pool for each group.
+ for(const groupStart of [0,30,60])for(let index=0;index<520;index++)f.values.set(C.mail+'/large-'+groupStart+'-'+index,{id:'large-'+groupStart+'-'+index,bookingId:ids[groupStart],status:'sent'});
+ for(const bookingId of ids)f.values.set(C.mail+'/tail-'+bookingId,{id:'tail-'+bookingId,bookingId,status:'queued'});
+ const expected=(await Promise.all(ids.map(id=>f.store.customerMailForBooking(id)))).flat();
+ f.resetMetrics();const rows=await f.store.customerMailForBookings(ids);
+ assert.deepEqual(rows,expected);assert.equal(rows.length,3*50+62);assert.ok(f.metrics.peak<=6);
+ assert.equal(f.metrics.reads.filter(read=>read.filters[0][1]==='in').length,3);
+ assert.equal(f.metrics.reads.filter(read=>read.filters[0][1]==='==').length,62);
+ assert.equal(rows.filter(row=>row.bookingId===ids[0]).length,50);assert.ok(rows.some(row=>row.bookingId===ids.at(-1)));
+ assert.equal(f.metrics.writes,0);assert.deepEqual(f.providers,{checkout:0,refund:0,email:0});
 });
 
 test('the authenticated GET keeps revoked-token verification and exposes only fixed nonidentifying timing phases',async()=>{

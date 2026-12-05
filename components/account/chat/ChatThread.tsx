@@ -7,7 +7,7 @@ import {chatInitials,emojiOnly,messageGroups,messageSeparator,messageTime,openCh
 import {businessHoursLabel,BUSINESS_HOURS} from '../../../src/config/business-hours.mjs';
 import type {ChatMessage} from '../../../src/chat/types';
 import {adminCopy,adminServices} from '../adminCopy';
-import {useKrakenChat} from './ChatProvider';
+import {useKrakenChat} from './ChatContext';
 import {PrivateChatPhotos} from './PrivateChatPhotos';
 import {useChatPhotoUploads} from './useChatPhotoUploads';
 import {copyChatText} from '../../../src/chat/clipboard';

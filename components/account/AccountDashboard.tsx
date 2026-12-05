@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../Auth';
 import { auth,chatTestBrowserConfig,chatProductionBrowserConfig } from '../../src/auth/firebase-client';
 import { useTranslation } from '../../i18n';
@@ -13,7 +13,6 @@ import { createDashboardOnboardingPersistence, onboardingPreferenceNotice, waitF
 import { KrakenOnboarding, getDefaultTourSteps } from './onboarding/KrakenOnboarding';
 import './onboarding/onboarding.css';
 import DashboardShell, { dashboardTab } from './DashboardShell';
-import ConnectedInvoices from './ConnectedInvoices';
 import { invoiceAccountText } from './invoice-account-copy';
 import AccountAuthPage, { VerificationPanel } from './AccountAuthPage';
 import { Icon } from './ui';
@@ -31,6 +30,9 @@ import {hasDashboardUnsaved,clearDashboardUnsaved} from '../../src/dashboard/uns
 import {hasCustomerRequestDraft,clearAllCustomerRequestDrafts} from '../../src/dashboard/request-draft';
 import {rememberSignOut,rememberAccountNotice} from '../../src/account/sign-out-notice';
 import {customerTourPlan} from '../../src/dashboard/tour-plan';
+
+// Invoice data prefetches after the canonical dashboard; its controls load only when opened.
+const ConnectedInvoices=lazy(()=>import('./ConnectedInvoices'));
 
 /** Fixed local copy only; provider details and previous account data never render here. */
 export function DashboardLoadError({language,error,denied,onRetry,onAccess,onSignOut,sessionPresent=false}:{language:string;error:string;denied:boolean;onRetry:()=>Promise<void>|void;onAccess:()=>void;onSignOut:()=>void;sessionPresent?:boolean}){
@@ -148,7 +150,7 @@ export default function AccountDashboard({admin=false,onNavigate,onReady}:{admin
   const denied=admin&&(error==='FORBIDDEN'||data&&data.session.role!=='admin');
   if(error||!data||!connected||denied)return <><DashboardLoadError language={language} error={error} denied={denied} sessionPresent={Boolean(user)} onRetry={async()=>{try{await refresh();}catch(cause){if(alive.current&&auth.currentUser?.uid===uid)setError(cause instanceof GatewayError?cause.code:'DASHBOARD_UNAVAILABLE');}}} onAccess={()=>onNavigate(denied?'/dashboard':'/login')} onSignOut={requestSignOut}/>{logoutDialog}</>;
   const guide=!admin&&data.session.role==='customer'&&onboardingPersistence?<KrakenOnboarding showReplayButton={false} onReplayReturn={restoreReplayFocus} locale={accountLocale(language)} user={{uid,name:data.session.name}} readiness="ready" eligible={data.onboarding?.eligible===true} persistence={onboardingPersistence} steps={tourSteps} welcomeImage="/account-experience/kai-welcome-compact.webp" returnFocusRef={dashboardFocus} onPersistenceError={()=>{if(alive.current&&auth.currentUser?.uid===uid)notify(onboardingPreferenceNotice[accountLocale(language)]);}}/>:undefined;
-  const invoiceSection=data.capabilities?.invoices===true?{label:invoiceAccountText(accountLocale(language),'invoices'),content:<div key={uid}><ConnectedInvoices data={data} gateway={connected} admin={admin} locale={accountLocale(language)} refreshDashboard={refresh}/></div>}:undefined;
+  const invoiceSection=data.capabilities?.invoices===true?{label:invoiceAccountText(accountLocale(language),'invoices'),content:<div key={uid}><Suspense fallback={<p role="status">{t('loading')}</p>}><ConnectedInvoices data={data} gateway={connected} admin={admin} locale={accountLocale(language)} refreshDashboard={refresh}/></Suspense></div>}:undefined;
   const ownerMessagesEntry=personalOwnerMessagesEnabled(admin,data.session.role,connectedMessages);
   const tab=dashboardTab(search,admin,Boolean(invoiceSection),connectedMessages);
   const shell=<DashboardShell data={data} gateway={connected} tab={tab} admin={admin} connectedMessages={connectedMessages} ownerMessagesEntry={ownerMessagesEntry} onNavigate={onNavigate} onSignOut={async()=>requestSignOut()} refresh={refresh} notify={notify} guide={guide} contentRef={dashboardFocus} invoiceSection={invoiceSection}/>;

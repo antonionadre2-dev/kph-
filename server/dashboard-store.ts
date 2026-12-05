@@ -19,6 +19,7 @@ const project=(query:any,fields:string[])=>typeof query.select==='function'?quer
 export interface DashboardEffect {id:string;kind:'checkout'|'refund';bookingId:string;actorUid:string;ownerUid:string|null;status:string;attempt?:string;amountCents?:number;[key:string]:any}
 export function createDashboardStore(db:Firestore){
  const collection=(name:string)=>db.collection(name);
+ const customerMailForBooking=async(bookingId:string)=>(await project(collection(DASHBOARD_COLLECTIONS.mail).where('bookingId','==',bookingId),MAIL_FIELDS).limit(50).get()).docs.map(row=>row.data());
  return {
   async get(name:string,id:string){return(await collection(name).doc(id).get()).data()||null;},
   async list(name:string,field?:string,value?:any){const q=field?collection(name).where(field,'==',value):collection(name);const rows=(await q.limit(501).get()).docs;if(rows.length>500)throw new DashboardError('DATASET_LIMIT_REACHED',503);return rows.map(d=>d.data());},
@@ -36,7 +37,26 @@ export function createDashboardStore(db:Firestore){
    const groups=await bounded(batches([...new Set(bookingIds)],modern?30:1),async ids=>(await project(collection(name).where('bookingId',modern?'in':'==',modern?ids:ids[0]),fields).limit(501).get()).docs.map(row=>row.data()));
    const rows=groups.flat();if(rows.length>500)throw new DashboardError('DATASET_LIMIT_REACHED',503);return rows;
   },
-  async customerMailForBooking(bookingId:string){return(await project(collection(DASHBOARD_COLLECTIONS.mail).where('bookingId','==',bookingId),MAIL_FIELDS).limit(50).get()).docs.map(row=>row.data());},
+  customerMailForBooking,
+  /** The customer service establishes ownership before passing these IDs.
+   * Keep the existing first 50 rows per booking even when a large booking fills
+   * the shared query. Only incomplete buckets need a second scoped read. */
+  async customerMailForBookings(bookingIds:string[]){
+   const ids=[...new Set(bookingIds)];
+   if(ids.length>500||ids.some(id=>typeof id!=='string'||!/^[-_A-Za-z0-9]{1,128}$/.test(id)))throw new DashboardError('DATASET_LIMIT_REACHED',503);
+   if(typeof collection(DASHBOARD_COLLECTIONS.mail).select!=='function')return(await bounded(ids,customerMailForBooking)).flat();
+   const buckets=new Map<string,any[]>(ids.map(id=>[id,[]]));
+   const groups=await bounded(batches(ids),async group=>{
+    const rows=(await project(collection(DASHBOARD_COLLECTIONS.mail).where('bookingId','in',group),MAIL_FIELDS).limit(501).get()).docs;
+    for(const row of rows){const job=row.data(),bucket=buckets.get(job.bookingId);if(bucket&&bucket.length<50)bucket.push(job);}
+    return rows.length===501?group.filter(id=>buckets.get(id)!.length<50):[];
+   });
+   // Run fallback reads in one pool so multiple saturated groups cannot multiply
+   // the six-query concurrency limit.
+   const incomplete=groups.flat(),remaining=await bounded(incomplete,customerMailForBooking);
+   incomplete.forEach((id,index)=>buckets.set(id,remaining[index]));
+   return ids.flatMap(id=>buckets.get(id)!);
+  },
   /** Called only after the staff service has established the permitted booking IDs.
    * Project mail metadata, never customer bodies, addresses, links or provider payloads. */
   async adminMailForBookings(bookingIds:string[]){

@@ -14,7 +14,7 @@ import { getRegularMinimumHours, PRICING_LIMITS, pricingConfig, type BookingSele
 import { customerText, customerServiceLabels, customerExtraLabel, customerError, type CustomerTranslator } from './customerCopy';
 import { myKrakenName } from '../../src/account/brand';
 import { clearRegistrationDraft, readRegistrationDraft } from '../../src/account/registration-draft';
-import {ChatEntry,useKrakenChat} from './chat/ChatProvider';
+import {ChatEntry,useKrakenChat} from './chat/ChatContext';
 import {chatLocale} from '../../src/chat/copy';
 import {phase4Text} from './phase4-copy';
 import CustomerCancellation from './CustomerCancellation';

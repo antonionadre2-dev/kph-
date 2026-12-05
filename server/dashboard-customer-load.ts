@@ -53,21 +53,28 @@ export async function loadCustomerDashboard({actor,store,mode,capabilities,clock
   const records=[...ownedById.values()];
   const ids=records.map(row=>row.bookingId),permitted=new Set(ids);
   started=performance.now();
-  const [messages,events,mailGroups]=await Promise.all([
+  const [messages,events,mailRows]=await Promise.all([
     store.customerRelated(C.messages,ids),store.customerRelated(C.audit,ids),
-    dashboardMapLimit(records,row=>store.customerMailForBooking(row.bookingId)),
+    store.customerMailForBookings(ids),
   ]);
-  const jobs=new Map<string,any>();
-  for(const group of mailGroups)for(const job of group)if(permitted.has(job.bookingId)&&typeof job.id==='string')jobs.set(job.id,job);
+  const jobs=new Map<string,any>(),mailByBooking=new Map<string,any[]>();
+  for(const job of mailRows)if(permitted.has(job.bookingId)&&typeof job.id==='string'){
+    jobs.set(job.id,job);
+    const group=mailByBooking.get(job.bookingId)||[];group.push(job);mailByBooking.set(job.bookingId,group);
+  }
   const missing=[...new Set(messages.filter(row=>permitted.has(row.bookingId)&&typeof row.mailJobId==='string'&&!jobs.has(row.mailJobId)).map(row=>row.mailJobId))];
   for(const job of await store.customerMailJobs(missing))if(job&&permitted.has(job.bookingId))jobs.set(job.id,job);
   const shownMessages=messages.filter(row=>permitted.has(row.bookingId)).map(row=>{
     const job=jobs.get(row.mailJobId),delivery=row.mailJobId?(job?.bookingId===row.bookingId?mailDeliveryPresentation(job):'unknown'):row.delivery;
     return{...row,delivery,mailJobId:undefined,ownerUid:undefined};
   });
-  for(let index=0;index<records.length;index++){
-    const record=records[index],linkedIds=new Set(messages.filter(row=>row.bookingId===record.bookingId).map(row=>row.mailJobId));
-    for(const job of mailGroups[index])if(job.bookingId===record.bookingId&&!linkedIds.has(job.id)){
+  const linkedByBooking=new Map<string,Set<string>>();
+  for(const row of messages)if(permitted.has(row.bookingId)&&typeof row.mailJobId==='string'){
+    const linked=linkedByBooking.get(row.bookingId)||new Set<string>();linked.add(row.mailJobId);linkedByBooking.set(row.bookingId,linked);
+  }
+  for(const record of records){
+    const linkedIds=linkedByBooking.get(record.bookingId);
+    for(const job of mailByBooking.get(record.bookingId)||[])if(!linkedIds?.has(job.id)){
       const selected=job.notification?.languageSnapshot?.language||record.language,template=job.notification?.templateId;
       const title=(catalogs as any)[selected]?.[template]?.title;if(!title)continue;
       shownMessages.push({id:`mail:${job.id}`,bookingId:record.bookingId,author:'system',text:title,createdAt:new Date(job.createdAt||job.preparedAt||(job.kind==='request'?record.createdAt:record.confirmedAt)||record.createdAt).toISOString(),delivery:mailDeliveryPresentation(job),locale:selected});

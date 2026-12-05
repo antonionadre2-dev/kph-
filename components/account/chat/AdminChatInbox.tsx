@@ -6,7 +6,8 @@ import {chatLocale,chatText} from '../../../src/chat/copy';
 import {inboxExactTime,inboxInitials,inboxPreview,inboxRelativeTime,inboxRows,inboxRecipients,type InboxLanguage} from '../../../src/chat/inbox-presentation';
 import NewConversationPicker from './NewConversationPicker';
 import {adminCopy,adminServices} from '../adminCopy';
-import {ChatThread,ChatUnreadBadge,useKrakenChat} from './ChatProvider';
+import {ChatThread} from './ChatThread';
+import {ChatUnreadBadge,useKrakenChat} from './ChatContext';
 import ConversationPhotos from './ConversationPhotos';
 import type {ChatPhotoReference} from '../../../src/chat/types';
 

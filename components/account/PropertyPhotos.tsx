@@ -3,7 +3,7 @@ import {Camera,Images,Trash2} from 'lucide-react';
 import type {ChatMediaReservation,ChatPhotoReference} from '../../src/chat/types';
 import {PROPERTY_PHOTO_LIMIT,PROPERTY_PHOTO_LABELS,type PropertyPhotoLabel} from '../../src/chat/property-photo';
 import {setDashboardUnsaved} from '../../src/dashboard/unsaved';
-import {useKrakenChat} from './chat/ChatProvider';
+import {useKrakenChat} from './chat/ChatContext';
 import {PrivateChatPhotos} from './chat/PrivateChatPhotos';
 import {propertyPhotosCopy,propertyPhotoLabel} from './property-photos-copy';
 import './property-photos.css';

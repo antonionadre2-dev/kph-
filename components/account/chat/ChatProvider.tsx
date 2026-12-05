@@ -1,4 +1,4 @@
-import React,{createContext,useCallback,useContext,useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
+import React,{lazy,Suspense,useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import type {DashboardData,Locale} from '../../../src/dashboard/types';
 import type {ChatClient,ChatConversation,ChatMessage,ChatPhotoReference,ChatSettings,ChatState} from '../../../src/chat/types';
 import type {MediaLimits} from './useChatPhotoUploads';
@@ -10,12 +10,12 @@ import {useTranslation} from '../../../i18n';
 import {businessHoursLabel,BUSINESS_HOURS,isBusinessOpen} from '../../../src/config/business-hours.mjs';
 import {MessageCircle,Send,X,Check,CheckCheck,ChevronLeft,LoaderCircle,WifiOff,RefreshCw,Trash2,Home,Mail} from 'lucide-react';
 import './chat.css';
-import {ChatThread} from './ChatThread';
+import {ChatContext,ChatUnreadBadge,useKrakenChat,type ChatContextValue,type PendingChatMessage} from './ChatContext';
+export {ChatEntry,ChatUnreadBadge,useKrakenChat} from './ChatContext';
 
-type Pending={id:string;conversationId:string;text:string;bookingId?:string;locale:Locale;status:'sending'|'failed';createdAt:string;replyToMessageId?:string;photos?:ChatPhotoReference[]};
-type Context={data:DashboardData;client:ChatClient;admin:boolean;conversations:ChatConversation[];messages:ChatMessage[];selected:string|null;bookingId:string;settings:ChatSettings;preferences:{emailNotifications:boolean};mediaLimits:MediaLimits;ready:boolean;error:string;online:boolean;opened:boolean;pending:Pending[];hasMore:boolean;trusted:boolean;unread:number;open:(conversationId?:string,bookingId?:string)=>void;close:()=>void;send:(text:string,bookingId?:string,replyToMessageId?:string,photos?:ChatPhotoReference[])=>Promise<boolean>;retry:(id:string)=>void;discard:(id:string)=>void;read:(sequence:number)=>void;earlier:()=>Promise<void>;refresh:()=>Promise<void>;setBooking:(id:string)=>void;saveSettings:(input:ChatSettings)=>Promise<void>;savePreferences:(enabled:boolean)=>Promise<void>;setTrusted:(value:boolean)=>void};
-const ChatContext=createContext<Context|null>(null);
-export const useKrakenChat=()=>useContext(ChatContext);
+// The unread subscription stays active while the conversation UI downloads on demand.
+const ChatThread=lazy(()=>import('./ChatThread').then(module=>({default:module.ChatThread})));
+
 const safeCache=(uid:string,admin:boolean,isTest:boolean)=>{try{return parseChatCache(localStorage.getItem(chatCachePrefix(isTest)+uid),uid,admin,Date.now(),isTest);}catch{return null;}};
 const clientScopes=new WeakMap<ChatClient,number>();let nextClientScope=0;
 type ProviderProps={data:DashboardData;client:ChatClient;admin?:boolean;enabled?:boolean;children:ReactNode};
@@ -34,7 +34,7 @@ function ChatSession({data,client,admin,children,enabled=true}:ProviderProps&{ke
   const [selected,setSelected]=useState<string|null>(admin?null:uid),[messagesFor,setMessagesFor]=useState<string|null>(admin?null:uid),[bookingId,setBooking]=useState(''),[opened,setOpened]=useState(false);
   const [settings,setSettings]=useState<ChatSettings>({responseTime:'',quickReplies:[]}),[preferences,setPreferences]=useState({emailNotifications:true});
   const [mediaLimits,setMediaLimits]=useState<MediaLimits>({enabled:false,maxBytes:10*1024*1024,maxFiles:8,monthlyLimit:50});
-  const [ready,setReady]=useState(false),[error,setError]=useState(''),[online,setOnline]=useState(()=>navigator.onLine),[pending,setPending]=useState<Pending[]>([]),[hasMore,setHasMore]=useState(false),[nextBefore,setNextBefore]=useState<number|null>(null),[trusted,setTrusted]=useState(Boolean(initial));
+  const [ready,setReady]=useState(false),[error,setError]=useState(''),[online,setOnline]=useState(()=>navigator.onLine),[pending,setPending]=useState<PendingChatMessage[]>([]),[hasMore,setHasMore]=useState(false),[nextBefore,setNextBefore]=useState<number|null>(null),[trusted,setTrusted]=useState(Boolean(initial));
   const mounted=useRef(true),selection=useRef(selected),messagesConversation=useRef(messagesFor),sending=useRef(new Set<string>()),readAttempts=useRef(new Map<string,number>()),requestVersion=useRef(0);
   selection.current=selected;
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;requestVersion.current++;try{localStorage.removeItem(cachePrefix+uid);}catch{}};},[uid]);
@@ -62,7 +62,7 @@ function ChatSession({data,client,admin,children,enabled=true}:ProviderProps&{ke
     },()=>{if(mounted.current&&selection.current===selected)setError('CHAT_UNAVAILABLE');});
   },[client,selected,enabled]);
   const open=(conversationId=uid,booking='')=>{setSelected(conversationId);setBooking(booking);setOpened(true);};
-  const dispatch=async(item:Pending)=>{
+  const dispatch=async(item:PendingChatMessage)=>{
     if(sending.current.has(item.id))return false;sending.current.add(item.id);
     setPending(previous=>previous.map(row=>row.id===item.id?{...row,status:'sending'}:row));
     try{
@@ -74,7 +74,7 @@ function ChatSession({data,client,admin,children,enabled=true}:ProviderProps&{ke
   };
   const send=async(text:string,booking?:string,replyToMessageId?:string,photos:ChatPhotoReference[]=[])=>{
     const value=text.trim();if(!selected||(!value&&!photos.length)||value.length>2000||photos.length>8||photos.length&&!mediaLimits.enabled)return false;
-    const item:Pending={id:crypto.randomUUID(),conversationId:selected,text:value,...(booking?{bookingId:booking}:{}),locale:chatLocale(language),status:'sending',createdAt:new Date().toISOString(),...(replyToMessageId?{replyToMessageId}:{}),...(photos.length?{photos}:{})};setPending(previous=>[...previous,item]);
+    const item:PendingChatMessage={id:crypto.randomUUID(),conversationId:selected,text:value,...(booking?{bookingId:booking}:{}),locale:chatLocale(language),status:'sending',createdAt:new Date().toISOString(),...(replyToMessageId?{replyToMessageId}:{}),...(photos.length?{photos}:{})};setPending(previous=>[...previous,item]);
     await dispatch(item);return true;
   };
   const read=(sequence:number)=>{
@@ -87,16 +87,13 @@ function ChatSession({data,client,admin,children,enabled=true}:ProviderProps&{ke
   const saveSettings=async(input:ChatSettings)=>{const value=await client.settings(input);if(mounted.current)setSettings(value);};
   const savePreferences=async(enabled:boolean)=>{const value=await client.preferences(enabled);if(mounted.current)setPreferences(value);};
   const unread=conversations.reduce((sum,row)=>sum+(admin?row.unreadAdmin:row.ownerUid===uid?row.unreadCustomer:0),0);
-  const value:Context={data,client,admin,conversations,messages:messagesFor===selected?messages:[],selected,bookingId,settings,preferences,mediaLimits,ready,error,online,opened,pending:pending.filter(row=>row.conversationId===selected),hasMore,trusted,unread,open,close:()=>setOpened(false),send,retry:id=>{const item=pending.find(row=>row.id===id);if(item)void dispatch(item);},discard:id=>setPending(previous=>previous.filter(row=>row.id!==id||row.status==='sending')),read,earlier,refresh,setBooking,saveSettings,savePreferences,setTrusted};
+  const value:ChatContextValue={data,client,admin,conversations,messages:messagesFor===selected?messages:[],selected,bookingId,settings,preferences,mediaLimits,ready,error,online,opened,pending:pending.filter(row=>row.conversationId===selected),hasMore,trusted,unread,open,close:()=>setOpened(false),send,retry:id=>{const item=pending.find(row=>row.id===id);if(item)void dispatch(item);},discard:id=>setPending(previous=>previous.filter(row=>row.id!==id||row.status==='sending')),read,earlier,refresh,setBooking,saveSettings,savePreferences,setTrusted};
   return <ChatContext.Provider value={enabled?value:null}>{children}{enabled&&!admin&&<CustomerChat/>}</ChatContext.Provider>;
 }
 
-export function ChatUnreadBadge(){const chat=useKrakenChat(),{language}=useTranslation();return chat&&chat.unread>0?<span className="kr-chat-badge" aria-label={chatText(language,'newCount',{count:chat.unread})}>{chat.unread>99?'99+':chat.unread}</span>:null;}
-export function ChatEntry({bookingId,conversationId,onOpen}:{bookingId?:string;conversationId?:string;onOpen?:()=>void}){const chat=useKrakenChat(),{language}=useTranslation();if(!chat)return null;return <button type="button" className="button secondary kr-chat-entry" onClick={()=>{chat.open(conversationId,bookingId);onOpen?.();}}><MessageCircle size={18}/>{chatText(language,'messages')}<ChatUnreadBadge/></button>;}
-
 function CustomerChat(){
   const chat=useKrakenChat()!,{language}=useTranslation(),launcher=useRef<HTMLButtonElement>(null);
-  return <><button ref={launcher} type="button" className="kr-chat-launcher" aria-haspopup="dialog" aria-controls="kraken-customer-chat" aria-label={chatText(language,'title')} onClick={()=>chat.open()}><MessageCircle size={25}/><span>{chatText(language,'title')}</span><ChatUnreadBadge/></button>{chat.opened&&<ChatDialog id="kraken-customer-chat" onClose={chat.close} restoreFocus={()=>launcher.current?.focus()}><ChatThread key={chat.selected||''} onClose={chat.close}/></ChatDialog>}</>;
+  return <><button ref={launcher} type="button" className="kr-chat-launcher" aria-haspopup="dialog" aria-controls="kraken-customer-chat" aria-label={chatText(language,'title')} onClick={()=>chat.open()}><MessageCircle size={25}/><span>{chatText(language,'title')}</span><ChatUnreadBadge/></button>{chat.opened&&<ChatDialog id="kraken-customer-chat" onClose={chat.close} restoreFocus={()=>launcher.current?.focus()}><Suspense fallback={<section className="kr-chat-thread" aria-busy="true"><header className="kr-chat-header"><div className="kr-chat-header-copy"><h2 id="kr-chat-title">{chatText(language,'title')}</h2></div><div className="kr-chat-header-actions"><button className="kr-chat-icon" type="button" aria-label={chatText(language,'close')} onClick={chat.close}><X size={21}/></button></div></header><p role="status">{chatText(language,'loading')}</p></section>}><ChatThread key={chat.selected||''} onClose={chat.close}/></Suspense></ChatDialog>}</>;
 }
 
 function ChatDialog({id,onClose,restoreFocus,children}:{id:string;onClose:()=>void;restoreFocus?:()=>void;children:ReactNode}){
@@ -105,8 +102,6 @@ function ChatDialog({id,onClose,restoreFocus,children}:{id:string;onClose:()=>vo
   useEffect(()=>{const element=dialog.current;if(!element)return;const previousScroll=window.scrollY,previousLocation=window.location.href;document.body.classList.add('kraken-chat-dialog-open');const viewport=window.visualViewport,touch=window.matchMedia('(pointer:coarse)'),resize=()=>{const height=Math.round(viewport?.height||innerHeight),top=Math.round(viewport?.offsetTop||0);element.style.setProperty('--kr-chat-viewport-height',`${height}px`);element.style.setProperty('--kr-chat-viewport-top',`${top}px`);element.dataset.viewportConstrained=String(touch.matches&&(top>0||height<innerHeight-100));};resize();viewport?.addEventListener('resize',resize);viewport?.addEventListener('scroll',resize);window.addEventListener('resize',resize);window.addEventListener('orientationchange',resize);touch.addEventListener('change',resize);return()=>{viewport?.removeEventListener('resize',resize);viewport?.removeEventListener('scroll',resize);window.removeEventListener('resize',resize);window.removeEventListener('orientationchange',resize);touch.removeEventListener('change',resize);document.body.classList.remove('kraken-chat-dialog-open');if(window.location.href===previousLocation)requestAnimationFrame(()=>window.scrollTo({top:previousScroll,behavior:'instant'}));};},[]);
   return <dialog ref={dialog} id={id} className="kr-chat-dialog" aria-labelledby="kr-chat-title" onCancel={event=>{event.preventDefault();closeRef.current();}} onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeRef.current();}}}>{children}</dialog>;
 }
-
-export {ChatThread} from './ChatThread';
 
 export function ChatPreferences(){
   const chat=useKrakenChat(),{language}=useTranslation(),[busy,setBusy]=useState(false),[error,setError]=useState('');if(!chat||chat.admin)return null;
@@ -118,5 +113,3 @@ export function ChatSettings(){
   useEffect(()=>{if(chat){setResponse(chat.settings.responseTime);setQuick(chat.settings.quickReplies.join('\n'));}},[chat?.settings]);if(!chat||!chat.admin)return null;
   return <form className="card kr-chat-settings" onSubmit={event=>{event.preventDefault();if(busy)return;setBusy(true);setStatus('');void chat.saveSettings({responseTime:response.trim(),quickReplies:quick.split('\n').map(row=>row.trim()).filter(Boolean)}).then(()=>setStatus(chatText(locale,'saved'))).catch(()=>setStatus(chatText(locale,'unavailable'))).finally(()=>setBusy(false));}}><h2><MessageCircle/>{chatText(locale,'settings')}</h2><label>{chatText(locale,'responseLabel')}<input maxLength={80} value={response} onChange={event=>setResponse(event.target.value)}/></label><p>{chatText(locale,'responseHelp')}</p><label>{chatText(locale,'quick')}<textarea rows={5} maxLength={4000} value={quick} onChange={event=>setQuick(event.target.value)}/></label><p>{chatText(locale,'quickHelp')}</p><button className="button" disabled={busy||!chat.ready}>{busy?<LoaderCircle className="kr-chat-spin" size={18}/>:null}{chatText(locale,'save')}</button>{status&&<p role="status">{status}</p>}</form>;
 }
-
-export {AdminChatInbox} from './AdminChatInbox';
