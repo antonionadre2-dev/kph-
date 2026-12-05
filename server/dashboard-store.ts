@@ -6,10 +6,10 @@ export const DASHBOARD_COLLECTIONS={profiles:'kraken_dashboard_profiles',propert
 const clean=(v:any)=>JSON.parse(JSON.stringify(v));
 const PROFILE_FIELDS=['name','phone','locale','onboarding'];
 const PROPERTY_FIELDS=['id','ownerId','name','type','street','number','postalCode','city','rooms','areaM2','bathrooms','floor','elevator','fragranceFree','pets','notes','favoriteService','archived','revision','snapshotIncomplete'];
-export const CUSTOMER_BOOKING_FIELDS=['bookingId','reference','ownerUid','selection','customer.address','customer.postalCode','customer.city','dashboard.service','dashboard.propertySnapshot','dashboard.scopeSnapshot','dashboard.price','dashboard.confirmedPrice','dashboard.requestedStart','dashboard.proposal.start','dashboard.requiresCustomerAcceptance','dashboard.locale','dashboard.refundRequest.status','dashboard.isTest','originalQuote.totalCents','originalQuote.pricingVersion','quote.totalCents','quote.pricingVersion','payment.status','payment.amountPaidCents','payment.refundedCents','payment.transactionId','payment.totalDueCents','payment.model','payment.refunds','payment.billingMode','payment.billingPeriod','checkout.status','status','scheduling','dashboardExecution.startedAt','workSettlement.finalTotalCents','confirmedAt','cancelledAt','termsVersion','termsAcceptance.acceptedAt','termsAcceptedAt','createdAt','revision','isTest','mode','language'];
+export const CUSTOMER_BOOKING_FIELDS=['bookingId','reference','ownerUid','selection','customer.address','customer.postalCode','customer.city','dashboard.service','dashboard.propertySnapshot','dashboard.scopeSnapshot','dashboard.price','dashboard.confirmedPrice','dashboard.requestedStart','dashboard.proposal.start','dashboard.requiresCustomerAcceptance','dashboard.locale','dashboard.refundRequest.status','dashboard.isTest','originalQuote.totalCents','originalQuote.pricingVersion','quote.totalCents','quote.pricingVersion','payment.status','payment.amountPaidCents','payment.refundedCents','payment.transactionId','payment.totalDueCents','payment.model','payment.refunds','payment.billingMode','payment.billingPeriod','payment.paymentDueAt','payment.immediatePayment','payment.deadlineRule','checkout.status','status','scheduling','dashboardExecution.startedAt','workSettlement.finalTotalCents','confirmedAt','cancelledAt','termsVersion','termsAcceptance.acceptedAt','termsAcceptedAt','createdAt','revision','isTest','mode','language'];
 const MESSAGE_FIELDS=['id','bookingId','author','text','createdAt','delivery','locale','mailJobId'];
-const AUDIT_FIELDS=['id','bookingId','action','createdAt','actor','isTest'];
-const MAIL_FIELDS=['id','bookingId','kind','status','createdAt','preparedAt','notification.languageSnapshot.language','notification.templateId'];
+const AUDIT_FIELDS=['id','bookingId','action','createdAt','actor','actorName','isTest'];
+const MAIL_FIELDS=['id','bookingId','kind','audience','status','providerId','actorName','createdAt','preparedAt','sentAt','delivery.state','delivery.at','notification.languageSnapshot.language','notification.templateId'];
 const batches=<T>(values:T[],size=30)=>Array.from({length:Math.ceil(values.length/size)},(_,index)=>values.slice(index*size,(index+1)*size));
 async function bounded<T,R>(values:T[],read:(value:T)=>Promise<R>){const results:R[]=new Array(values.length);let cursor=0;await Promise.all(Array.from({length:Math.min(6,values.length)},async()=>{while(cursor<values.length){const index=cursor++;results[index]=await read(values[index]);}}));return results;}
 /** Older isolated adapters can omit projection; production Firestore always supports it. */
@@ -33,10 +33,29 @@ export function createDashboardStore(db:Firestore){
    const rows=groups.flat();if(rows.length>500)throw new DashboardError('DATASET_LIMIT_REACHED',503);return rows;
   },
   async customerMailForBooking(bookingId:string){return(await project(collection(DASHBOARD_COLLECTIONS.mail).where('bookingId','==',bookingId),MAIL_FIELDS).limit(50).get()).docs.map(row=>row.data());},
+  /** Called only after the staff service has established the permitted booking IDs.
+   * Project mail metadata, never customer bodies, addresses, links or provider payloads. */
+  async adminMailForBookings(bookingIds:string[]){
+   const ids=[...new Set(bookingIds)];
+   if(ids.length>500||ids.some(id=>typeof id!=='string'||!/^[-_A-Za-z0-9]{1,128}$/.test(id)))throw new DashboardError('DATASET_LIMIT_REACHED',503);
+   const modern=typeof collection(DASHBOARD_COLLECTIONS.mail).select==='function';
+   const groups=await bounded(batches(ids,modern?30:1),async group=>{
+    const rows=(await project(collection(DASHBOARD_COLLECTIONS.mail).where('bookingId',modern?'in':'==',modern?group:group[0]),MAIL_FIELDS).limit(501).get()).docs;
+    if(rows.length>500)throw new DashboardError('DATASET_LIMIT_REACHED',503);return rows.map(row=>row.data());
+   });
+   const rows=groups.flat();if(rows.length>500)throw new DashboardError('DATASET_LIMIT_REACHED',503);return rows;
+  },
+  async adminMailJobs(jobIds:string[]){
+   const ids=[...new Set(jobIds)];if(ids.length>500||ids.some(id=>typeof id!=='string'||!id||id.length>500))throw new DashboardError('DATASET_LIMIT_REACHED',503);
+   const groups=await bounded(batches(ids,100),async group=>{
+    const refs=group.map(id=>collection(DASHBOARD_COLLECTIONS.mail).doc(crypto.createHash('sha256').update(id).digest('hex')));
+    const rows=typeof db.getAll==='function'?await db.getAll(...refs,{fieldMask:MAIL_FIELDS}):await bounded(refs,async ref=>ref.get());return rows.map(row=>row.data()).filter(Boolean);
+   });return groups.flat();
+  },
   async customerMailJobs(jobIds:string[]){
    const groups=await bounded(batches([...new Set(jobIds)],100),async ids=>{
     const refs=ids.map(id=>collection(DASHBOARD_COLLECTIONS.mail).doc(crypto.createHash('sha256').update(id).digest('hex')));
-    const rows=typeof db.getAll==='function'?await db.getAll(...refs,{fieldMask:['id','bookingId','status']}):await bounded(refs,async ref=>ref.get());
+    const rows=typeof db.getAll==='function'?await db.getAll(...refs,{fieldMask:['id','bookingId','status','delivery.state','delivery.at']}):await bounded(refs,async ref=>ref.get());
     return rows.map(row=>row.data()).filter(Boolean);
    });return groups.flat();
   },

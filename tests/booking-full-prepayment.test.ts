@@ -25,7 +25,7 @@ function fixture(overrides:any={}){
 
 test('v3 pays 100% only after staff confirmation, has no new deposit fields and queues a durable 24h reminder',async()=>{
   const f=fixture(),b=await f.create();assert.equal(b.payment.model,'full_prepayment');assert.equal(b.payment.amountDueNowCents,b.quote.totalCents);assert.equal(Object.hasOwn(b.payment,'depositPercent'),false);assert.equal(Object.hasOwn(b.quote,'depositBasisCents'),false);assert.equal(b.canCheckout,false);
-  await assert.rejects(f.checkout(b),{code:'CHECKOUT_NOT_AVAILABLE'});const saved=await f.confirm(b);assert.equal(saved.payment.paymentDueAt,'2026-12-01T10:00:00.000Z');assert.equal(saved.scheduling.status,'confirmed');assert.equal(f.service.view(saved).canStart,false);
+  await assert.rejects(f.checkout(b),{code:'CHECKOUT_NOT_AVAILABLE'});const saved=await f.confirm(b);assert.equal(saved.payment.paymentDueAt,new Date(fullPaymentDeadline(initial,Date.parse('2026-12-10T09:00:00Z'))).toISOString());assert.equal(saved.scheduling.status,'confirmed');assert.equal(f.service.view(saved).canStart,false);
   const reminder=[...f.mail.values()].find(j=>j.kind==='payment_reminder');assert.equal(reminder.dueAt,Date.parse(saved.payment.paymentDueAt)-day);assert.equal(reminder.paymentDueAt,saved.payment.paymentDueAt);
   await assert.rejects(f.checkout(b,{acceptedTotalDueCents:1}),{code:'PRICE_CHANGED'});await f.checkout(b);await f.checkout(b);assert.equal(f.calls.length,1);assert.equal(f.calls[0].amount,b.quote.totalCents);await f.paid(b);assert.equal(f.get(b).payment.outstandingCents,0);assert.equal(f.service.view(f.get(b)).canStart,true);
 });
@@ -39,8 +39,8 @@ test('new guest references are unambiguous and locality separators never enter a
 });
 
 test('Zurich three-calendar-day deadline respects DST, start minus48h and same-day immediate payment',async()=>{
-  assert.equal(fullPaymentDeadline(Date.parse('2027-03-26T20:00:00Z'),Date.parse('2027-04-10T08:00:00Z')),Date.parse('2027-03-29T19:00:00Z'));
-  assert.equal(fullPaymentDeadline(Date.parse('2027-10-29T20:00:00Z'),Date.parse('2027-11-10T09:00:00Z')),Date.parse('2027-11-01T21:00:00Z'));
+  assert.equal(fullPaymentDeadline(Date.parse('2027-03-26T20:00:00Z'),Date.parse('2027-04-10T08:00:00Z'),'kraken-agb-2026-11-28-v3'),Date.parse('2027-03-29T19:00:00Z'));
+  assert.equal(fullPaymentDeadline(Date.parse('2027-10-29T20:00:00Z'),Date.parse('2027-11-10T09:00:00Z'),'kraken-agb-2026-11-28-v3'),Date.parse('2027-11-01T21:00:00Z'));
   assert.equal(fullPaymentDeadline(initial,initial+4*day),initial+2*day);assert.equal(fullPaymentDeadline(initial,initial+3600000),initial);
   assert.equal(validateAppointment('2026-11-28','12:00',initial),initial+3600000);
   const f=fixture(),b=await f.create(defaultSelection('windows'),'2026-11-28','12:00');await f.confirm(b);assert.equal(f.get(b).payment.paymentDueAt,new Date(initial).toISOString());assert.equal(f.service.view(f.get(b)).canCheckout,true);await f.checkout(b);assert.equal(f.calls[0].minutes,60);assert.equal([...f.mail.values()].some(j=>j.kind==='payment_reminder'),false);

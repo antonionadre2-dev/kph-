@@ -24,12 +24,34 @@ import {loadInvoiceCache,setInvoiceCacheContext} from '../../src/invoicing/sessi
 import {createBookingInvoiceClient} from '../../src/invoicing/client';
 import {ConnectedChatTestBoundary} from './chat/ConnectedChatTestBoundary';
 import {personalOwnerMessagesEnabled} from './messages-shell-copy';
+import {dashboardRecoveryCopy,dashboardRecoveryDelays} from './dashboard-recovery-copy';
+import {scheduleDashboardRetries} from '../../src/dashboard/retry-schedule';
 
 /** Fixed local copy only; provider details and previous account data never render here. */
-export function DashboardLoadError({language,error,denied,onRetry,onAccess,onSignOut}:{language:string;error:string;denied:boolean;onRetry:()=>void;onAccess:()=>void;onSignOut:()=>void}){
+export function DashboardLoadError({language,error,denied,onRetry,onAccess,onSignOut,sessionPresent=false}:{language:string;error:string;denied:boolean;onRetry:()=>Promise<void>|void;onAccess:()=>void;onSignOut:()=>void;sessionPresent?:boolean}){
   const t=(key:Parameters<typeof accountText>[1])=>accountText(language,key);
   const temporary=!denied&&error==='DATA_SERVICE_QUOTA_EXCEEDED';
-  return <div className="kr-account"><main id="main" className="loading-screen"><Icon name={denied?'shield':'warning'} size={36}/><h1>{t(denied?'restricted':temporary?'dataTemporarilyUnavailable':'loadError')}</h1>{denied?<p>{t('forbidden')}</p>:temporary?<p>{t('dataTemporarilyUnavailableBody')}</p>:null}<div className="auth-error-actions"><button className="button" type="button" onClick={onRetry}>{t('retry')}</button><button className="button secondary" type="button" onClick={onAccess}>{t(denied?'space':'access')}</button><button className="button secondary" type="button" onClick={onSignOut}>{t('logout')}</button></div></main></div>;
+  const copy=dashboardRecoveryCopy(language),retryRef=useRef(onRetry),inFlight=useRef<Promise<void>|null>(null),mounted=useRef(true),[retrying,setRetrying]=useState(false);
+  retryRef.current=onRetry;
+  const transient=!denied&&!['SESSION_REQUIRED','SESSION_CHANGED','FORBIDDEN','EMAIL_VERIFICATION_REQUIRED','EMAIL_NOT_VERIFIED','TOO_MANY_REQUESTS'].includes(error);
+  const retry=useCallback(()=>{
+    if(inFlight.current)return inFlight.current;
+    setRetrying(true);
+    const work=Promise.resolve().then(()=>retryRef.current()).then(()=>{},()=>{/* The parent keeps the localized error state. */}).finally(()=>{
+      if(inFlight.current===work)inFlight.current=null;
+      if(mounted.current)setRetrying(false);
+    });
+    inFlight.current=work;return work;
+  },[]);
+  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+  useEffect(()=>{
+    if(!sessionPresent||!transient)return;
+    return scheduleDashboardRetries({delays:dashboardRecoveryDelays,run:async()=>{
+      if(inFlight.current)await inFlight.current;
+      if(mounted.current)await retry();
+    }});
+  },[sessionPresent,transient,retry]);
+  return <div className="kr-account"><main id="main" className="loading-screen"><Icon name={denied?'shield':'warning'} size={36}/><h1>{t(denied?'restricted':temporary?'dataTemporarilyUnavailable':'loadError')}</h1>{denied?<p>{t('forbidden')}</p>:temporary?<p>{t('dataTemporarilyUnavailableBody')}</p>:null}{error==='TOO_MANY_REQUESTS'?<p>{copy.limited}</p>:sessionPresent&&transient?<p>{copy.automatic}</p>:null}<div className="auth-error-actions"><button className="button" type="button" onClick={()=>void retry()} disabled={retrying}>{retrying?copy.retrying:t('retry')}</button>{(!sessionPresent||denied)&&<button className="button secondary" type="button" onClick={onAccess}>{t(denied?'space':'access')}</button>}<button className="button secondary" type="button" onClick={onSignOut}>{t('logout')}</button></div><p>{copy.contact}</p><div className="auth-error-actions"><a className="button secondary" href="tel:+41774505705">{copy.call}</a><a className="button secondary" href="https://wa.me/41774505705" target="_blank" rel="noopener noreferrer">WhatsApp</a></div><span className="sr-only" role="status" aria-live="polite">{retrying?copy.retrying:''}</span></main></div>;
 }
 
 export default function AccountDashboard({admin=false,onNavigate,onReady}:{admin?:boolean;onNavigate:(path:string)=>void;onReady?:(ready:boolean)=>void}){
@@ -101,7 +123,7 @@ export default function AccountDashboard({admin=false,onNavigate,onReady}:{admin
   if(!user.emailVerified||['EMAIL_NOT_VERIFIED','EMAIL_VERIFICATION_REQUIRED'].includes(error))return <div className="kr-account"><VerificationPanel onNavigate={onNavigate}/></div>;
   if(busy||!data&&!error)return admin?<div className="kr-account"><main id="main" className="loading-screen" role="status"><Icon name="loading" className="spinner" size={36}/><h1>{t('loading')}</h1></main></div>:<DashboardSkeleton language={language} preview={auth.currentUser?.uid===uid?preview:null}/>;
   const denied=admin&&(error==='FORBIDDEN'||data&&data.session.role!=='admin');
-  if(error||!data||!connected||denied)return <DashboardLoadError language={language} error={error} denied={denied} onRetry={()=>{setBusy(true);void refresh().catch(cause=>setError(cause instanceof GatewayError?cause.code:'DASHBOARD_UNAVAILABLE')).finally(()=>setBusy(false));}} onAccess={()=>onNavigate(denied?'/dashboard':'/login')} onSignOut={()=>void signOut()}/>;
+  if(error||!data||!connected||denied)return <DashboardLoadError language={language} error={error} denied={denied} sessionPresent={Boolean(user)} onRetry={async()=>{try{await refresh();}catch(cause){if(alive.current&&auth.currentUser?.uid===uid)setError(cause instanceof GatewayError?cause.code:'DASHBOARD_UNAVAILABLE');}}} onAccess={()=>onNavigate(denied?'/dashboard':'/login')} onSignOut={()=>void signOut()}/>;
   const guide=!admin&&onboardingPersistence?<KrakenOnboarding locale={accountLocale(language)} user={{uid,name:data.session.name}} readiness="ready" eligible={data.session.role==='customer'&&data.onboarding?.eligible===true} persistence={onboardingPersistence} steps={tourSteps} welcomeImage="/account-experience/kai-welcome-compact.webp" returnFocusRef={dashboardFocus} onPersistenceError={()=>{if(alive.current&&auth.currentUser?.uid===uid)notify(onboardingPreferenceNotice[accountLocale(language)]);}}/>:undefined;
   const invoiceSection=data.capabilities?.invoices===true?{label:invoiceAccountText(accountLocale(language),'invoices'),content:<div key={uid}><ConnectedInvoices data={data} gateway={connected} admin={admin} locale={accountLocale(language)} refreshDashboard={refresh}/></div>}:undefined;
   const connectedMessages=Boolean(chatTestBrowserConfig||chatProductionBrowserConfig);

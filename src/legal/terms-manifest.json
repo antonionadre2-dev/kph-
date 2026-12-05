@@ -1,5 +1,5 @@
 {
-  "currentVersion": "kraken-agb-2026-11-28-v3",
+  "currentVersion": "kraken-agb-2026-12-05-v4",
   "algorithm": "sha256",
   "versions": {
     "kraken-2026-11-24": {
@@ -280,6 +280,62 @@
         "sha256": "511428369069679f995c633a031ebcbd631a15358f86484ef1d2922f66b759d5",
         "documentUrl": "/legal/terms/kraken-agb-2026-11-28-v3/fr.json",
         "pdfUrl": "/legal/terms/kraken-agb-2026-11-28-v3/fr.pdf"
+      }
+    },
+    "kraken-agb-2026-12-05-v4": {
+      "de": {
+        "version": "kraken-agb-2026-12-05-v4",
+        "language": "de",
+        "sourceLanguage": "de",
+        "date": "2026-12-05",
+        "sha256": "68100b671ec75414b3e9e8d3b771ed4464cb68074574aac3635ea6c518d0388b",
+        "documentUrl": "/legal/terms/kraken-agb-2026-12-05-v4/de.json",
+        "pdfUrl": "/legal/terms/kraken-agb-2026-12-05-v4/de.pdf"
+      },
+      "en": {
+        "version": "kraken-agb-2026-12-05-v4",
+        "language": "en",
+        "sourceLanguage": "en",
+        "date": "2026-12-05",
+        "sha256": "bbcdd42cb2b1eaa0893bb5f52942dc284d065207a286567b2a6f6d8e4a60dd7d",
+        "documentUrl": "/legal/terms/kraken-agb-2026-12-05-v4/en.json",
+        "pdfUrl": "/legal/terms/kraken-agb-2026-12-05-v4/en.pdf"
+      },
+      "es": {
+        "version": "kraken-agb-2026-12-05-v4",
+        "language": "es",
+        "sourceLanguage": "es",
+        "date": "2026-12-05",
+        "sha256": "76fa9e7495a15ad8354c830ed99fb9e57d2ac14fe16b3a20d64c3c7e2ce7c6e2",
+        "documentUrl": "/legal/terms/kraken-agb-2026-12-05-v4/es.json",
+        "pdfUrl": "/legal/terms/kraken-agb-2026-12-05-v4/es.pdf"
+      },
+      "pt": {
+        "version": "kraken-agb-2026-12-05-v4",
+        "language": "pt",
+        "sourceLanguage": "pt",
+        "date": "2026-12-05",
+        "sha256": "de9dc2ec340a3e7bdaf6c8a0c5259f7f5b13ff88f2a3740e5bdbab157f9fa1e0",
+        "documentUrl": "/legal/terms/kraken-agb-2026-12-05-v4/pt.json",
+        "pdfUrl": "/legal/terms/kraken-agb-2026-12-05-v4/pt.pdf"
+      },
+      "it": {
+        "version": "kraken-agb-2026-12-05-v4",
+        "language": "it",
+        "sourceLanguage": "it",
+        "date": "2026-12-05",
+        "sha256": "642f2517b118c56c7cbb7ced501ac93ea4fe81de33318add8685ba65f78cb7e1",
+        "documentUrl": "/legal/terms/kraken-agb-2026-12-05-v4/it.json",
+        "pdfUrl": "/legal/terms/kraken-agb-2026-12-05-v4/it.pdf"
+      },
+      "fr": {
+        "version": "kraken-agb-2026-12-05-v4",
+        "language": "fr",
+        "sourceLanguage": "fr",
+        "date": "2026-12-05",
+        "sha256": "cd32051ec5b4afb0b6b2e8aae933251ea69f465d155a3e22e284787b55448354",
+        "documentUrl": "/legal/terms/kraken-agb-2026-12-05-v4/fr.json",
+        "pdfUrl": "/legal/terms/kraken-agb-2026-12-05-v4/fr.pdf"
       }
     }
   }

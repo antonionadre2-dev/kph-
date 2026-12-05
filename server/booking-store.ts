@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import type { Firestore } from 'firebase-admin/firestore';
 import { mailRetryBlock } from './booking-mail-safety.ts';
+import {nextMailDelivery} from './booking-mail-delivery.ts';
 
 export const digest = (value:string) => crypto.createHash('sha256').update(value).digest('hex');
 const clean = <T>(value:T):T => JSON.parse(JSON.stringify(value));
@@ -14,6 +15,7 @@ export function createFirestoreBookingStore(db:Firestore) {
   const rate=db.collection('kraken_booking_rates');
   const emailSuppressions=db.collection('kraken_booking_email_suppressions');
   const emailEvents=db.collection('kraken_booking_email_events');
+  const emailDelivery=db.collection('kraken_booking_email_delivery');
   return {
     async get(id:string):Promise<any> { return (await bookings.doc(id).get()).data() || null; },
     async listForOperator(reference?:string){
@@ -87,7 +89,16 @@ export function createFirestoreBookingStore(db:Firestore) {
     },
     /** Internal outbox CAS for provider scheduling/cancellation; never accepts browser fields. */
     async mutateMail(id:string,transform:(current:any)=>any) {
-      return db.runTransaction(async tx=>{const ref=outbox.doc(digest(id)),current=(await tx.get(ref)).data();if(!current)return null;const next=transform(current);if(next)tx.set(ref,clean(next));return next||current;});
+      return db.runTransaction(async tx=>{
+        const ref=outbox.doc(digest(id)),current=(await tx.get(ref)).data();if(!current)return null;
+        let next=transform(current);
+        if(next&&typeof next.providerId==='string'&&next.providerId!==current.providerId){
+          const observed=(await tx.get(emailDelivery.doc(digest(next.providerId)))).data();
+          const recipient=typeof next.prepared?.to==='string'?next.prepared.to.trim().toLowerCase():'';
+          if(observed&&recipient&&observed.recipientDigest===digest(recipient))next={...next,delivery:observed.delivery};
+        }
+        if(next)tx.set(ref,clean(next));return next||current;
+      });
     },
     async getMail(id:string) {
       return (await outbox.doc(digest(id)).get()).data()||null;
@@ -119,7 +130,30 @@ export function createFirestoreBookingStore(db:Firestore) {
       return db.runTransaction(async tx=>{const ref=outbox.doc(digest(id)), current=(await tx.get(ref)).data();if(!current || current.status!=='queued' || current.dueAt>now)return null;const attempts=Number.isSafeInteger(current.attempts)&&current.attempts>=0?current.attempts:0;const next={...current,status:'sending',attempts:attempts+1,leaseUntil:now+60000};tx.set(ref,next);return next;});
     },
     async finishMail(id:string, status:string, providerId:string|null, retryAt?:number,failure?:any) {
-      await db.runTransaction(async tx=>{const ref=outbox.doc(digest(id)), current=(await tx.get(ref)).data();if(current?.status==='sending')tx.update(ref,{status,providerId,leaseUntil:null,...(failure?{failure:clean(failure)}:status==='sent'?{failure:null}:{}),...(status==='queued'&&Number.isSafeInteger(retryAt)?{dueAt:retryAt}:{}),...(current.kind==='customer_access'&&status!=='queued'?{message:null,prepared:null,authorisedLinks:null}:{})});});
+      await db.runTransaction(async tx=>{
+        const ref=outbox.doc(digest(id)),current=(await tx.get(ref)).data();
+        if(current?.status!=='sending')return;
+        const observed=providerId?(await tx.get(emailDelivery.doc(digest(providerId)))).data():null;
+        const recipient=typeof current.prepared?.to==='string'?current.prepared.to.trim().toLowerCase():null;
+        const delivery=observed&&recipient&&observed.recipientDigest===digest(recipient)?observed.delivery:current.delivery;
+        tx.update(ref,{status,providerId,leaseUntil:null,...(delivery?{delivery}:{}),...(failure?{failure:clean(failure)}:status==='sent'?{failure:null}:{}),...(status==='queued'&&Number.isSafeInteger(retryAt)?{dueAt:retryAt}:{}),...(current.kind==='customer_access'&&status!=='queued'?{message:null,prepared:null,authorisedLinks:null}:{})});
+      });
+    },
+    /** The inbox document also covers a webhook racing the send response. No email body is stored here. */
+    async recordEmailDelivery(providerId:string,email:string,delivery:any){
+      const ref=emailDelivery.doc(digest(providerId)),recipientDigest=digest(email);
+      return db.runTransaction(async tx=>{
+        const previous=(await tx.get(ref)).data();
+        if(previous&&previous.recipientDigest!==recipientDigest)throw new BookingError('EMAIL_EVENT_RECIPIENT_CONFLICT',409);
+        const jobs=await tx.get(outbox.where('providerId','==',providerId).limit(20));
+        const next=nextMailDelivery(previous?.delivery,delivery);
+        const matching=jobs.docs.filter(doc=>{
+          const job=doc.data(),recipient=typeof job.prepared?.to==='string'?job.prepared.to.trim().toLowerCase():typeof job.email==='string'?job.email.trim().toLowerCase():'';
+          return recipient&&digest(recipient)===recipientDigest;
+        });
+        tx.set(ref,{providerId,recipientDigest,delivery:next});
+        for(const doc of matching)tx.update(doc.ref,{delivery:next});
+      });
     },
     async markStaleMail(now:number,{limit=20,deadlineAt=Infinity}={}) {
       for(const doc of (await outbox.where('status','==','sending').where('leaseUntil','<=',now).limit(Math.max(1,Math.min(20,Math.floor(limit)))).get()).docs) {

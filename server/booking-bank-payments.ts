@@ -19,19 +19,21 @@ const parseId = (id: string): BookingInvoiceMode => {
   if (/^TEST-R-\d{4}-\d{4,9}$/.test(id)) return 'test';
   return reject('INVOICE_NOT_FOUND', 404);
 };
+const manualMethods = ['bank_transfer', 'cash', 'twint_direct'] as const;
+const methodNames = { cash: { de: 'Barzahlung', en: 'Cash', es: 'Efectivo', pt: 'Dinheiro', it: 'Contanti', fr: 'Espèces' }, twint_direct: { de: 'TWINT direkt', en: 'Direct TWINT', es: 'TWINT directo', pt: 'TWINT direto', it: 'TWINT diretto', fr: 'TWINT direct' } };
 const methods: Record<string, string> = { de: 'Banküberweisung · manuell bestätigt', en: 'Bank transfer · manually confirmed', es: 'Transferencia bancaria · confirmada manualmente',
   pt: 'Transferência bancária · confirmada manualmente', it: 'Bonifico bancario · confermato manualmente', fr: 'Virement bancaire · confirmé manuellement' };
 
-/** Records an administrator's confirmation of an actual received bank transfer.
- * This service never contacts a bank or Payrexx and cannot initiate a payment. */
+/** Records an administrator's explicit confirmation of funds already received.
+ * Bank transfers, cash and direct TWINT never contact a payment provider here. */
 export function createBookingBankPayments({ store, mode, bookingService, clock = Date.now }: {
   store: DashboardStore; mode: string; clock?: () => number;
   bookingService: { runDue(input: { jobId: string; limit: number }): Promise<unknown>; cancelPaymentReminders(id: string, options?: any): Promise<unknown> };
 }) {
-  function eligible(row: StoredBookingInvoice | null, record: any, head: BookingInvoiceHead | null, invoiceId: string) {
+  function eligible(row: StoredBookingInvoice | null, record: any, head: BookingInvoiceHead | null, invoiceId: string, method = 'bank_transfer') {
     if (!row || row.invoice?.id !== invoiceId || row.invoice?.number !== invoiceId || row.mode !== parseId(invoiceId)
       || row.mode !== mode || row.version !== 1 || row.invoice.status === 'void') reject('INVOICE_BANK_PAYMENT_NOT_AVAILABLE');
-    if (row.originalDocumentReady !== true || !row.bankSnapshot) reject('INVOICE_BANK_DETAILS_UNAVAILABLE');
+    if (row.originalDocumentReady !== true || method === 'bank_transfer' && !row.bankSnapshot) reject('INVOICE_BANK_DETAILS_UNAVAILABLE');
     if (!head || head.invoiceId !== invoiceId || head.agreementHash !== row.agreementHash) reject('INVOICE_AGREEMENT_CHANGED');
     assertStoredBookingInvoiceAgreement(row, record);
     const p = record?.payment, total = row.invoice.totalCents;
@@ -40,6 +42,7 @@ export function createBookingBankPayments({ store, mode, bookingService, clock =
       || record.dashboard?.refundRequest != null || Array.isArray(p?.refunds) && p.refunds.length > 0
       || !['awaiting_payment', 'not_started', 'failed'].includes(p?.status) || p.amountPaidCents !== 0 || p.refundedCents !== 0
       || p.totalDueCents !== total || p.initialChargeCents !== total || p.amountDueNowCents !== total || p.outstandingCents !== total) reject('INVOICE_BANK_PAYMENT_NOT_AVAILABLE');
+    if (method !== 'bank_transfer') return null;
     try { return validateBookingInvoiceBankSnapshot(row.bankSnapshot, row.invoice.number, row.mode); }
     catch { return reject('INVOICE_BANK_SNAPSHOT_REVIEW_REQUIRED', 503); }
   }
@@ -50,6 +53,13 @@ export function createBookingBankPayments({ store, mode, bookingService, clock =
     return { row, record, head: head as BookingInvoiceHead | null };
   }
   return {
+    async options(actor: DashboardActor, invoiceId: string) {
+      staff(actor); const { row, record, head } = await read(invoiceId);
+      const methods = manualMethods.filter(method => { try { eligible(row, record, head, invoiceId, method); return true; } catch { return false; } });
+      if (!methods.length) reject('INVOICE_BANK_PAYMENT_NOT_AVAILABLE');
+      const bank = methods.includes('bank_transfer') ? eligible(row, record, head, invoiceId) : null;
+      return { invoiceId, expectedRevision: record.revision, amountCents: row!.invoice.totalCents, methods, ...(bank ? { reference: bank.paymentReference } : {}) };
+    },
     async canRecord(actor: DashboardActor, invoiceId: string): Promise<boolean> {
       if (!actor?.verified || !actor.admin) return false;
       try { const { row, record, head } = await read(invoiceId); eligible(row, record, head, invoiceId); return true; }
@@ -58,35 +68,37 @@ export function createBookingBankPayments({ store, mode, bookingService, clock =
     async record(actor: DashboardActor, invoiceId: string, key: string, input: any) {
       staff(actor); const selected = parseId(invoiceId);
       if (!uuid.test(key)) reject('INVALID_IDEMPOTENCY_KEY', 400);
-      only(input, ['expectedRevision', 'amountCents', 'reference', 'paidDate', 'bankReceiptConfirmed', 'note']);
+      only(input, ['expectedRevision', 'amountCents', 'reference', 'paidDate', 'bankReceiptConfirmed', 'note', 'method', 'receiptConfirmed']);
       if (!Number.isSafeInteger(input.expectedRevision) || input.expectedRevision < 1) reject('REVISION_CONFLICT', 412);
       if (!Number.isSafeInteger(input.amountCents) || input.amountCents <= 0 || input.amountCents > 100_000_000) reject('INVALID_BANK_PAYMENT_AMOUNT', 400);
-      if (typeof input.reference !== 'string' || !/^RF\d{2}[A-Z0-9]{1,21}$/.test(input.reference)) reject('INVALID_BANK_REFERENCE', 400);
+      const method = input.method === undefined ? 'bank_transfer' : input.method;
+      if (!manualMethods.includes(method)) reject('INVALID_PAYMENT_METHOD', 400);
+      if (method === 'bank_transfer' && (typeof input.reference !== 'string' || !/^RF\d{2}[A-Z0-9]{1,21}$/.test(input.reference))) reject('INVALID_BANK_REFERENCE', 400);
       if (!day(input.paidDate)) reject('INVALID_BANK_PAYMENT_DATE', 400);
-      if (input.bankReceiptConfirmed !== true) reject('BANK_RECEIPT_CONFIRMATION_REQUIRED', 400);
-      const payload = { expectedRevision: input.expectedRevision, amountCents: input.amountCents, reference: input.reference,
+      if (input.bankReceiptConfirmed !== true && input.receiptConfirmed !== true) reject('BANK_RECEIPT_CONFIRMATION_REQUIRED', 400);
+      const payload = { expectedRevision: input.expectedRevision, amountCents: input.amountCents, ...(method === 'bank_transfer' ? { reference: input.reference } : {}), method,
         paidDate: input.paidDate, bankReceiptConfirmed: true, note: text(input.note, 2000, 3) };
       return store.transact(actor.uid, 'invoice-bank-payment:' + invoiceId, key, payload, async tx => {
         const row = await tx.get(IC[selected].invoices, invoiceId) as StoredBookingInvoice | null;
         if (!row) reject('INVOICE_NOT_FOUND', 404);
         const record = await tx.get(C.bookings, row.invoice.bookingId), head = await tx.get(IC[selected].heads, row.invoice.bookingId);
         if (record?.revision !== payload.expectedRevision) reject('REVISION_CONFLICT');
-        const bank = eligible(row, record, head, invoiceId), now = clock();
-        if (payload.amountCents !== row.invoice.totalCents || payload.reference !== bank.paymentReference) reject('INVOICE_BANK_PAYMENT_MISMATCH');
+        const bank = eligible(row, record, head, invoiceId, method), now = clock();
+        if (payload.amountCents !== row.invoice.totalCents || method === 'bank_transfer' && payload.reference !== bank?.paymentReference) reject('INVOICE_BANK_PAYMENT_MISMATCH');
         if (payload.paidDate < zurichDay(row.invoice.issuedAt) || payload.paidDate > zurichDay(now)) reject('INVALID_BANK_PAYMENT_DATE', 400);
         const id = 'bank_' + createHash('sha256').update(invoiceId + '\n' + key).digest('hex');
-        const proof = { id, invoiceId, amountCents: payload.amountCents, paidAt: payload.paidDate, recordedAt: new Date(now).toISOString(), recordedBy: actor.uid, reference: bank.paymentReference };
+        const proof = { id, invoiceId, amountCents: payload.amountCents, paidAt: payload.paidDate, recordedAt: new Date(now).toISOString(), recordedBy: actor.uid, recordedByName: text(actor.name, 160, 1), method, ...(bank ? { reference: bank.paymentReference } : {}) };
         const next = { ...record, revision: record.revision + 1, payment: { ...record.payment, status: selected === 'test' ? 'test_paid' : 'paid',
           amountPaidCents: payload.amountCents, outstandingCents: 0, manualBankPayment: proof }, email: { ...record.email, receipt: 'queued' } };
         const jobId = `${record.bookingId}:receipt:${id}`;
         const notification = notificationForBooking(next, 'payment_received', `${record.bookingId}:bank-settled:${id}`, {
-          paymentDetails: { reference: bank.paymentReference, method: methods[next.languageSnapshot?.language] || methods.de } });
+          paymentDetails: { ...(bank ? { reference: bank.paymentReference } : {}), method: method === 'bank_transfer' ? methods[next.languageSnapshot?.language] || methods.de : methodNames[method][next.languageSnapshot?.language] || methodNames[method].de } });
         // The receipt, audit, idempotent result and canonical payment commit together.
-        // The note and administrator identity stay in private server records only.
+        // Evidence notes and UID stay private; the operator's display name is safe activity data.
         tx.set(C.bookings, record.bookingId, next);
         tx.create(C.audit, id, { id, action: 'bank_payment_received', bookingId: record.bookingId, ownerUid: null, private: true,
-          actor: actor.uid, createdAt: proof.recordedAt, isTest: selected === 'test', revision: next.revision,
-          invoiceId, amountCents: payload.amountCents, reference: bank.paymentReference, paidDate: payload.paidDate, note: payload.note });
+          actor: actor.uid, actorName: proof.recordedByName, createdAt: proof.recordedAt, isTest: selected === 'test', revision: next.revision,
+          invoiceId, amountCents: payload.amountCents, method, ...(bank ? { reference: bank.paymentReference } : {}), paidDate: payload.paidDate, note: payload.note });
         tx.create(C.mail, digest(jobId), { id: jobId, bookingId: record.bookingId, kind: 'receipt', status: 'queued', dueAt: now, createdAt: now,
           notification, manualBankPaymentId: id });
         return { data: { invoiceId, bookingId: record.bookingId, revision: next.revision }, effect: { kind: 'bank_receipt', bookingId: record.bookingId, jobId } };

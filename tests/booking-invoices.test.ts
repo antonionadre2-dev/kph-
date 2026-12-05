@@ -15,6 +15,7 @@ import { createBookingInvoiceLifecycle } from '../server/booking-invoice-lifecyc
 import { createResendEmailAdapter } from '../server/booking-email.ts';
 import { notificationForBooking } from '../server/customer-notifications.ts';
 import { digest } from '../server/booking-store.ts';
+import { termsMetadata } from '../src/legal/terms-registry.ts';
 
 const clone = <T>(value: T): T => structuredClone(value);
 const initial = Date.parse('2026-11-29T10:00:00.000Z');
@@ -66,6 +67,15 @@ test('production issuance is transactional, numbered, explicit and idempotent wi
   const source = await f.service.getDocumentSource(alice, first.id);
   assert.match(source.issuerSnapshot.companyName, /Gomes Mendes/); assert.equal(source.issuerSnapshot.uid, 'CHE-435.882.969');
   assert.equal('bank' in source, false); assert.equal('issuerSnapshot' in first, false);
+});
+
+test('persisted v3 invoice agreement preserves its original due date and receipt identity after current terms advance',async()=>{
+  const f=await fixture(),version='kraken-agb-2026-11-28-v3',metadata=termsMetadata(version,f.record.termsAcceptance.language)!;
+  f.record.termsVersion=version;f.record.termsAcceptance={...f.record.termsAcceptance,version,documentSha256:metadata.sha256,germanSha256:termsMetadata(version,'de')!.sha256,documentUrl:metadata.documentUrl,pdfUrl:metadata.pdfUrl};
+  const originalDue=f.record.payment.paymentDueAt;f.set();
+  const invoice=await f.service.issue(admin,f.record.bookingId,f.record.revision),before=f.current();
+  assert.equal(invoice.dueAt,originalDue);assert.equal((await f.service.captureConfirmedBooking(f.record.bookingId,f.record.revision)).id,invoice.id);
+  assert.deepEqual(f.current(),before);assert.equal((await f.service.list(admin)).find(row=>row.id===invoice.id)!.dueAt,originalDue);
 });
 
 test('new document branding is frozen privately and is never retrofitted onto a historical invoice retry', async () => {

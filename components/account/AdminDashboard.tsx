@@ -9,9 +9,10 @@ import ContactEnquiries from './ContactEnquiries';
 import {AdminChatInbox,ChatEntry,ChatSettings,ChatUnreadBadge,useKrakenChat} from './chat/ChatProvider';
 import {chatText} from '../../src/chat/copy';
 import {adminMessagesBooking,messagesShellText} from './messages-shell-copy';
+import {auditActorName,isMailIncident,MAIL_ACTIVITY_LABELS} from './admin-presentation';
 
 type Filter = 'all' | 'requested' | 'payment' | 'refund' | 'mail';
-type DialogAction = 'confirm' | 'propose_date' | 'cancel' | 'start' | 'complete' | 'request_refund' | 'retry_message';
+type DialogAction = 'confirm' | 'propose_date' | 'cancel' | 'start' | 'complete' | 'request_refund' | 'retry_message' | 'resend_payment_link';
 type ActionDialog = { kind: DialogAction; booking: Booking; messageId?: string };
 
 function zurichParts(value: string) {
@@ -46,7 +47,7 @@ export default function AdminDashboard(props: PageProps) {
   const chat=useKrakenChat();
   const locale = adminLanguage(language), t = adminCopy(locale), SERVICE_LABELS = adminServices(t);
   const dateLabel = (value: string | null) => value && Number.isFinite(Date.parse(value)) ? new Intl.DateTimeFormat(locale, {timeZone:"Europe/Zurich",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}).format(new Date(value)) : t("Por confirmar");
-  const DELIVERY_NAMES: Record<string, string> = { draft: t("Borrador"), queued: t("En cola"), sent: t("Aceptado por el proveedor"), delivered: t("Entregado"), bounced: t("Rechazado por el proveedor"), unknown: t("Estado de envío por verificar"), failed: t("Incidencia de envío"), demo: t("Ejemplo TEST") };
+  const DELIVERY_NAMES: Record<string, string> = { draft: t("Borrador"), queued: t("En cola"), sent: t("Enviado"), delivered: t("Entregado"), bounced: t("Rebotado"), unknown: t("Estado de envío por verificar"), failed: t("Incidencia de envío"), demo: t("Ejemplo TEST") };
   const TITLES: Record<string, string> = { today: t("Tu jornada de trabajo."), orders: t("Tus encargos, en orden."), agenda: t("Agenda de servicios"), customers: t("Tus clientes"), cash: t("Caja"), messages: t("Mensajes"), contacts:messagesShellText(language,'contacts'), settings: t("Ajustes del servicio") };
   const { data, gateway, tab, onTabChange, refresh, notify } = props;
   const [query, setQuery] = useState('');
@@ -64,7 +65,10 @@ export default function AdminDashboard(props: PageProps) {
   const showEmailPreview = Boolean(selected && selected.paidCents === 0 && (
     proposalPreview || (selected.status === 'confirmed' && selected.paymentStatus === 'awaiting_payment' && !selected.requiresCustomerAcceptance)
   ));
-  const failedMessages = data.messages.filter(m => m.delivery === 'failed');
+  const failedMessages = data.messages.filter(m => isMailIncident(m.delivery));
+  const failedMailEvents=data.audit.filter(event=>isMailIncident(event.delivery));
+  const mailIncidentBookingIds=new Set([...failedMessages,...failedMailEvents].map(event=>event.bookingId));
+  const urgentAlerts=data.session.role==='admin'?(data.adminAlerts||[]).flatMap(alert=>{const booking=data.bookings.find(booking=>booking.id===alert.bookingId);return booking?[{alert,booking}]:[];}):[];
   const waiting = data.bookings.filter(b => b.status === 'requested');
   const pending = data.bookings.filter(b => b.status === 'confirmed' && !b.requiresCustomerAcceptance && ['awaiting_payment', 'failed', 'processing'].includes(b.paymentStatus));
   const refunds = data.bookings.filter(b => ['review', 'processing', 'failed'].includes(b.refundStatus));
@@ -88,13 +92,13 @@ export default function AdminDashboard(props: PageProps) {
     const search = `${booking.reference} ${customerName(props, booking, t)} ${booking.propertySnapshot.city} ${SERVICE_LABELS[booking.service]}`.toLowerCase();
     return search.includes(query.trim().toLowerCase());
   };
-  const needsAttention = (booking: Booking) => ['requested', 'date_proposed'].includes(booking.status) || pending.some(b => b.id === booking.id) || refunds.some(b => b.id === booking.id) || failedMessages.some(message => message.bookingId === booking.id && message.delivery === 'failed');
+  const needsAttention = (booking: Booking) => ['requested', 'date_proposed'].includes(booking.status) || pending.some(b => b.id === booking.id) || refunds.some(b => b.id === booking.id) || mailIncidentBookingIds.has(booking.id);
   const filtered = data.bookings.filter(booking => (tab !== 'today' || needsAttention(booking)) && matches(booking) && (
     filter === 'all' ||
     (filter === 'requested' && booking.status === 'requested') ||
     (filter === 'payment' && pending.some(b => b.id === booking.id)) ||
     (filter === 'refund' && refunds.some(b => b.id === booking.id)) ||
-    (filter === 'mail' && failedMessages.some(m => m.bookingId === booking.id))
+    (filter === 'mail' && mailIncidentBookingIds.has(booking.id))
   ));
   const agenda = useMemo(() => {
     const grouped = new Map<string, Booking[]>();
@@ -115,6 +119,7 @@ export default function AdminDashboard(props: PageProps) {
   function selectBooking(booking: Booking) { setSelectedId(booking.id); setError(''); setMessageText(''); }
   function openAction(kind: DialogAction, booking: Booking, messageId?: string) {
     if (busy || booking.legacy || (kind === 'request_refund' && (!canRefund || refundableCents(booking) === 0)) || (kind === 'retry_message' && !canRetryMessages)) return;
+    if(kind==='resend_payment_link'&&!data.adminAlerts?.some(alert=>alert.bookingId===booking.id&&alert.canResendPaymentLink))return;
     setError(''); setAction({ kind, booking: structuredClone(booking), messageId });
   }
   async function submitAction(command: AdminAction) {
@@ -152,9 +157,9 @@ export default function AdminDashboard(props: PageProps) {
     { label: t("Por confirmar"), count: waiting.length, icon: 'calendar' as const, filter: 'requested' as Filter },
     { label: t("Pagos pendientes"), count: pending.length, icon: 'cash' as const, filter: 'payment' as Filter },
     { label: t("Devoluciones"), count: refunds.length, icon: 'repeat' as const, filter: 'refund' as Filter },
-    { label: t("Correos con incidencia"), count: failedMessages.length, icon: 'mail' as const, filter: 'mail' as Filter }
+    { label: t("Correos con incidencia"), count: mailIncidentBookingIds.size, icon: 'mail' as const, filter: 'mail' as Filter }
   ];
-  const auditLabels: Record<string, string> = { requested: t('Solicitud recibida'), confirm: t('Revisar y confirmar'), propose_date: t('Proponer otra fecha'), cancel: t('Cancelación registrada'), start: t('Servicio iniciado'), complete: t('Servicio finalizado'), request_refund: t('Devolución solicitada'), retry_message: t('Reenvío solicitado'), accept_proposal: t('Propuesta aceptada por el cliente'), message: t('Mensaje registrado'), checkout_requested: t('Preparación de pago solicitada') };
+  const auditLabels: Record<string, string> = { requested: t('Solicitud recibida'), confirm: t('Revisar y confirmar'), propose_date: t('Proponer otra fecha'), cancel: t('Cancelación registrada'), start: t('Servicio iniciado'), complete: t('Servicio finalizado'), request_refund: t('Devolución solicitada'), retry_message: t('Reenvío solicitado'), resend_payment_link:t('Reenvío del enlace de pago solicitado'),accept_proposal: t('Propuesta aceptada por el cliente'), message: t('Mensaje registrado'), checkout_requested: t('Preparación de pago solicitada') };
 
   const pageHeading=<header className="admin-page-heading">
       <div><p className="eyebrow">{t("KRAKEN · TU ESPACIO DE TRABAJO")}</p><h1>{TITLES[tab] || TITLES.today}</h1></div>
@@ -166,6 +171,13 @@ export default function AdminDashboard(props: PageProps) {
     <ErrorText error={action ? '' : error}/>
     <div className={showRail ? 'admin-workspace' : 'admin-workspace single'}>
       <div className="admin-main">
+        {showStats&&urgentAlerts.length>0&&<section className="admin-urgent-alerts" aria-label={t('Atención urgente')}>
+          {urgentAlerts.map(({alert,booking})=>{const customer=data.customers.find(row=>row.id===booking.customerId),phone=(customer?.phone||'').replace(/[^+\d]/g,''),whatsapp=phone.replace(/\D/g,'');return <article className="admin-urgent-alert" key={alert.id}>
+            <div className="admin-urgent-heading"><Icon name="warning" size={22}/><h2>{alert.kind==='unpaid_service_48h'?t('Servicio en menos de 48 h sin pagar'):t('Solicitud sin confirmar con servicio en menos de 72 h')}</h2></div>
+            <p><strong>{booking.reference}</strong> · {customerName(props,booking,t)}<br/>{SERVICE_LABELS[booking.service]} · {dateLabel(alert.appointmentStart)}</p>
+            <div className="admin-urgent-actions">{phone&&<a className="button secondary" href={'tel:'+phone}>{t('Llamar')}</a>}{whatsapp&&<a className="button secondary" href={'https://wa.me/'+whatsapp} target="_blank" rel="noopener noreferrer">WhatsApp</a>}<button type="button" className="button secondary" onClick={()=>{selectBooking(booking);onTabChange('orders');}}>{t('Ver encargo')}</button>{alert.canResendPaymentLink&&<button type="button" className="button" disabled={busy} onClick={()=>openAction('resend_payment_link',booking)}>{t('Reenviar enlace de pago')}</button>}</div>
+          </article>;})}
+        </section>}
         {showStats && <section aria-labelledby="today-heading">
           <div className="section-heading"><h2 id="today-heading">{t("Por hacer hoy")}</h2><p className="muted">{t("Encargos que necesitan una acción")}</p></div>
           {chat&&<button type="button" className="card admin-stat" onClick={()=>onTabChange('messages')}><Icon name="mail"/><span>{chatText(locale,'messages')}</span><ChatUnreadBadge/></button>}<div className="admin-stats">
@@ -259,8 +271,8 @@ export default function AdminDashboard(props: PageProps) {
             <details className="admin-snapshot"><summary>{t("Vivienda y alcance guardados")}</summary><p><strong>{selected.propertySnapshot.name}</strong><br/>{selected.propertySnapshot.street} {selected.propertySnapshot.number}<br/>{selected.propertySnapshot.postalCode} {selected.propertySnapshot.city}</p><p>{selected.propertySnapshot.snapshotIncomplete ? "—" : selected.propertySnapshot.rooms}{' '}{t("habitaciones ·")}{' '}{selected.propertySnapshot.snapshotIncomplete ? "—" : selected.propertySnapshot.areaM2} m² · {selected.propertySnapshot.snapshotIncomplete ? "—" : selected.propertySnapshot.bathrooms}{' '}{t("baños")}</p>{selected.scopeSnapshot.extras.length > 0 && <p>{t("Extras:")}{' '}{selected.scopeSnapshot.extras.join(', ')}</p>}{selected.scopeSnapshot.notes && <p>{selected.scopeSnapshot.notes}</p>}<p className="muted">{t("Condiciones")}{' '}{selected.terms.version} · {dateLabel(selected.terms.acceptedAt)}</p></details>
           </section>
           {!selected.legacy && selected.paidCents > selected.refundedCents && <section className="card admin-refund-card"><span className="icon-tile"><Icon name="repeat" size={26}/></span><h3>{selected.refundStatus === 'processing' ? t("Devolución en proceso") : t("Revisar devolución")}</h3><p>{t("Importe autorizado según las condiciones:")}{' '}<strong><Money cents={selected.refundableAllowanceCents === null ? null : refundableCents(selected)}/></strong>.</p><p className="muted">{t("Revisa las condiciones y el importe antes de solicitarla.")}</p><button className="button secondary" disabled={!canRefund || refundableCents(selected) === 0 || selected.refundStatus === 'processing'} onClick={() => openAction('request_refund', selected)}>{selected.refundStatus === 'processing' ? t("Esperando confirmación") : t("Revisar devolución")}</button>{refundableCents(selected) === 0 && <p className="muted">{t("No hay un importe autorizado disponible para una nueva solicitud de devolución.")}</p>}{!canRefund && <p className="muted">{t("Devoluciones pendientes de configuración.")}</p>}</section>}
-          {chat?<section className="card admin-messages-card"><ChatEntry conversationId={selected.customerId} bookingId={selected.id} onOpen={()=>onTabChange('messages')}/><h3><Icon name="mail"/>{t("Mensajes del encargo")}</h3><div className="admin-messages-list">{selectedMessages.length ? selectedMessages.map(message => <article className={`admin-message ${message.author}`} key={message.id}><header><strong>{message.author === 'admin' ? 'Kraken' : message.author === 'system' ? t("Sistema") : t("Cliente")}</strong><time dateTime={message.createdAt}>{dateLabel(message.createdAt)}</time></header><p>{message.text}</p><small className={message.delivery === 'failed' ? 'danger-text' : 'muted'}>{DELIVERY_NAMES[message.delivery] || t("Estado de envío por verificar")}</small></article>) : <p className="muted">{t("No hay mensajes todavía.")}</p>}</div></section>:<section className="card admin-messages-card"><h3><Icon name="mail"/>{t("Mensajes del encargo")}</h3><div className="admin-messages-list">{selectedMessages.length ? selectedMessages.map(message => <article className={`admin-message ${message.author}`} key={message.id}><header><strong>{message.author === 'admin' ? 'Kraken' : message.author === 'system' ? t("Sistema") : t("Cliente")}</strong><time dateTime={message.createdAt}>{dateLabel(message.createdAt)}</time></header><p>{message.text}</p><small className={message.delivery === 'failed' ? 'danger-text' : 'muted'}>{DELIVERY_NAMES[message.delivery] || t("Estado de envío por verificar")}</small>{message.delivery === 'failed' && !selected.legacy && <button className="text-button" disabled={busy || !canRetryMessages} onClick={() => openAction('retry_message', selected, message.id)}><Icon name="repeat" size={15}/>{t("Revisar reenvío")}</button>}</article>) : <p className="muted">{t("No hay mensajes todavía.")}</p>}</div>{!selected.legacy && <form onSubmit={sendMessage}><FormField label={t("Nuevo mensaje")}><textarea rows={3} maxLength={4000} disabled={busy || !canWriteMessages} value={messageText} onChange={event => setMessageText(event.target.value)} placeholder={t("Escribe sobre este encargo…")} required/></FormField><button className="button secondary" disabled={busy || !canWriteMessages || !messageText.trim()}><Icon name="send" size={17}/>{busy ? t("Guardando…") : t("Registrar mensaje")}</button>{!canWriteMessages && <p className="muted">{t("Mensajería pendiente de configuración. Los mensajes existentes siguen disponibles.")}</p>}{canWriteMessages && data.capabilities?.emailReplies !== true && <p className="muted">{t("Los mensajes se guardan en el panel; el envío por correo todavía no está disponible.")}</p>}</form>}</section>}
-          <details className="card admin-audit"><summary>{t("Actividad del encargo")}</summary><ol>{data.audit.filter(event => event.bookingId === selected.id).map(event => <li key={event.id}><strong>{auditLabels[event.action] || t("Actividad registrada")}</strong><small>{dateLabel(event.createdAt)} · {event.actor}{event.isTest ? ' · TEST' : ''}</small></li>)}</ol>{!data.audit.some(event => event.bookingId === selected.id) && <p className="muted">{t("Sin actividad registrada.")}</p>}</details>
+          {chat?<section className="card admin-messages-card"><ChatEntry conversationId={selected.customerId} bookingId={selected.id} onOpen={()=>onTabChange('messages')}/><h3><Icon name="mail"/>{t("Mensajes del encargo")}</h3><div className="admin-messages-list">{selectedMessages.length ? selectedMessages.map(message => <article className={`admin-message ${message.author}`} key={message.id}><header><strong>{message.author === 'admin' ? 'Kraken' : message.author === 'system' ? t("Sistema") : t("Cliente")}</strong><time dateTime={message.createdAt}>{dateLabel(message.createdAt)}</time></header><p>{message.text}</p><small className={isMailIncident(message.delivery) ? 'danger-text' : 'muted'}>{DELIVERY_NAMES[message.delivery] || t("Estado de envío por verificar")}</small></article>) : <p className="muted">{t("No hay mensajes todavía.")}</p>}</div></section>:<section className="card admin-messages-card"><h3><Icon name="mail"/>{t("Mensajes del encargo")}</h3><div className="admin-messages-list">{selectedMessages.length ? selectedMessages.map(message => <article className={`admin-message ${message.author}`} key={message.id}><header><strong>{message.author === 'admin' ? 'Kraken' : message.author === 'system' ? t("Sistema") : t("Cliente")}</strong><time dateTime={message.createdAt}>{dateLabel(message.createdAt)}</time></header><p>{message.text}</p><small className={isMailIncident(message.delivery) ? 'danger-text' : 'muted'}>{DELIVERY_NAMES[message.delivery] || t("Estado de envío por verificar")}</small>{message.delivery === 'failed' && !selected.legacy && <button className="text-button" disabled={busy || !canRetryMessages} onClick={() => openAction('retry_message', selected, message.id)}><Icon name="repeat" size={15}/>{t("Revisar reenvío")}</button>}</article>) : <p className="muted">{t("No hay mensajes todavía.")}</p>}</div>{!selected.legacy && <form onSubmit={sendMessage}><FormField label={t("Nuevo mensaje")}><textarea rows={3} maxLength={4000} disabled={busy || !canWriteMessages} value={messageText} onChange={event => setMessageText(event.target.value)} placeholder={t("Escribe sobre este encargo…")} required/></FormField><button className="button secondary" disabled={busy || !canWriteMessages || !messageText.trim()}><Icon name="send" size={17}/>{busy ? t("Guardando…") : t("Registrar mensaje")}</button>{!canWriteMessages && <p className="muted">{t("Mensajería pendiente de configuración. Los mensajes existentes siguen disponibles.")}</p>}{canWriteMessages && data.capabilities?.emailReplies !== true && <p className="muted">{t("Los mensajes se guardan en el panel; el envío por correo todavía no está disponible.")}</p>}</form>}</section>}
+          <details className="card admin-audit"><summary>{t("Actividad del encargo")}</summary><ol>{data.audit.filter(event => event.bookingId === selected.id).sort((a,b)=>a.createdAt.localeCompare(b.createdAt)).map(event => <li key={event.id}><strong>{event.mailType?t(MAIL_ACTIVITY_LABELS[event.mailType]||'Correo al cliente'):auditLabels[event.action] || t("Actividad registrada")}</strong><small>{dateLabel(event.createdAt)} · {auditActorName(event,data)||(event.actor==='customer'?t('Cliente'):'Kraken')}{event.isTest ? ' · TEST' : ''}</small>{event.delivery&&<span className={isMailIncident(event.delivery)?'danger-text':'muted'}>{DELIVERY_NAMES[event.delivery]||t('Estado de envío por verificar')}</span>}</li>)}</ol>{!data.audit.some(event => event.bookingId === selected.id) && <p className="muted">{t("Sin actividad registrada.")}</p>}</details>
         </> : <Empty title={t("Selecciona un encargo")} text={t("Aquí encontrarás la fecha, pago y conversación correspondientes.")}/>}
       </aside>}
     </div>
@@ -307,7 +319,7 @@ function ActionModal({ action, busy, error, onClose, onSubmit }: { action: Actio
   const [hours, setHours] = useState('');
   const [reviewed, setReviewed] = useState(false);
   const [localError, setLocalError] = useState('');
-  const titles: Record<DialogAction, string> = { confirm: t("Revisar y confirmar"), propose_date: t("Proponer otra fecha"), cancel: t("Cancelar el encargo"), start: t("Iniciar el servicio"), complete: t("Registrar horas y finalizar"), request_refund: t("Revisar devolución"), retry_message: t("Revisar reenvío") };
+  const titles: Record<DialogAction, string> = { confirm: t("Revisar y confirmar"), propose_date: t("Proponer otra fecha"), cancel: t("Cancelar el encargo"), start: t("Iniciar el servicio"), complete: t("Registrar horas y finalizar"), request_refund: t("Revisar devolución"), retry_message: t("Revisar reenvío"),resend_payment_link:t('Reenviar enlace de pago') };
   async function submit(event: FormEvent) {
     event.preventDefault(); if (busy) return; setLocalError('');
     try {
@@ -332,6 +344,7 @@ function ActionModal({ action, busy, error, onClose, onSubmit }: { action: Actio
         case 'complete': { const value = Number(hours.replace(',', '.')); if (!Number.isFinite(value) || value <= 0 || value > 168 || !Number.isSafeInteger(value * 4)) throw new AdminValidationError(t("Introduce las horas reales en incrementos de 0,25, hasta 168 horas.")); command = { type: kind, actualHours: value, note: text.trim() }; break; }
         case 'request_refund': { const cents = parseMoney(amount, t); if (cents > refundableCents(booking)) throw new AdminValidationError(t("El importe supera lo autorizado según las condiciones.")); if (!reviewed || !text.trim()) throw new AdminValidationError(t("Revisa las condiciones e indica el motivo antes de continuar.")); command = { type: kind, amountCents: cents, reason: text.trim() }; break; }
         case 'retry_message': if (!action.messageId || !reviewed) throw new AdminValidationError(t("Revisa el estado antes de reenviar.")); command = { type: kind, messageId: action.messageId }; break;
+        case 'resend_payment_link':if(!reviewed)throw new AdminValidationError(t('Confirme el reenvío antes de continuar.'));command={type:kind};break;
       }
       await onSubmit(command);
     } catch (err) { setLocalError(errorMessage(err, t)); }
@@ -350,6 +363,7 @@ function ActionModal({ action, busy, error, onClose, onSubmit }: { action: Actio
       {kind === 'start' && <p>{t("Se registrará el inicio de este servicio confirmado y pagado.")}</p>}
       {kind === 'request_refund' && <><dl className="admin-definition"><div><dt>{t("Cobrado")}</dt><dd><Money cents={booking.paidCents}/></dd></div><div><dt>{t("Ya devuelto")}</dt><dd><Money cents={booking.refundedCents}/></dd></div><div><dt>{t("Máximo disponible")}</dt><dd><Money cents={refundableCents(booking)}/></dd></div></dl><label className="check-field"><input type="checkbox" checked={reviewed} onChange={e => setReviewed(e.target.checked)} required/><span>{t("He revisado la transacción, las condiciones aceptadas y el importe.")}</span></label><p className="admin-callout compact">{t("La solicitud quedará en proceso. Solo la confirmación del proveedor o la verificación del procedimiento manual puede marcar una devolución como completada.")}</p></>}
       {kind === 'retry_message' && <><p>{t("El mensaje figura con una incidencia. El reenvío se solicita al backend con la misma referencia de encargo.")}</p><label className="check-field"><input type="checkbox" checked={reviewed} onChange={e => setReviewed(e.target.checked)} required/><span>{t("He revisado el estado del envío para evitar un mensaje duplicado.")}</span></label></>}
+      {kind==='resend_payment_link'&&<><p>{t('Se enviará al cliente el enlace de pago de este encargo. No cambia el importe ni registra un pago.')}</p><dl className="admin-definition"><div><dt>{t('Encargo')}</dt><dd>{booking.reference}</dd></div><div><dt>{t('Precio confirmado')}</dt><dd><Money cents={effectiveTotal(booking)}/></dd></div></dl><label className="check-field"><input type="checkbox" checked={reviewed} onChange={event=>setReviewed(event.target.checked)} required/><span>{t('He revisado el encargo y autorizo enviar el enlace al cliente.')}</span></label></>}
       <ErrorText error={localError || error}/>
       <div className="modal-actions"><button type="button" className="button secondary" disabled={busy} onClick={onClose}>{t("Volver")}</button><button className="button" disabled={busy}>{busy ? t("Guardando…") : kind === 'request_refund' ? t("Solicitar devolución") : kind === 'retry_message' ? t("Solicitar reenvío") : titles[kind]}</button></div>
     </form>

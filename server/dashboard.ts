@@ -16,8 +16,10 @@ export function createDashboardHandler({getRuntime,getAuth,validCapture,schedule
   res.set(privateHeaders);
   const requestStarted=performance.now();
   let phase:'runtime'|'auth'|'verify'|'load'|'write'='runtime';
+  let activeRuntime:any=null,verifiedRead=false;
   try{
    const runtime=await getRuntime();if(!runtime.dashboard||!runtime.store)throw new DashboardError('DASHBOARD_UNAVAILABLE',503);
+   activeRuntime=runtime;
    const runtimeMs=performance.now()-requestStarted,authenticationStarted=performance.now();
    const token=/^Bearer ([A-Za-z0-9_.-]{20,8192})$/.exec(req.get('Authorization')||'')?.[1];if(!token)throw new DashboardError('SESSION_REQUIRED',401);
    phase='auth';const auth=await getAuth();
@@ -28,7 +30,7 @@ export function createDashboardHandler({getRuntime,getAuth,validCapture,schedule
    const actor:DashboardActor={uid:claims.uid,email:claims.email.trim().toLowerCase(),name:typeof claims.name==='string'?claims.name.slice(0,120):claims.email.split('@')[0],verified:claims.email_verified===true,admin:isStaffIdentity({email:claims.email,emailVerified:claims.email_verified===true,admin:claims.admin}),locale:typeof claims.locale==='string'&&['de','en','es','fr','it','pt'].includes(claims.locale.split('-')[0])?claims.locale.split('-')[0]:'de'};
    if(!actor.verified&&!(req.path===base+'/profile'&&req.method==='PATCH'))throw new DashboardError('EMAIL_VERIFICATION_REQUIRED',403);
    if(req.method==='GET'&&req.path===base+'/dashboard'){
-    phase='load';
+    phase='load';verifiedRead=true;
     if(actor.admin)return res.json({data:await runtime.dashboard.load(actor)});
     const timings:[string,number][]=[['runtime',runtimeMs],['auth',performance.now()-authenticationStarted]];
     const data=await runtime.dashboard.load(actor,{
@@ -41,13 +43,28 @@ export function createDashboardHandler({getRuntime,getAuth,validCapture,schedule
     res.set('Server-Timing',timings.filter(([name,ms])=>/^(?:runtime|auth|records|guest_link|history|app)$/.test(name)&&Number.isFinite(ms)&&ms>=0).map(([name,ms])=>`${name};dur=${ms.toFixed(1)}`).join(', '));
     return res.json({data});
    }
-   const invoiceRoute=new RegExp('^'+base+'/invoices(?:/([A-Za-z0-9_-]{1,160})(?:/(pdf|receipt|payment-details))?)?$').exec(req.path);
+   if(req.method==='GET'&&[base+'/invoices/cash-summary',base+'/invoices/cash-export'].includes(req.path)){
+    phase='load';if(!actor.admin)throw new DashboardError('FORBIDDEN',403);
+    if(!runtime.invoiceCash)throw new DashboardError('INVOICES_UNAVAILABLE',503);
+    only(req.query||{},['month']);
+    const input={month:req.query?.month};
+    if(req.path.endsWith('/cash-summary'))return res.json({data:await runtime.invoiceCash.summary(actor,input)});
+    const result=await runtime.invoiceCash.export(actor,input);
+    if(typeof result.content!=='string'||!/^kraken-cash-(?:test|live)-\d{4}-\d{2}\.csv$/.test(result.filename))throw new DashboardError('INVALID_DOCUMENT',503);
+    return res.type('text/csv').set('Content-Disposition',`attachment; filename="${result.filename}"`).send(result.content);
+   }
+   const invoiceRoute=new RegExp('^'+base+'/invoices(?:/([A-Za-z0-9_-]{1,160})(?:/(pdf|receipt|payment-details|manual-payment-options))?)?$').exec(req.path);
    if(req.method==='GET'&&invoiceRoute){
     phase='load';
     if(!runtime.invoices||!runtime.invoiceDocuments)throw new DashboardError('INVOICES_UNAVAILABLE',503);
     if(!await runtime.store.consumeRate(`invoice-read:${actor.uid}`,clock(),3600000,150))throw new DashboardError('TOO_MANY_REQUESTS',429);
     if(!invoiceRoute[1])return res.json({data:await runtime.invoices.list(actor)});
     if(!invoiceRoute[2])return res.json({data:await runtime.invoices.get(actor,invoiceRoute[1])});
+    if(invoiceRoute[2]==='manual-payment-options'){
+      if(!actor.admin)throw new DashboardError('FORBIDDEN',403);
+      if(!runtime.bankPayments?.options)throw new DashboardError('INVOICES_UNAVAILABLE',503);
+      return res.json({data:await runtime.bankPayments.options(actor,invoiceRoute[1])});
+    }
     if(invoiceRoute[2]==='payment-details'){
       const details=await runtime.invoices.getPaymentDetails(actor,invoiceRoute[1]);
       const source=await runtime.invoices.getDocumentSource(actor,invoiceRoute[1]);
@@ -90,7 +107,7 @@ export function createDashboardHandler({getRuntime,getAuth,validCapture,schedule
     if(!await runtime.invoices.markDocumentReady(invoice.id,invoice.test,document.documentId,document.sourceHash))throw new DashboardError('DOCUMENT_NOT_READY',503);
     return res.status(201).json({data:await runtime.invoices.get(actor,invoice.id)});
    }
-   else if(new RegExp('^'+base+'/invoices/([A-Za-z0-9_-]{1,160})/bank-payment$').test(req.path)&&req.method==='POST'){
+   else if(new RegExp('^'+base+'/invoices/([A-Za-z0-9_-]{1,160})/(bank-payment|manual-payment)$').test(req.path)&&req.method==='POST'){
     if(!actor.admin)throw new DashboardError('FORBIDDEN',403);
     if(!runtime.invoices||!runtime.bankPayments)throw new DashboardError('INVOICES_UNAVAILABLE',503);
     const invoiceId=req.path.split('/').at(-2)!;revision();
@@ -135,10 +152,16 @@ export function createDashboardHandler({getRuntime,getAuth,validCapture,schedule
    // during authentication or a write must retain its original failure path.
    const quotaExceeded=!known&&phase==='load'&&firestoreQuotaCodes.has(cause?.code);
    const status=known?cause.status:503;
+   if(status===429)res.set({'Retry-After':'60'});
+   if(verifiedRead&&phase==='load'&&status>=500&&typeof activeRuntime?.dashboardFailure?.observe==='function'){
+    const run=()=>activeRuntime.dashboardFailure.observe().catch(()=>undefined);
+    if(schedule){let start!:()=>void;const gate=new Promise<void>(resolve=>{start=resolve;});try{if(schedule(gate.then(run)))start();}catch{/* No provider operation has started. */}}
+    else await run();
+   }
    if(!known)console.error('[dashboard:unavailable]',{phase,errorCode:quotaExceeded?'firestore/resource-exhausted':diagnosticErrorCodes.has(cause?.code)?cause.code:'unknown'});
    return res.status(status).json({error:{
     code:quotaExceeded?'DATA_SERVICE_QUOTA_EXCEEDED':known?cause.code:'DASHBOARD_UNAVAILABLE',
-    message:quotaExceeded?'No se pueden cargar los datos en este momento. Inténtelo más tarde.':known&&cause.status===401?'Inicia sesión para continuar.':known&&cause.status===403?'Verifica tu sesión y permisos antes de continuar.':known&&cause.status===409?'El registro ha cambiado o necesita revisión. Actualiza la vista.':'No se pudo completar la operación. Revisa el estado antes de reintentar.',
+    message:status===429?'Bitte versuchen Sie es in einer Minute erneut.':quotaExceeded?'No se pueden cargar los datos en este momento. Inténtelo más tarde.':known&&cause.status===401?'Inicia sesión para continuar.':known&&cause.status===403?'Verifica tu sesión y permisos antes de continuar.':known&&cause.status===409?'El registro ha cambiado o necesita revisión. Actualiza la vista.':'No se pudo completar la operación. Revisa el estado antes de reintentar.',
     fields:known&&cause instanceof DashboardError?cause.fields:{},
    }});
   }

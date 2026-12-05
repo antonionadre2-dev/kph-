@@ -5,7 +5,9 @@ import {DASHBOARD_COLLECTIONS as C,type DashboardStore} from './dashboard-store.
 import {DashboardError,canonicalHash,clone,uidId,only,text,locale,propertyInput,quoteInput,selectionQuote,isoStart,bookingDTO,cents,refundableAllowance} from './dashboard-domain.ts';
 import {BOOKING_TERMS_VERSION} from '../src/booking/terms.ts';
 import {createTermsAcceptance} from '../src/legal/terms-registry.ts';
-import {fullPaymentDeadline} from '../src/booking/paymentDeadline.ts';
+import {paymentDeadlineSnapshot} from '../src/booking/paymentDeadline.ts';
+import {urgentPaymentOwnerJob} from './booking-urgent-payment.ts';
+import {paymentReminderPreparationJob} from './booking-reminders.ts';
 import {monthlyBillingPeriod,usesFullPrepayment} from '../src/booking/fullPrepayment.ts';
 import {bookingAreaReview} from '../src/booking/serviceArea.ts';
 import {bookingAppointmentStart,notificationForBooking,selectedEmailSnapshot} from './customer-notifications.ts';
@@ -14,8 +16,10 @@ import {catalogs} from '../integrations/email-collection/index.mjs';
 import {mailRetryBlock} from './booking-mail-safety.ts';
 import {contactEnquiryDTO} from './dashboard-contact.ts';
 import {dashboardOnboarding} from './dashboard-onboarding.ts';
-import type {DashboardOnboarding,ContactEnquiry} from '../src/dashboard/types.ts';
-import {loadCustomerDashboard,type CustomerDashboardLoadOptions} from './dashboard-customer-load.ts';
+import type {DashboardOnboarding,ContactEnquiry,AuditEvent} from '../src/dashboard/types.ts';
+import {loadCustomerDashboard,dashboardMapLimit,type CustomerDashboardLoadOptions} from './dashboard-customer-load.ts';
+import {buildDashboardAlerts} from './dashboard-alerts.ts';
+import {mailDeliveryPresentation} from './booking-mail-delivery.ts';
 
 export interface DashboardActor{uid:string;email:string;name:string;verified:boolean;admin:boolean;locale?:string;onboardingRegistrationEligible?:boolean}
 export function createDashboardService({store,bookingService,bookingStore,origin,mode,paymentReady,emailReady,emailReplies,allowedCheckoutOrigins=[],validateAppointment,validatePropertyLocality,clock=Date.now,invoicesEnabled=false,onInvoiceConfirmed}:{store:DashboardStore;bookingService:any;bookingStore:any;origin:string;mode:string;paymentReady:boolean;emailReady:boolean;emailReplies:boolean;allowedCheckoutOrigins:string[];validateAppointment:any;validatePropertyLocality?:(postalCode:string,city:string)=>Promise<void>;clock?:()=>number;invoicesEnabled?:boolean;onInvoiceConfirmed?:(id:string,revision:number)=>Promise<unknown>}){
@@ -23,10 +27,10 @@ export function createDashboardService({store,bookingService,bookingStore,origin
  const capabilities={allowedCheckoutOrigins,emailReady,paymentReady,messages:true,emailReplies,payments:paymentReady,refunds:paymentReady,invoices:invoicesEnabled};
  const own=(row:any,actor:DashboardActor,field='ownerUid')=>{if(!row||(!actor.admin&&row[field]!==actor.uid))throw new DashboardError('NOT_FOUND',404);return row;};
  const rev=(row:any,expected:number)=>{if(row.revision!==expected)throw new DashboardError('REVISION_CONFLICT',409);};
- const audit=(tx:any,actor:DashboardActor,record:any,action:string,extra:any={})=>{const id=uidId();tx.create(C.audit,id,{id,bookingId:record.bookingId,ownerUid:record.ownerUid||null,action,actor:actor.uid,createdAt:new Date(clock()).toISOString(),isTest:record.isTest===true||record.mode==='test'||record.dashboard?.isTest===true,revision:record.revision,quoteRevision:record.quoteRevision,termsVersion:record.termsVersion,appointmentStart:bookingAppointmentStart(record),confirmedTotalCents:record.dashboard?.confirmedPrice?.totalCents??record.payment?.totalDueCents??null,...(record.dashboard?.proposal?{proposal:clone(record.dashboard.proposal)}:{}),...extra});};
- const mail=(tx:any,record:any,kind:string,template:string,event:string,id?:string,extra:any={})=>{
+ const audit=(tx:any,actor:DashboardActor,record:any,action:string,extra:any={})=>{const id=uidId();tx.create(C.audit,id,{id,bookingId:record.bookingId,ownerUid:record.ownerUid||null,action,actor:actor.uid,actorName:actor.name?.trim().slice(0,120)||'Kraken',createdAt:new Date(clock()).toISOString(),isTest:record.isTest===true||record.mode==='test'||record.dashboard?.isTest===true,revision:record.revision,quoteRevision:record.quoteRevision,termsVersion:record.termsVersion,appointmentStart:bookingAppointmentStart(record),confirmedTotalCents:record.dashboard?.confirmedPrice?.totalCents??record.payment?.totalDueCents??null,...(record.dashboard?.proposal?{proposal:clone(record.dashboard.proposal)}:{}),...extra});};
+ const mail=(tx:any,record:any,kind:string,template:string,event:string,id?:string,extra:any={},actorName?:string)=>{
   const jobId=id||`${record.bookingId}:${template}:${digest(event).slice(0,24)}`;
-  tx.set(C.mail,digest(jobId),{id:jobId,bookingId:record.bookingId,kind,status:'queued',createdAt:clock(),dueAt:clock(),notification:notificationForBooking(record,template,event,extra)});return jobId;
+  tx.set(C.mail,digest(jobId),{id:jobId,bookingId:record.bookingId,kind,status:'queued',createdAt:clock(),dueAt:clock(),...(actorName?{actorName:actorName.trim().slice(0,120)}:{}),notification:notificationForBooking(record,template,event,extra)});return jobId;
  };
  const unpaid=(r:any)=>{if(r.checkout||r.payment.amountPaidCents>0||r.payment.refundedCents>0||r.dashboard?.refundRequest&&['queued','processing','unknown'].includes(r.dashboard.refundRequest.status)||['cancelled','completed','in_progress'].includes(r.status))throw new DashboardError('BOOKING_LOCKED',409);};
  function confirm(tx:any,actor:DashboardActor,r:any,proposal:any){
@@ -36,20 +40,23 @@ export function createDashboardService({store,bookingService,bookingStore,origin
    if(!proposal.billingPeriod||total%proposal.billingPeriod.visits!==0)throw new DashboardError('BILLING_PERIOD_REQUIRED');
    try{period=monthlyBillingPeriod(proposal.billingPeriod,total/proposal.billingPeriod.visits,start.date);}catch{throw new DashboardError('BILLING_PERIOD_REQUIRED');}
   }else if(proposal.billingPeriod!==undefined)throw new DashboardError('INVALID_BILLING_PERIOD');
-  const due=new Date(fullPaymentDeadline(clock(),start.at)).toISOString();
+  const confirmedAt=clock(),deadline=paymentDeadlineSnapshot(confirmedAt,start.at,r.termsVersion),due=deadline.paymentDueAt;
+  const urgent=deadline.immediatePayment?`${r.bookingId}:urgent-payment-owner:${r.revision+1}`:null;
   const price={totalCents:total,currency:'CHF',pricingVersion:r.quote.pricingVersion};
   const unchangedTariff=!r.quote.manualReviewReasons.length&&r.quote.totalCents!==null&&total===r.quote.totalCents*(period?.visits||1);
   const approvedQuote=unchangedTariff?r.quote:{...r.quote,fromPriceCents:undefined,totalCents:total,totalPayableCents:total,minimumChargeCents:total,manualReviewReasons:[],lines:[{id:'approved-manual-quote',label:r.dashboard?.scopeSnapshot?.notes||'',labelKey:'approvedManualQuote',quantity:1,unit:'package',unitPriceCents:total,totalCents:total}],subtotalCents:total,priceType:'fixed'};
-  const next={...r,...(invoicesEnabled?{invoiceDocumentPending:true}:{}),originalQuote:r.originalQuote||r.quote,quote:approvedQuote,quoteRevision:r.quoteRevision+(unchangedTariff?0:1),status:'confirmed',confirmedAt:clock(),confirmedBy:actor.uid,priceApprovedAt:clock(),priceApprovedBy:actor.uid,revision:r.revision+1,
+  const next={...r,...(invoicesEnabled?{invoiceDocumentPending:true}:{}),originalQuote:r.originalQuote||r.quote,quote:approvedQuote,quoteRevision:r.quoteRevision+(unchangedTariff?0:1),status:'confirmed',confirmedAt,confirmedBy:actor.uid,priceApprovedAt:confirmedAt,priceApprovedBy:actor.uid,revision:r.revision+1,
    scheduling:{status:'confirmed',date:start.date,time:start.time,timeZone:'Europe/Zurich'},
-   payment:{...r.payment,status:'awaiting_payment',totalDueCents:total,initialChargeCents:total,amountDueNowCents:total,outstandingCents:total,paymentDueAt:due,checkoutAvailableUntil:start.start,...(period?{billingPeriod:{...period,confirmedAt:clock(),confirmedBy:actor.uid}}:{})},
-   dashboard:{...r.dashboard,confirmedPrice:price,requiresCustomerAcceptance:false,proposal:null,paymentReadyJobId:`${r.bookingId}:payment-ready:${r.revision+1}`,reminderJobId:Date.parse(due)-86400000>clock()?`${r.bookingId}:payment-reminder:${r.revision+1}`:null,acceptedProposalAt:r.dashboard?.requiresCustomerAcceptance?clock():r.dashboard?.acceptedProposalAt},
+   payment:{...r.payment,status:'awaiting_payment',totalDueCents:total,initialChargeCents:total,amountDueNowCents:total,outstandingCents:total,...deadline,...(deadline.deadlineRule?{urgentOwnerAlertJobId:urgent}:{}),checkoutAvailableUntil:start.start,...(period?{billingPeriod:{...period,confirmedAt,confirmedBy:actor.uid}}:{})},
+   dashboard:{...r.dashboard,confirmedPrice:price,requiresCustomerAcceptance:false,proposal:null,paymentReadyJobId:`${r.bookingId}:payment-ready:${r.revision+1}`,reminderJobId:Date.parse(due)-86400000>=confirmedAt?`${r.bookingId}:payment-reminder:${r.revision+1}`:null,acceptedProposalAt:r.dashboard?.requiresCustomerAcceptance?clock():r.dashboard?.acceptedProposalAt},
    ...(r.coverageReview==='outside'?{coverageReviewedAt:clock(),coverageReviewedBy:actor.uid}:{})};
   mail(tx,next,'payment_ready','payment_requested',`${r.bookingId}:availability:${next.revision}`,`${r.bookingId}:payment-ready:${next.revision}`,{paymentDueAt:due});
+  const ownerJob=urgentPaymentOwnerJob(next,confirmedAt);if(ownerJob)tx.set(C.mail,digest(ownerJob.id),ownerJob);
   const at=Date.parse(due)-86400000;
-  if(at>clock()){
+  if(at>=confirmedAt){
    const jobId=`${r.bookingId}:payment-reminder:${next.revision}`;
-   tx.set(C.mail,digest(jobId),{id:jobId,bookingId:r.bookingId,kind:'payment_reminder',status:'queued',dueAt:at,paymentDueAt:due,notification:notificationForBooking(next,'payment_requested',jobId,{paymentDueAt:due,paymentReminder:true})});
+   const reminder={id:jobId,bookingId:r.bookingId,kind:'payment_reminder',status:'queued',dueAt:at,paymentDueAt:due,notification:notificationForBooking(next,'payment_requested',jobId,{paymentDueAt:due,paymentReminder:true})};
+   tx.set(C.mail,digest(jobId),reminder);const preparation=paymentReminderPreparationJob(reminder,confirmedAt);if(preparation)tx.set(C.mail,digest(preparation.id),preparation);
   }
   return next;
  }
@@ -72,18 +79,33 @@ export function createDashboardService({store,bookingService,bookingStore,origin
    for(const r of permitted){const id=r.ownerUid||`guest:${canonicalHash(r.customer.email).slice(0,24)}`;if(!customers.has(id))customers.set(id,{id,name:r.customer.name,email:r.customer.email,phone:r.customer.phone,locale:r.dashboard?.locale||r.language,isTest:r.isTest===true||r.mode==='test'||r.dashboard?.isTest===true});}
    if(!actor.admin)customers.set(actor.uid,{id:actor.uid,name:profile?.name||actor.name,email:actor.email,phone:profile?.phone||'',locale:profile?.locale||actor.locale||'de',isTest:mode==='test'});
    const shownMessages=[];
-   const deliveryFor=(status:string)=>status==='sent'?'sent':['delivery_unknown','schedule_unknown','cancel_unknown'].includes(status)?'unknown':['failed','cancelled'].includes(status)?'failed':'queued';
-   for(const m of messages.filter((m:any)=>ids.has(m.bookingId))){let delivery=m.delivery;if(m.mailJobId){const job=await bookingStore.getMail(m.mailJobId);delivery=deliveryFor(job?.status);}shownMessages.push({...m,delivery,mailJobId:undefined,ownerUid:undefined});}
-   if(typeof bookingStore.listMailForBooking==='function')for(const r of permitted){
-    const linked=new Set(messages.filter((m:any)=>m.bookingId===r.bookingId).map((m:any)=>m.mailJobId));
-    for(const job of await bookingStore.listMailForBooking(r.bookingId))if(!linked.has(job.id)){
-     const selected=job.notification?.languageSnapshot?.language||r.language,template=job.notification?.templateId;
-     const title=(catalogs as any)[selected]?.[template]?.title;if(!title)continue;
-     shownMessages.push({id:`mail:${job.id}`,bookingId:r.bookingId,author:'system',text:title,createdAt:new Date(job.createdAt||job.preparedAt||(job.kind==='request'?r.createdAt:r.confirmedAt)||r.createdAt).toISOString(),delivery:deliveryFor(job.status),locale:selected});
+   const mailRows=typeof store.adminMailForBookings==='function'?await store.adminMailForBookings([...ids] as string[]):(await dashboardMapLimit(permitted,record=>bookingStore.listMailForBooking(record.bookingId))).flat();
+   if(mailRows.length>500)throw new DashboardError('DATASET_LIMIT_REACHED',503);
+   const jobs=new Map<string,any>();for(const job of mailRows)if(ids.has(job.bookingId)&&typeof job.id==='string')jobs.set(job.id,job);
+   const missing=[...new Set<string>([...messages.filter((m:any)=>ids.has(m.bookingId)&&typeof m.mailJobId==='string').map((m:any)=>m.mailJobId),...permitted.map((record:any)=>record.dashboard?.paymentReadyJobId).filter((id:any)=>typeof id==='string')].filter((id:string)=>!jobs.has(id)))];
+   const extra:any[]=typeof store.adminMailJobs==='function'?await store.adminMailJobs(missing):await dashboardMapLimit(missing,id=>bookingStore.getMail(id));
+   for(const job of extra)if(job&&ids.has(job.bookingId)&&typeof job.id==='string')jobs.set(job.id,job);
+   const linked=new Set(messages.filter((m:any)=>ids.has(m.bookingId)).map((m:any)=>m.mailJobId));
+   for(const m of messages.filter((m:any)=>ids.has(m.bookingId))){const job=jobs.get(m.mailJobId);shownMessages.push({id:m.id,bookingId:m.bookingId,author:m.author,text:m.text,createdAt:m.createdAt,locale:m.locale,delivery:m.mailJobId?(job?.bookingId===m.bookingId?mailDeliveryPresentation(job):'unknown'):m.delivery});}
+   const stamp=(value:any)=>{const at=typeof value==='number'?value:typeof value==='string'?Date.parse(value):NaN;return Number.isFinite(at)?new Date(at).toISOString():'';};
+   const recordById=new Map<string,any>(permitted.map((record:any)=>[record.bookingId,record]));
+   const shownEvents:AuditEvent[]=events.filter((event:any)=>ids.has(event.bookingId)).map((event:any)=>{
+    const name=(typeof event.actorName==='string'?event.actorName.trim():'')||customers.get(event.actor)?.name||(event.actor===actor.uid?actor.name:'')||(event.actor==='customer'?recordById.get(event.bookingId)?.customer?.name:'')||'Kraken';
+    return{id:event.id,bookingId:event.bookingId,action:event.action,createdAt:event.createdAt,actor:event.actor,actorName:name===event.actor?'Kraken':String(name).slice(0,120),isTest:event.isTest===true};
+   });
+   for(const job of jobs.values()){
+    const record=recordById.get(job.bookingId);if(!record)continue;
+    const selected=job.notification?.languageSnapshot?.language||record.language,template=job.notification?.templateId,delivery=mailDeliveryPresentation(job),createdAt=stamp(job.delivery?.at)||stamp(job.sentAt)||stamp(job.createdAt)||stamp(job.preparedAt);
+    if(!linked.has(job.id)&&job.audience!=='owner'){
+     const title=(catalogs as any)[selected]?.[template]?.title;
+     if(title)shownMessages.push({id:`mail:${job.id}`,bookingId:job.bookingId,author:'system',text:title,createdAt,delivery,locale:selected});
     }
+    shownEvents.push({id:`mail:${job.id}`,bookingId:job.bookingId,action:'mail_delivery',mailType:job.kind==='notification'?template||job.kind:job.kind||template||'notification',createdAt,actor:'system',actorName:typeof job.actorName==='string'&&job.actorName.trim()?job.actorName.trim().slice(0,120):'Kraken',isTest:record.isTest===true||record.mode==='test'||record.dashboard?.isTest===true,delivery});
    }
    const accountPreferences:{onboarding?:DashboardOnboarding;contactEnquiries?:ContactEnquiry[]}=actor.admin?{contactEnquiries:contacts.map(contactEnquiryDTO).filter((row):row is NonNullable<typeof row>=>row!==null).sort((a,b)=>(b.createdAt||'').localeCompare(a.createdAt||''))}:{onboarding:dashboardOnboarding(profile?.onboarding)};
-   return{session:{uid:actor.uid,role:actor.admin?'admin':'customer',name:profile?.name||actor.name,email:actor.email,locale:profile?.locale||actor.locale||'de'},customers:[...customers.values()],properties:properties.filter((p:any)=>actor.admin||p.ownerId===actor.uid).map((p:any)=>({...p,city:normalizeLocalityLabel(p.city||'')})),bookings:permitted.map(bookingDTO),messages:shownMessages,audit:events.filter((e:any)=>ids.has(e.bookingId)),capabilities,...accountPreferences};
+   const bookings=permitted.map(bookingDTO);
+   const adminAlerts=buildDashboardAlerts(bookings,{now:clock(),mode:mode==='test'?'test':'live'}).map(alert=>{const record=recordById.get(alert.bookingId),current=jobs.get(record?.dashboard?.paymentReadyJobId),unresolved=current&&['queued','sending','scheduled','scheduling','delivery_unknown','schedule_unknown','cancel_unknown'].includes(current.status);return{...alert,canResendPaymentLink:alert.canResendPaymentLink&&emailReady&&paymentReady&&!unresolved&&bookingService.canCheckout(record)};});
+   return{session:{uid:actor.uid,role:actor.admin?'admin':'customer',name:profile?.name||actor.name,email:actor.email,locale:profile?.locale||actor.locale||'de'},customers:[...customers.values()],properties:properties.filter((p:any)=>actor.admin||p.ownerId===actor.uid).map((p:any)=>({...p,city:normalizeLocalityLabel(p.city||'')})),bookings,messages:shownMessages,audit:shownEvents,adminAlerts,capabilities,...accountPreferences};
   },
   async property(actor:DashboardActor,key:string,input:any,id?:string,expected?:number,archive=false){
    const value=archive?null:propertyInput(input),propertyId=id||uidId();
@@ -183,6 +205,20 @@ export function createDashboardService({store,bookingService,bookingStore,origin
      if(!cents(amount)||amount<=0||amount>maximum||!r.payment.transactionId)throw new DashboardError('INVALID_REFUND_AMOUNT',409);
      next={...r,revision:r.revision+1,dashboard:{...r.dashboard,refundRequest:{id:effectId,status:'queued',amountCents:amount,maximumCents:maximum,reason,requestedAt:clock(),requestedBy:actor.uid}}};
      tx.create(C.effects,effectId,{id:effectId,kind:'refund',bookingId:id,ownerUid:r.ownerUid||null,actorUid:actor.uid,amountCents:amount,reason,status:'queued',createdAt:clock()});effect={kind:'refund',id:effectId,bookingId:id};
+    }else if(action.type==='resend_payment_link'){
+     only(action,['type']);
+     if(!emailReady)throw new DashboardError('EMAIL_UNAVAILABLE',503);
+     if(!paymentReady)throw new DashboardError('PAYMENT_UNAVAILABLE',503);
+     const b=bookingDTO(r);
+     if(r.mode!==mode||mode==='live'&&(r.isTest===true||r.dashboard?.isTest===true)||b.status!=='confirmed'||b.requiresCustomerAcceptance||!['awaiting_payment','failed'].includes(b.paymentStatus)||b.paidCents!==0||b.refundedCents!==0||b.refundStatus!=='none'||!cents(b.confirmedPrice?.totalCents)||!b.confirmedPrice?.totalCents||!bookingService.canCheckout(r))throw new DashboardError('PAYMENT_LINK_NOT_ALLOWED',409);
+     const previousId=r.dashboard?.paymentReadyJobId;
+     const [previous,suppressed]=await Promise.all([previousId?tx.get(C.mail,digest(previousId)):Promise.resolve(null),tx.get('kraken_booking_email_suppressions',digest(r.customer.email))]);
+     if(suppressed)throw new DashboardError('EMAIL_SUPPRESSED',409);
+     if(previous&&['queued','sending','scheduled','scheduling','delivery_unknown','schedule_unknown','cancel_unknown'].includes(previous.status))throw new DashboardError('PAYMENT_LINK_ALREADY_PENDING',409);
+     const jobId=`${id}:payment-ready:resend:${r.revision+1}:${digest(key).slice(0,16)}`;
+     next={...r,revision:r.revision+1,dashboard:{...r.dashboard,paymentReadyJobId:jobId}};
+     mail(tx,next,'payment_ready','payment_requested',jobId,jobId,{paymentDueAt:r.payment.paymentDueAt},actor.name);
+     effect={kind:'mail',bookingId:id,jobId};
     }else if(action.type==='retry_message'){
      only(action,['type','messageId']);const messageId=text(action.messageId,240,1),system=messageId.startsWith('mail:');const m=system?{mailJobId:messageId.slice(5),bookingId:id}:await tx.get(C.messages,messageId);if(!m||m.bookingId!==id||!m.mailJobId)throw new DashboardError('MESSAGE_DELIVERY_UNAVAILABLE',409);
      const job=await tx.get(C.mail,digest(m.mailJobId)),suppressed=await tx.get('kraken_booking_email_suppressions',digest(r.customer.email));if(!job||job.bookingId!==id)throw new DashboardError('NOT_FOUND',404);const block=mailRetryBlock(job,r,Boolean(suppressed));if(block)throw new DashboardError(block,409);

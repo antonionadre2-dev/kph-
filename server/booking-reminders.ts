@@ -2,6 +2,15 @@ import crypto from 'node:crypto';
 import {usesFullPrepayment} from '../src/booking/fullPrepayment.ts';
 import {bookingEmailLinks,prepareCustomerEnvelope} from './customer-notifications.ts';
 
+/** The existing sending adapter deliberately accepts only the next72h. A separate
+ * durable job wakes the scheduler early; the actual reminder keeps its exact date/key. */
+export const PAYMENT_REMINDER_SCHEDULING_WINDOW_MS = 72 * 3_600_000;
+export function paymentReminderPreparationJob(reminder:any,now:number) {
+  if(reminder.kind!=='payment_reminder'||!Number.isFinite(reminder.dueAt)||reminder.dueAt<=now+PAYMENT_REMINDER_SCHEDULING_WINDOW_MS)return null;
+  return {id:`${reminder.id}:prepare`,bookingId:reminder.bookingId,kind:'payment_reminder_prepare',status:'queued',
+    dueAt:reminder.dueAt-PAYMENT_REMINDER_SCHEDULING_WINDOW_MS,createdAt:now,paymentReminderJobId:reminder.id,paymentDueAt:reminder.paymentDueAt};
+}
+
 /** Scheduling is an email-provider operation, never a payment or marketing operation. */
 export function createBookingReminders({store,sendEmail,origin,token,eligible,clock=Date.now}:any) {
   let readiness:Promise<boolean>|undefined;
@@ -43,6 +52,7 @@ export function createBookingReminders({store,sendEmail,origin,token,eligible,cl
     if(!jobs.length)return;
     for(const job of jobs){
       if(job.status!=='queued'||job.scheduleRejectedAt)continue;
+      if(job.dueAt>clock()+PAYMENT_REMINDER_SCHEDULING_WINDOW_MS){await note(bookingId,'queued',job.dueAt);continue;}
       if(!await ready()){await note(bookingId,'unavailable',job.dueAt);continue;}
       const attempt=crypto.randomUUID();
       const claimed=await update(job.id,(current:any)=>current?.status==='queued'&&current.dueAt>clock()&&!current.cancelRequestedAt?{...current,status:'scheduling',scheduleAttempt:attempt,leaseUntil:clock()+60000,attempts:(current.attempts||0)+1}:current);

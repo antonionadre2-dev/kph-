@@ -17,7 +17,20 @@ export function createChatApplicationIntegration({env=process.env,getBookingRunt
   const maintenance=createChatMaintenanceRoutes({config:chat.config,env,
    claimInvocation:async(nonce,now)=>{const runtime=await chat.getRuntime();return claimChatTestRunnerInvocation(runtime.db,runtime.config,nonce,now);},
    finishInvocation:async(nonce,summary,now)=>{const runtime=await chat.getRuntime();return finishChatTestRunnerInvocation(runtime.db,runtime.config,nonce,summary,now);},
-   runEmail:mail.enabled?()=>mail.runDue():undefined,
+   runEmail:mail.enabled||env.BOOKING_PHASE1_MAINTENANCE_ENABLED==='true'?async()=>{
+    try{if(mail.enabled)await mail.runDue();}
+    finally{
+     // Chat delivery failures must not starve payment reminders. Either failure
+     // still propagates to the existing signed invocation ledger as failed.
+     if(env.BOOKING_PHASE1_MAINTENANCE_ENABLED==='true'){
+      const runtime=await getBookingRuntime();
+      if(!runtime.service)throw Error('BOOKING_MAINTENANCE_NOT_CONFIGURED');
+      // Prepare distant reminders before the provider's 72-hour scheduling window.
+      // The same signed, replay-protected ten-minute runner owns this handoff.
+      await runtime.service.runDue({limit:6,deadlineAt:performance.now()+22000});
+     }
+    }
+   }:undefined,
    runWhatsApp:whatsapp.enabled?()=>whatsapp.runDue():undefined,
    runMedia:env.KRAKEN_CHAT_MEDIA_ENABLED==='true'?async()=>{const runtime=await chat.getRuntime();if(!runtime.media)throw Error('CHAT_MEDIA_NOT_CONFIGURED');const result=await runtime.media.maintenance({limit:100,...(runtime.mode==='live'?{budgetMs:30000}:{} )});if(result.failed)throw Error('CHAT_MEDIA_CLEANUP_INCOMPLETE');return result;}:undefined,
   });

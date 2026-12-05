@@ -72,16 +72,18 @@ test('confirm requires same origin, capture, explicit availability, current revi
  for(const expiry of [now-1,now+8*86400000])assert.equal((await invoke(f.handler,path,{method:'POST',body:{...body,holdExpiresAt:new Date(expiry).toISOString()}})).body.code,'INVALID_HOLD');
  assert.equal((await f.db.store.get(f.booking.bookingId)).scheduling.status,'requested');assert.equal(f.sent.length,0);
 });
-test('operator approval changes the real store and canCheckout, queues one approved personal payment email, and never opens a gateway',async()=>{
+test('operator approval sends one payment email plus the due-now24h reminder, never duplicates either and never opens a gateway',async()=>{
  const f=await fixture(),path=`${base}/${f.booking.bookingId}/confirm`,body={expectedRevision:1,availabilityChecked:true,holdExpiresAt:new Date(now+3600000).toISOString()};
  const result=await invoke(f.handler,path,{method:'POST',body});assert.equal(result.statusCode,200);
  const record=await f.db.store.get(f.booking.bookingId);assert.equal(record.scheduling.status,'confirmed');assert.equal(record.confirmedBy,'verified-operator');assert.equal(result.body.booking.canCheckout,true);assert.equal(record.revision,2);
  assert.equal(record.quote.totalCents,f.booking.quote.totalCents);assert.equal(record.payment.amountDueNowCents,f.booking.payment.amountDueNowCents);assert.equal(record.payment.status,'awaiting_payment');assert.equal(f.gatewayCalls,0);
- assert.equal(f.sent.length,1);assert.equal(f.sent[0].to,input().customer.email);assert.match(f.sent[0].html,/<html[^>]*lang="es"/);
+ assert.equal(f.sent.length,2);assert.equal(f.sent[0].to,input().customer.email);assert.match(f.sent[0].html,/<html[^>]*lang="es"/);
  const job=(await f.db.store.listMailForBooking(record.bookingId)).find(j=>j.kind==='payment_ready');assert.equal(job.notification.templateId,'payment_requested');assert.equal(job.status,'sent');assert.equal(job.prepared.idempotencyKey,`kraken-booking:${job.id}`);
  assert.equal(job.notification.renderData.pricing.totalRappen,record.quote.totalCents);assert.equal(job.notification.renderData.pricing.transactionRappen,record.payment.amountDueNowCents);
+ const reminder=(await f.db.store.listMailForBooking(record.bookingId)).find(j=>j.kind==='payment_reminder');assert.equal(reminder.dueAt,record.confirmedAt);assert.equal(reminder.status,'sent');
+ assert.deepEqual(new Set(f.sent.map(message=>message.idempotencyKey)),new Set([`kraken-booking:${job.id}`,`kraken-booking:${reminder.id}`]));
  assert.ok(f.sent[0].text.includes(record.reference));assert.ok(f.sent[0].text.includes('#access='));
- assert.equal((await invoke(f.handler,path,{method:'POST',body})).statusCode,409);assert.equal(f.sent.length,1);
+ assert.equal((await invoke(f.handler,path,{method:'POST',body})).statusCode,409);assert.equal(f.sent.length,2);
  assert.doesNotMatch(JSON.stringify(result.body),/publicToken|#access=|prepared|<html|synthetic-mail-accepted/);
 });
 test('current terms operator confirmation needs no browser hold and emails the same server-owned capped deadline',async()=>{
@@ -89,10 +91,10 @@ test('current terms operator confirmation needs no browser hold and emails the s
  const result=await invoke(f.handler,path,{method:'POST',body:{expectedRevision:1,availabilityChecked:true}});
  assert.equal(result.statusCode,200);
  const record=await f.db.store.get(f.booking.bookingId);
- assert.equal(record.payment.paymentDueAt,'2026-11-26T10:00:00.000Z');
+ assert.equal(record.payment.paymentDueAt,'2026-11-27T10:00:00.000Z');
  assert.equal(record.payment.checkoutAvailableUntil,'2026-11-28T09:00:00.000Z');
  assert.equal(record.confirmedAt,now);assert.equal(f.gatewayCalls,0);
- assert.equal(f.sent.length,1);assert.match(f.sent[0].text,/26 de noviembre de 2026.*11:00/);
+ assert.equal(f.sent.length,2);assert.match(f.sent[0].text,/27 de noviembre de 2026.*11:00/);
  assert.equal(result.body.booking.payment.paymentDueAt,record.payment.paymentDueAt);
 });
 test('operator lookup uses exact reference in POST body and unavailable mail/payment cannot imply approval',async()=>{

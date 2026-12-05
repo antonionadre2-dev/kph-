@@ -64,8 +64,29 @@ test('a real account distinguishes genuine TEST documents and only enables the o
 test('owner cash totals never mix TEST receipts into real revenue',()=>{
  const paid={...live,status:'paid',canCheckout:false,paymentProof:{transactionId:'live-proof',amountCents:live.totalCents,verifiedAt:null}};
  const synthetic={...paid,id:'synthetic-invoice',test:true,number:'TEST-R-2026-0002',totalCents:90000,lines:paid.lines.map(line=>({...line,unitCents:90000,totalCents:90000})),paymentProof:{transactionId:'test-proof',amountCents:90000,verifiedAt:null}};
- const html=render(paid,{actor:owner,invoices:[paid,synthetic],initialInvoiceId:undefined});
+ const cashSummary={version:1,month:'2026-11',basis:'issued_at',currency:'CHF',mode:'live',generatedAt:'2026-12-05T10:00:00Z',invoiceIds:[paid.id],totals:{receivedCents:45000,pendingCents:0,overdueCents:0,refundedCents:0},excludedTest:1,excludedReview:0};
+ const html=render(paid,{actor:owner,invoices:[paid,synthetic],cashSummary,initialInvoiceId:undefined});
  const stats=html.slice(html.indexOf('iv-stat-grid'),html.indexOf('iv-filter-bar'));
  assert.ok(stats.includes('450'));assert.ok(!stats.includes('900'));assert.ok(!stats.includes('1.350'));assert.ok(!stats.includes('1,350'));
  assert.ok(html.includes(invoicePanelText('es','realTotals')));assert.ok(html.includes(synthetic.number));
+});
+
+test('account cash never invents financial totals from client invoice rows without server summary',()=>{const html=render(live,{actor:owner,initialInvoiceId:undefined});assert.ok(!html.includes('iv-stat-grid'));});
+
+
+test('loading invoices show a stable skeleton rather than a visible loading sentence',()=>{
+ const html=render(live,{loading:true});assert.match(html,/iv-loading-skeleton/);assert.match(html,/iv-skeleton-totals/);assert.equal((html.match(/class="iv-skeleton-row"/g)||[]).length,5);
+});
+
+
+test('cash note follows the authoritative server mode in all six languages without inferring financial mode or totals from rows',async()=>{
+ const {phase1InvoiceText}=await import('../components/account/phase1-invoice-copy.ts');
+ const synthetic={...live,test:true,number:'TEST-R-2026-0001',totalCents:90000};
+ const cashSummary={version:1,month:'2026-12',basis:'issued_at',currency:'CHF',mode:'test',generatedAt:'2026-12-05T12:00:00Z',invoiceIds:[synthetic.id],totals:{receivedCents:56000,pendingCents:112000,overdueCents:56000,refundedCents:0},excludedTest:0,excludedReview:0};
+ for(const locale of ['de','en','es','pt','it','fr']){
+  const html=render(synthetic,{actor:owner,invoices:[synthetic],cashSummary,locale,initialInvoiceId:undefined});
+  assert.ok(html.includes(phase1InvoiceText(locale,'testTotals')));assert.ok(!html.includes(invoicePanelText(locale,'realTotals')));
+  const liveHtml=render(synthetic,{actor:owner,invoices:[synthetic],cashSummary:{...cashSummary,mode:'live'},locale,initialInvoiceId:undefined});
+  assert.ok(liveHtml.includes(invoicePanelText(locale,'realTotals')));assert.ok(!liveHtml.includes(phase1InvoiceText(locale,'testTotals')));
+ }
 });

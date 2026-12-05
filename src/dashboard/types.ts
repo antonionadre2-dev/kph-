@@ -34,12 +34,18 @@ export interface Booking {
   billingPeriod?: { start: string; end: string; visits: number };
   /** Server-evaluated v3 entitlement after existing reservations; null means no authorized amount. */
   refundableAllowanceCents?: number | null;
+  /** Original persisted deadline. Reading the dashboard never recalculates it. */
+  paymentDueAt?: string | null;
+  immediatePayment?: boolean;
+  paymentDeadlineRule?: string;
 }
 export interface ThreadMessage {
   id: string; bookingId: string; author: 'customer' | 'admin' | 'system'; text: string;
-  createdAt: string; delivery: 'draft' | 'queued' | 'sent' | 'failed' | 'unknown' | 'demo'; locale: Locale;
+  createdAt: string; delivery: 'draft' | 'queued' | 'sent' | 'delivered' | 'bounced' | 'failed' | 'unknown' | 'demo'; locale: Locale;
 }
-export interface AuditEvent { id: string; bookingId: string; action: string; createdAt: string; actor: string; isTest: boolean }
+export interface AuditEvent { id: string; bookingId: string; action: string; createdAt: string; actor: string; actorName?:string; isTest: boolean; delivery?:ThreadMessage['delivery']; mailType?:string }
+/** Urgency is evaluated by the server, including environment and payment eligibility. */
+export interface AdminAlert {id:string;kind:'unpaid_service_48h'|'unconfirmed_request_72h';bookingId:string;reference:string;appointmentStart:string;canResendPaymentLink:boolean}
 /** Read-only contact inbox. The private API includes it only for authorized staff. */
 export interface ContactEnquiry {
   id: string; reference: string | null; name: string; email: string; phone: string;
@@ -52,6 +58,7 @@ export interface ContactEnquiry {
 export interface DashboardData {
   session: Session; customers: Customer[]; properties: Property[]; bookings: Booking[];
   messages: ThreadMessage[]; audit: AuditEvent[];
+  adminAlerts?:AdminAlert[];
   contactEnquiries?: ContactEnquiry[];
   onboarding?: DashboardOnboarding;
   capabilities?: { allowedCheckoutOrigins: string[]; emailReady?: boolean; paymentReady?: boolean; messages?: boolean; emailReplies?: boolean; payments?: boolean; refunds?: boolean; invoices?: boolean };
@@ -71,6 +78,7 @@ export type AdminAction =
   | { type: 'start' }
   | { type: 'complete'; actualHours: number; note: string }
   | { type: 'request_refund'; amountCents: number; reason: string }
+  | { type: 'resend_payment_link' }
   | { type: 'retry_message'; messageId: string };
 export interface Checkout { url: string | null; isTest: boolean; message: string }
 export interface Gateway {

@@ -103,7 +103,7 @@ function validateSource(source: BookingInvoiceDocumentSource, locale: Locale): v
   if(proof&&(typeof proof.transactionId!=='string'||!printable(proof.transactionId).trim()||proof.amountCents!==invoice.totalCents
     ||proof.verifiedAt!==null&&(typeof proof.verifiedAt!=='string'||!Number.isFinite(Date.parse(proof.verifiedAt)))))return fail('INVOICE_DOCUMENT_INVALID_SOURCE');
   if(!Number.isSafeInteger(invoice.refundedCents)||invoice.refundedCents<0||invoice.refundedCents>invoice.totalCents)return fail('INVOICE_DOCUMENT_INVALID_SOURCE');
-  if(invoice.payment&&(proof||invoice.payment.source!=='owner_manual'||!['bank_transfer','qr_bill'].includes(invoice.payment.method)
+  if(invoice.payment&&(proof||invoice.payment.source!=='owner_manual'||!['bank_transfer','qr_bill','cash','twint_direct'].includes(invoice.payment.method)
     ||invoice.payment.amountCents!==invoice.totalCents||typeof invoice.payment.id!=='string'||!printable(invoice.payment.id).trim()
     ||typeof invoice.payment.paidAt!=='string'||!Number.isFinite(Date.parse(invoice.payment.paidAt))))return fail('INVOICE_DOCUMENT_INVALID_SOURCE');
   const issuance=source.issuanceSnapshot;
@@ -111,7 +111,7 @@ function validateSource(source: BookingInvoiceDocumentSource, locale: Locale): v
     ||!Number.isSafeInteger(issuance.refundedCents)||issuance.refundedCents<0||issuance.refundedCents>invoice.totalCents
     ||issuance.paymentProof&&(typeof issuance.paymentProof.transactionId!=='string'||!issuance.paymentProof.transactionId
       ||issuance.paymentProof.amountCents!==invoice.totalCents||issuance.paymentProof.verifiedAt!==null&&!Number.isFinite(Date.parse(issuance.paymentProof.verifiedAt)))))return fail('INVOICE_DOCUMENT_INVALID_SOURCE');
-  if(issuance?.payment&&(issuance.payment.source!=='owner_manual'||!['bank_transfer','qr_bill'].includes(issuance.payment.method)
+  if(issuance?.payment&&(issuance.payment.source!=='owner_manual'||!['bank_transfer','qr_bill','cash','twint_direct'].includes(issuance.payment.method)
     ||issuance.payment.amountCents!==invoice.totalCents||!printable(issuance.payment.id).trim()||!Number.isFinite(Date.parse(issuance.payment.paidAt))))return fail('INVOICE_DOCUMENT_INVALID_SOURCE');
 }
 

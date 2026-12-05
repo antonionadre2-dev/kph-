@@ -20,6 +20,6 @@ export function serviceName(language, value) {
   const service = typeof value === 'object' && value !== null
     ? value.service === 'regular' && (value.cleaningKind === 'deep' || !value.cleaningKind && value.frequency === 'once') ? 'deep' : value.service
     : value;
-  const key = service === 'end' ? 'endOfTenancy' : service === 'window' ? 'windows' : service;
+  const key = service === 'end' || service === 'moveout' ? 'endOfTenancy' : service === 'window' ? 'windows' : service;
   return CANONICAL_SERVICE_NAMES[code][key] || genericServiceNames[code];
 }

@@ -1,9 +1,10 @@
-import type { BookingInvoice, BookingInvoicePaymentDetails } from './types';
+import type { BookingInvoice, BookingInvoicePaymentDetails, BookingInvoiceManualOptions, BookingInvoiceCashSummary, ManualPaymentMethod } from './types';
 import type { Locale } from '../../integrations/invoices-test/shared/invoice';
 
 export type BookingInvoiceIdentity = { uid: string; getIdToken(): Promise<string> };
 export class BookingInvoiceClientError extends Error { constructor(public code: string, public status = 0) { super(code); } }
 export type BookingInvoiceBankPaymentInput = { expectedRevision: number; amountCents: number; reference: string; paidDate: string; bankReceiptConfirmed: true; note: string };
+export type BookingInvoiceManualPaymentInput = { expectedRevision: number; amountCents: number; paidDate: string; method: ManualPaymentMethod; receiptConfirmed: true; note: string; reference?: string };
 const locales = ['de', 'en', 'es', 'pt', 'it', 'fr'];
 const statuses = ['open', 'overdue', 'paid', 'void', 'partially_refunded', 'refunded'];
 const text = (value: unknown, empty = false) => typeof value === 'string' && value.length <= 4000 && (empty || value.trim().length > 0);
@@ -55,7 +56,8 @@ export function checkedBookingInvoice(value: unknown): BookingInvoice {
   }
   if (!Number.isSafeInteger(total) || total !== invoice.totalCents) invalid();
   if (invoice.payment && (!text(invoice.payment.id) || invoice.payment.amountCents !== invoice.totalCents || !date(invoice.payment.paidAt)
-    || !['twint', 'card', 'bank_transfer', 'qr_bill'].includes(invoice.payment.method) || !['payrexx_signed', 'owner_manual'].includes(invoice.payment.source))) invalid();
+    || !['twint', 'card', 'bank_transfer', 'qr_bill', 'cash', 'twint_direct'].includes(invoice.payment.method) || !['payrexx_signed', 'owner_manual'].includes(invoice.payment.source))) invalid();
+  if (invoice.payment && (['cash','twint_direct'].includes(invoice.payment.method) && invoice.payment.source !== 'owner_manual' || invoice.payment.recordedBy !== undefined && (!text(invoice.payment.recordedBy) || invoice.payment.recordedBy.length > 160) || invoice.payment.recordedAt !== undefined && !date(invoice.payment.recordedAt))) invalid();
   if (invoice.paymentProof && (!text(invoice.paymentProof.transactionId) || !cents(invoice.paymentProof.amountCents) || invoice.paymentProof.amountCents <= 0
     || invoice.paymentProof.verifiedAt !== null && !date(invoice.paymentProof.verifiedAt))) invalid();
   if (['paid', 'partially_refunded', 'refunded'].includes(invoice.status) && !invoice.payment && !invoice.paymentProof) invalid();
@@ -63,6 +65,16 @@ export function checkedBookingInvoice(value: unknown): BookingInvoice {
   if (invoice.canCheckout && (invoice.payment || invoice.paymentProof || invoice.paymentReviewCode || !['open', 'overdue'].includes(invoice.status))) invalid();
   return invoice;
 }
+
+export function checkedCashSummary(value: unknown, month: string): BookingInvoiceCashSummary {
+  const v = value as BookingInvoiceCashSummary;
+  if (!v || v.version !== 1 || v.month !== month || v.basis !== 'issued_at' || v.currency !== 'CHF' || !['live','test'].includes(v.mode) || !date(v.generatedAt)
+    || !Array.isArray(v.invoiceIds) || v.invoiceIds.length > 500 || new Set(v.invoiceIds).size !== v.invoiceIds.length || v.invoiceIds.some(id => typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,160}$/.test(id))
+    || !v.totals || Object.keys(v.totals).sort().join(',') !== 'overdueCents,pendingCents,receivedCents,refundedCents' || Object.values(v.totals).some(amount => !Number.isSafeInteger(amount) || amount < 0 || amount > 50_000_000_000)
+    || v.totals.overdueCents > v.totals.pendingCents || !Number.isSafeInteger(v.excludedTest) || v.excludedTest < 0 || !Number.isSafeInteger(v.excludedReview) || v.excludedReview < 0) throw new BookingInvoiceClientError('INVALID_CASH_DATA',502);
+  return v;
+}
+const cashMonth = (month: string) => { if (!/^20\d{2}-(?:0[1-9]|1[0-2])$/.test(month)) throw new BookingInvoiceClientError('INVALID_CASH_MONTH',400); return month; };
 
 /** Existing Firebase identity and host CSRF policy only. No invoice or payment is created by a GET. */
 export function createBookingInvoiceClient({ uid, identity, origin, prepareMutation, fetcher = fetch, deadlineMs = 15000 }: {
@@ -75,7 +87,7 @@ export function createBookingInvoiceClient({ uid, identity, origin, prepareMutat
   if (!Number.isSafeInteger(deadlineMs) || deadlineMs < 1 || deadlineMs > 30000) throw new BookingInvoiceClientError('INVALID_REQUEST_DEADLINE');
   const assertCurrent = () => { const person = identity(); if (!uid || person?.uid !== uid) throw new BookingInvoiceClientError('SESSION_CHANGED', 401); return person; };
   const idPath = (id: string) => { if (!/^[A-Za-z0-9_-]{1,160}$/.test(id)) throw new BookingInvoiceClientError('INVALID_INVOICE_ID'); return '/' + encodeURIComponent(id); };
-  async function request(path: string, options: { body?: unknown; key?: string; document?: boolean; revision?: number } = {}) {
+  async function request(path: string, options: { body?: unknown; key?: string; document?: boolean; csv?: boolean; revision?: number } = {}) {
     const controller = new AbortController(); let timer: ReturnType<typeof setTimeout> | undefined;
     const ensure = () => { if (controller.signal.aborted) throw new BookingInvoiceClientError('REQUEST_TIMEOUT', 408); return assertCurrent(); };
     const deadline = new Promise<never>((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(new BookingInvoiceClientError('REQUEST_TIMEOUT', 408)); }, deadlineMs); });
@@ -84,9 +96,13 @@ export function createBookingInvoiceClient({ uid, identity, origin, prepareMutat
       if (mutation) { if (!prepareMutation) throw new BookingInvoiceClientError('MUTATION_POLICY_REQUIRED'); await prepareMutation(); ensure(); }
       const token = await person.getIdToken(); ensure();
       const response = await fetcher(new URL('/api/kraken-dashboard/invoices' + path, base), { method: mutation ? 'POST' : 'GET', credentials: 'same-origin', cache: 'no-store', redirect: 'error', referrerPolicy: 'strict-origin', signal: controller.signal,
-        headers: { Authorization: 'Bearer ' + token, Accept: options.document ? 'application/pdf' : 'application/json', ...(mutation ? { 'Content-Type': 'application/json' } : {}), ...(options.key ? { 'Idempotency-Key': options.key } : {}), ...(options.revision ? { 'If-Match': '"' + options.revision + '"' } : {}) }, ...(mutation ? { body: JSON.stringify(options.body) } : {}) });
+        headers: { Authorization: 'Bearer ' + token, Accept: options.document ? 'application/pdf' : options.csv ? 'text/csv' : 'application/json', ...(mutation ? { 'Content-Type': 'application/json' } : {}), ...(options.key ? { 'Idempotency-Key': options.key } : {}), ...(options.revision ? { 'If-Match': '"' + options.revision + '"' } : {}) }, ...(mutation ? { body: JSON.stringify(options.body) } : {}) });
       ensure();
       if (!response.ok) { const error = await response.json().catch(() => null); ensure(); throw new BookingInvoiceClientError(typeof error?.error?.code === 'string' ? error.error.code : typeof error?.code === 'string' ? error.code : 'INVOICE_REQUEST_FAILED', response.status); }
+      if (options.csv) {
+        if (!response.headers.get('content-type')?.startsWith('text/csv')) throw new BookingInvoiceClientError('INVALID_CASH_CSV',502);
+        const blob = await response.blob(); ensure(); if (!blob.size || blob.size > 4 * 1024 * 1024) throw new BookingInvoiceClientError('INVALID_CASH_CSV',502); return blob;
+      }
       if (options.document) {
         if (!response.headers.get('content-type')?.startsWith('application/pdf')) throw new BookingInvoiceClientError('INVALID_DOCUMENT', 502);
         const blob = await response.blob(); ensure();
@@ -98,6 +114,17 @@ export function createBookingInvoiceClient({ uid, identity, origin, prepareMutat
     try { return await Promise.race([work, deadline]); } finally { if (timer) clearTimeout(timer); }
   }
   return {
+    async cashSummary(month: string): Promise<BookingInvoiceCashSummary> { return checkedCashSummary((await request('/cash-summary?month='+encodeURIComponent(cashMonth(month)))).data,month); },
+    async cashExport(month: string): Promise<Blob> { return request('/cash-export?month='+encodeURIComponent(cashMonth(month)),{csv:true}); },
+    async manualOptions(invoice: BookingInvoice): Promise<BookingInvoiceManualOptions> {
+      const v=(await request(idPath(invoice.id)+'/manual-payment-options')).data as BookingInvoiceManualOptions;
+      if(!v||v.invoiceId!==invoice.id||v.expectedRevision!==invoice.bookingRevision||v.amountCents!==invoice.totalCents||!Array.isArray(v.methods)||!v.methods.length||new Set(v.methods).size!==v.methods.length||v.methods.some(method=>!['bank_transfer','cash','twint_direct'].includes(method))||v.methods.includes('bank_transfer')&&(typeof v.reference!=='string'||!/^RF\d{2}[A-Z0-9]{1,21}$/.test(v.reference)||mod97(v.reference.slice(4)+v.reference.slice(0,4))!==1))throw new BookingInvoiceClientError('INVALID_MANUAL_PAYMENT_OPTIONS',502); return v;
+    },
+    async manualPayment(id:string,input:BookingInvoiceManualPaymentInput,key:string):Promise<BookingInvoice>{
+      if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<1||!cents(input.amountCents)||input.amountCents<=0||!['bank_transfer','cash','twint_direct'].includes(input.method)||input.receiptConfirmed!==true||!/^\d{4}-\d{2}-\d{2}$/.test(input.paidDate)||!date(input.paidDate)||new Date(input.paidDate).toISOString().slice(0,10)!==input.paidDate||typeof input.note!=='string'||input.note.trim().length<3||input.note.length>1000||input.method==='bank_transfer'&&(typeof input.reference!=='string'||!/^RF\d{2}[A-Z0-9]{1,21}$/.test(input.reference)||mod97(input.reference.slice(4)+input.reference.slice(0,4))!==1))throw new BookingInvoiceClientError('INVALID_BANK_PAYMENT',400);
+      if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(key))throw new BookingInvoiceClientError('INVALID_IDEMPOTENCY_KEY',400);
+      return checkedBookingInvoice((await request(idPath(id)+'/manual-payment',{body:input,key,revision:input.expectedRevision})).data);
+    },
     async list(): Promise<BookingInvoice[]> { const result = await request(''); if (!Array.isArray(result?.data)) throw new BookingInvoiceClientError('INVALID_INVOICE_DATA', 502); return result.data.map(checkedBookingInvoice); },
     async get(id: string): Promise<BookingInvoice> { return checkedBookingInvoice((await request(idPath(id))).data); },
     async paymentDetails(invoice: BookingInvoice): Promise<BookingInvoicePaymentDetails> { return checkedBookingInvoicePaymentDetails((await request(idPath(invoice.id) + '/payment-details')).data, invoice); },

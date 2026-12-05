@@ -2,12 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { defaultSelection } from '../src/booking/pricing';
 import { createDemoBooking, confirmDemoAppointment, settleDemoPayment } from '../src/booking/demoJourney';
+import { BOOKING_TERMS_VERSION } from '../src/booking/terms';
 const customer={name:'Demo',email:'preview@example.com',phone:'+41790000000',address:'Example 1',postalCode:'8000',city:'Zürich'};
 test('current demo waits for confirmation and then charges the full unchanged calculator total',()=>{
   const draft=createDemoBooking(defaultSelection('endOfTenancy'),customer,'2026-12-01','09:00','de');
   assert.equal(draft.canCheckout,false);assert.equal(draft.payment.amountPaidCents,0);assert.equal(draft.payment.amountDueNowCents,0);
   assert.equal(settleDemoPayment(draft,'paid','es').payment.amountPaidCents,0);
-  assert.equal(draft.termsVersion,'kraken-agb-2026-11-28-v3');assert.equal('depositPercent' in draft.payment,false);assert.equal('depositBasisCents' in draft.quote,false);
+  assert.equal(draft.termsVersion,BOOKING_TERMS_VERSION);assert.equal('depositPercent' in draft.payment,false);assert.equal('depositBasisCents' in draft.quote,false);
   const confirmed=confirmDemoAppointment(draft);assert.equal(confirmed.canCheckout,true);assert.equal(confirmed.payment.amountDueNowCents,draft.quote.totalCents);
   const paid=settleDemoPayment(confirmed,'paid','es');
   assert.equal(paid.language,'es');assert.equal(paid.scheduling.status,'confirmed');assert.equal(paid.canCheckout,false);

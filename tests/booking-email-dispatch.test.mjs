@@ -787,7 +787,7 @@ test('dedicated scheduler key handles only capability, scheduled send and cancel
  const {createBookingHandlers,setStore}=await handlersBundle(),store=memoryStore();setStore(store);
  const normalKey='synthetic-limited-sender',schedulerKey='synthetic-dedicated-scheduler',providerId='10000000-0000-4000-8000-000000000007',calls=[];
  let entered,release;const started=new Promise(resolve=>{entered=resolve;}),pending=new Promise(resolve=>{release=resolve;});
- const handlers=createBookingHandlers({env:environment({RESEND_API_KEY:normalKey,RESEND_SCHEDULING_API_KEY:schedulerKey,PAYREXX_INSTANCE:'synthetic',PAYREXX_API_SECRET:'synthetic-payrexx-key',PAYREXX_MODE:'live',PAYREXX_WEBHOOK_SECRET:'synthetic-webhook-secret'}),clock:()=>now,fetcher:async(url,init)=>{
+ const handlers=createBookingHandlers({env:environment({RESEND_API_KEY:normalKey,RESEND_SCHEDULING_API_KEY:schedulerKey,PAYREXX_INSTANCE:'synthetic',PAYREXX_API_SECRET:'synthetic-payrexx-key',PAYREXX_MODE:'live',PAYREXX_WEBHOOK_SECRET:'synthetic-webhook-secret'}),clock:()=>Date.parse('2026-12-06T10:00:00Z'),fetcher:async(url,init)=>{
   const payload=init.body?JSON.parse(String(init.body)):null;calls.push({url,method:init.method,payload,key:init.headers.Authorization});
   if(url==='https://api.resend.com/api-keys'){assert.equal(init.headers.Authorization,`Bearer ${schedulerKey}`);return Response.json({object:'list',data:[{id:'PRIVATE_KEY_METADATA_CANARY',name:'PRIVATE_KEY_METADATA_CANARY'}]});}
   if(url===`https://api.resend.com/emails/${providerId}/cancel`){assert.equal(init.headers.Authorization,`Bearer ${schedulerKey}`);return Response.json({object:'email',id:providerId});}
@@ -811,7 +811,7 @@ test('missing or restricted dedicated scheduling key never borrows the normal ke
  t.mock.method(console,'info',()=>{});const {createBookingHandlers,setStore}=await handlersBundle();
  for(const schedulerKey of [undefined,'synthetic-restricted-scheduler']){
   const store=memoryStore();setStore(store);const calls=[];
-  const handlers=createBookingHandlers({env:environment({RESEND_SCHEDULING_API_KEY:schedulerKey,PAYREXX_INSTANCE:'synthetic',PAYREXX_API_SECRET:'synthetic-payrexx-key',PAYREXX_MODE:'live',PAYREXX_WEBHOOK_SECRET:'synthetic-webhook-secret'}),clock:()=>now,fetcher:async(url,init)=>{
+  const handlers=createBookingHandlers({env:environment({RESEND_SCHEDULING_API_KEY:schedulerKey,PAYREXX_INSTANCE:'synthetic',PAYREXX_API_SECRET:'synthetic-payrexx-key',PAYREXX_MODE:'live',PAYREXX_WEBHOOK_SECRET:'synthetic-webhook-secret'}),clock:()=>Date.parse('2026-12-06T10:00:00Z'),fetcher:async(url,init)=>{
    const payload=init.body?JSON.parse(String(init.body)):null;calls.push({url,key:init.headers.Authorization,payload});
    if(url==='https://api.resend.com/api-keys'){assert.equal(init.headers.Authorization,`Bearer ${schedulerKey}`);return Response.json({name:'restricted_api_key'},{status:401});}
    assert.equal(url,'https://api.resend.com/emails');assert.equal(init.headers.Authorization,'Bearer synthetic-resend-key');assert.equal(payload.scheduled_at,undefined);return Response.json({id:'10000000-0000-4000-8000-000000000009'});

@@ -38,14 +38,14 @@ test('PDF links always name an immutable version and a supported locale',()=>{
 
 test('payment shortcuts and SEO dates match the current full-prepayment terms in all six languages',()=>{
  const expected={
-  de:['Zahlung vor dem Einsatz','28. November 2026'],
-  en:['Payment before the service','28 November 2026'],
-  es:['Pago antes del servicio','28 de noviembre de 2026'],
-  pt:['Pagamento antes do serviço','28 de novembro de 2026'],
-  it:['Pagamento prima dell’intervento','28 novembre 2026'],
-  fr:['Paiement avant l’intervention','28 novembre 2026'],
+  de:['Zahlung vor dem Einsatz','5. Dezember 2026'],
+  en:['Payment before the service','5 December 2026'],
+  es:['Pago antes del servicio','5 de diciembre de 2026'],
+  pt:['Pagamento antes do serviço','5 de dezembro de 2026'],
+  it:['Pagamento prima dell’intervento','5 dicembre 2026'],
+  fr:['Paiement avant l’intervention','5 décembre 2026'],
  };
- assert.equal(TERMS_EFFECTIVE_DATE,'2026-11-28');
+ assert.equal(TERMS_EFFECTIVE_DATE,'2026-12-05');
  for(const [language,[payment,date]] of Object.entries(expected)){
   const copy=getTermsUiCopy(language);
   assert.equal(copy.quickPayment,payment,language);

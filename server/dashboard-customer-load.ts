@@ -5,6 +5,7 @@ import {dashboardOnboarding} from './dashboard-onboarding.ts';
 import {catalogs} from '../integrations/email-collection/index.mjs';
 import type {DashboardActor} from './dashboard-service.ts';
 import type {DashboardOnboarding,ContactEnquiry} from '../src/dashboard/types.ts';
+import {mailDeliveryPresentation} from './booking-mail-delivery.ts';
 
 export interface CustomerDashboardLoadOptions {
   /** Supplied only by the authenticated server handler, never by a request body. */
@@ -27,7 +28,6 @@ function currentOwner(actor:DashboardActor,person:any){
   if(actor.admin||actor.verified!==true||person?.uid!==actor.uid||person?.emailVerified!==true||person?.disabled!==false||!email(actor.email)||email(person.email)!==email(actor.email))throw new DashboardError('SESSION_REQUIRED',401);
   return{uid:actor.uid,email:email(actor.email)};
 }
-const deliveryFor=(status:string)=>status==='sent'?'sent':['delivery_unknown','schedule_unknown','cancel_unknown'].includes(status)?'unknown':['failed','cancelled'].includes(status)?'failed':'queued';
 
 /** Customer-only read path. Staff retains its separate, unchanged mapping. */
 export async function loadCustomerDashboard({actor,store,mode,capabilities,clock,options={}}:{actor:DashboardActor;store:DashboardStore;mode:string;capabilities:any;clock:()=>number;options?:CustomerDashboardLoadOptions}){
@@ -62,7 +62,7 @@ export async function loadCustomerDashboard({actor,store,mode,capabilities,clock
   const missing=[...new Set(messages.filter(row=>permitted.has(row.bookingId)&&typeof row.mailJobId==='string'&&!jobs.has(row.mailJobId)).map(row=>row.mailJobId))];
   for(const job of await store.customerMailJobs(missing))if(job&&permitted.has(job.bookingId))jobs.set(job.id,job);
   const shownMessages=messages.filter(row=>permitted.has(row.bookingId)).map(row=>{
-    const job=jobs.get(row.mailJobId),delivery=row.mailJobId?(job?.bookingId===row.bookingId?deliveryFor(job.status):'unknown'):row.delivery;
+    const job=jobs.get(row.mailJobId),delivery=row.mailJobId?(job?.bookingId===row.bookingId?mailDeliveryPresentation(job):'unknown'):row.delivery;
     return{...row,delivery,mailJobId:undefined,ownerUid:undefined};
   });
   for(let index=0;index<records.length;index++){
@@ -70,7 +70,7 @@ export async function loadCustomerDashboard({actor,store,mode,capabilities,clock
     for(const job of mailGroups[index])if(job.bookingId===record.bookingId&&!linkedIds.has(job.id)){
       const selected=job.notification?.languageSnapshot?.language||record.language,template=job.notification?.templateId;
       const title=(catalogs as any)[selected]?.[template]?.title;if(!title)continue;
-      shownMessages.push({id:`mail:${job.id}`,bookingId:record.bookingId,author:'system',text:title,createdAt:new Date(job.createdAt||job.preparedAt||(job.kind==='request'?record.createdAt:record.confirmedAt)||record.createdAt).toISOString(),delivery:deliveryFor(job.status),locale:selected});
+      shownMessages.push({id:`mail:${job.id}`,bookingId:record.bookingId,author:'system',text:title,createdAt:new Date(job.createdAt||job.preparedAt||(job.kind==='request'?record.createdAt:record.confirmedAt)||record.createdAt).toISOString(),delivery:mailDeliveryPresentation(job),locale:selected});
     }
   }
   options.onTiming?.('history',performance.now()-started);

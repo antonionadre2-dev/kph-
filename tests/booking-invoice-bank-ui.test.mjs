@@ -107,3 +107,19 @@ test('manual confirmation starts unchecked, explains no money movement and fixes
   assert.notEqual(invoicePaymentFingerprint(invoice), invoicePaymentFingerprint({ ...invoice, status: 'paid' }));
   assert.equal(invoice.status, 'open'); assert.equal(invoice.payment, undefined);
 });
+
+
+test('manual cash and direct TWINT choices require an unchecked confirmation and retain the exact amount without bank details',()=>{
+ for(const locale of locales){
+  const html=renderToStaticMarkup(React.createElement(ManualPaymentDialog,{invoice,environment:'account',methods:['cash','twint_direct'],locale,busy:false,error:false,onClose(){},onFallbackFocus(){},onSubmit:noop}));
+  assert.match(html,/<option value="cash" selected="">/);assert.match(html,/<option value="twint_direct">/);assert.match(html,/type="checkbox" required=""/);assert.doesNotMatch(html,/type="checkbox"[^>]+checked=/);assert.doesNotMatch(html,/readOnly="" value="RF/);assert.match(html,/readOnly=""[^>]+value="450.00"/);assert.match(html,/type="submit"[^>]+disabled=""/);
+ }
+});
+
+test('manual payment transport preserves method, exact cents, CAS and UUID and rejects unsupported methods before requesting',async()=>{
+ const calls=[];const received={...invoice,status:'paid',canCheckout:false,receiptReady:true,payment:{id:'manual-cash-receipt',method:'cash',source:'owner_manual',amountCents:invoice.totalCents,paidAt:'2026-11-30',recordedBy:'Antonio'}};
+ const client=createBookingInvoiceClient({...base,prepareMutation:async()=>{},fetcher:async(url,init)=>{calls.push({url:String(url),init});return Response.json({data:received});}});
+ const payload={expectedRevision:invoice.bookingRevision,amountCents:invoice.totalCents,method:'cash',paidDate:'2026-11-30',receiptConfirmed:true,note:'TEST received cash verified'};const key='71be4b32-b315-40ed-9eef-59381b81b195';
+ assert.equal((await client.manualPayment(invoice.id,payload,key)).payment.method,'cash');assert.match(calls[0].url,/\/manual-payment$/);assert.deepEqual(JSON.parse(calls[0].init.body),payload);assert.equal(calls[0].init.headers['If-Match'],'"3"');assert.equal(calls[0].init.headers['Idempotency-Key'],key);
+ for(const bad of [{...payload,receiptConfirmed:false},{...payload,method:'card'},{...payload,paidDate:'2026-02-30'}])await assert.rejects(client.manualPayment(invoice.id,bad,key));assert.equal(calls.length,1);
+});

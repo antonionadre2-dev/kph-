@@ -62,3 +62,13 @@ export interface BookingInvoicePaymentDetails {
   /** Set only by the host after its real administrative authorization checks. */
   canRecordBankPayment?: boolean;
 }
+
+export type ManualPaymentMethod = 'bank_transfer' | 'cash' | 'twint_direct';
+export interface BookingInvoiceManualOptions {
+  invoiceId: string; expectedRevision: number; amountCents: number; methods: ManualPaymentMethod[]; reference?: string;
+}
+export interface BookingInvoiceCashSummary {
+  version: 1; month: string; basis: 'issued_at'; currency: 'CHF'; mode: 'live' | 'test'; generatedAt: string;
+  invoiceIds: string[]; totals: { receivedCents: number; pendingCents: number; overdueCents: number; refundedCents: number };
+  excludedTest: number; excludedReview: number;
+}

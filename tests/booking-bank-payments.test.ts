@@ -155,3 +155,24 @@ test('bank routes reuse revoked auth, CSRF/origin, rate limits, revision headers
     assert.equal((await fetch(base + '/payment-details', { headers: headers() })).status, 409);
   } finally { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); }
 });
+
+test('cash and direct TWINT record only exact confirmed receipts, preserve the issued PDF and expose the operator name without UID', async () => {
+  for (const method of ['cash','twint_direct'] as const) {
+    const f=await fixture({mode:'test',bank:false});
+    const options=await f.bankPayments.options(admin,f.invoice.id);
+    assert.deepEqual(options.methods,['cash','twint_direct']);
+    await assert.rejects(f.bankPayments.options(customer,f.invoice.id),{code:'FORBIDDEN'});
+    const original=await f.documents.getOrCreate(await f.invoices.getInternalDocumentSource(f.invoice.id),'invoice');
+    const input={expectedRevision:f.input.expectedRevision,amountCents:f.input.amountCents,paidDate:f.input.paidDate,note:'TEST receipt checked in person',method,receiptConfirmed:true};
+    for(const patch of [{amountCents:1},{paidDate:'2026-02-30'},{receiptConfirmed:false},{method:'card'}]) await assert.rejects(f.bankPayments.record(admin,f.invoice.id,key,{...input,...patch}));
+    const first=await f.bankPayments.record(admin,f.invoice.id,key,input),again=await f.bankPayments.record(admin,f.invoice.id,key,input);
+    assert.equal(again.replay,true);assert.equal(f.emails.length,0);assert.equal(f.current().revision,f.record.revision+1);
+    const invoice=await f.invoices.get(customer,f.invoice.id);
+    assert.equal(invoice.status,'paid');assert.equal(invoice.payment?.method,method);assert.equal(invoice.payment?.recordedBy,admin.name);assert.equal(JSON.stringify(invoice).includes(admin.uid),false);
+    const audit=await f.store.list(C.audit);assert.equal(audit.length,1);assert.equal(audit[0].actorName,admin.name);assert.equal(audit[0].method,method);
+    const receipt=await f.documents.getOrCreate(await f.invoices.getInternalDocumentSource(f.invoice.id),'receipt');assert.ok(receipt.bytes.subarray(0,5).equals(Buffer.from('%PDF-')));
+    assert.deepEqual((await f.documents.getOrCreate(await f.invoices.getInternalDocumentSource(f.invoice.id),'invoice')).bytes,original.bytes);
+    await assert.rejects(f.bankPayments.record(admin,f.invoice.id,secondKey,{...input,expectedRevision:f.current().revision}));
+    assert.equal(first.replay,false);
+  }
+});

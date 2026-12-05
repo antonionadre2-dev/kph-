@@ -71,12 +71,28 @@ test('legacy bookings keep history visible with no financial, workflow or messag
   assert.match(html, /— rooms · — m² · — bathrooms/);
 });
 
-test('message/refund controls reflect disabled server capabilities and distinguish provider acceptance', () => {
+test('message/refund controls reflect disabled server capabilities and never call sent mail delivered', () => {
   const html = render('orders', { capabilities: { allowedCheckoutOrigins: [], messages: false, emailReplies: false, refunds: false }, messages: [{ id: 'local-message', bookingId: 'local-order', author: 'admin', text: 'Local fixture message', createdAt: '2026-11-28T10:00:00Z', locale: 'de', delivery: 'sent' }] }, 'en');
-  assert.match(html, /Accepted by provider/); assert.doesNotMatch(html, />Delivered</);
+  assert.match(html, />Sent</); assert.doesNotMatch(html, />Delivered</);
   assert.match(html, /Messaging is not configured yet/);
   assert.match(html, /Refunds are not configured yet/);
   assert.match(html, /<textarea[^>]+disabled=""/);
+});
+
+test('Today renders only server-projected urgent alerts and offers confirmation before a payment resend',()=>{
+ const order=booking({isTest:true,paymentStatus:'awaiting_payment',paidCents:0});
+ const alert={id:'synthetic-alert',kind:'unpaid_service_48h',bookingId:order.id,reference:order.reference,appointmentStart:order.confirmedStart,canResendPaymentLink:true};
+ const data={bookings:[order],customers:[{id:'local-customer',name:'Synthetic customer',email:'customer@example.test',phone:'+41 77 000 00 00',locale:'de',isTest:true}],adminAlerts:[alert]};
+ for(const language of ['de','es']){
+  const html=render('today',data,language);assert.ok(html.includes(adminCopy(language)('Servicio en menos de 48 h sin pagar')));assert.match(html,/href="tel:\+41770000000"/);assert.match(html,/href="https:\/\/wa.me\/41770000000"/);assert.ok(html.includes(adminCopy(language)('Reenviar enlace de pago')));
+  assert.doesNotMatch(render('today',{...data,adminAlerts:[]},language),/admin-urgent-alert/);
+ }
+});
+test('activity shows named actors and mail delivery, while bounced mail appears in the incident count',()=>{
+ const event={id:'synthetic-mail',bookingId:'local-order',actor:'internal-actor-uid-should-never-render',actorName:'Antonio',action:'mail_delivery',mailType:'payment_reminder',delivery:'bounced',createdAt:'2026-12-01T08:00:00Z',isTest:true};
+ const html=render('today',{audit:[event]},'es');assert.match(html,/Antonio/);assert.doesNotMatch(html,/internal-actor-uid-should-never-render/);assert.match(html,/Recordatorio de pago/);assert.match(html,/Rebotado/);
+ assert.match(html,/Correos con incidencia<\/span><strong>1<\/strong>/);
+ const unknown=render('orders',{audit:[{...event,actorName:undefined}]},'es');assert.doesNotMatch(unknown,/internal-actor-uid-should-never-render/);
 });
 
 test('refund review shows the server-authorised allowance instead of inventing the whole net capture as refundable', () => {

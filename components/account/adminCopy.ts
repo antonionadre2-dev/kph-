@@ -1,7 +1,26 @@
 import type { Locale, ServiceId } from '../../src/dashboard/types';
+import {serviceName} from '../../src/config/service-names.mjs';
 
 // Spanish source labels identify this isolated dashboard catalogue. German is the fallback.
 const entries: readonly (readonly [string, string, string, string, string, string])[] = [
+  ['Atención urgente', 'Dringender Handlungsbedarf', 'Urgent attention', 'Action urgente', 'Intervento urgente', 'Atenção urgente'],
+  ['Servicio en menos de 48 h sin pagar', 'Unbezahlter Einsatz in weniger als 48 Stunden', 'Unpaid service in less than 48 hours', 'Prestation non payée dans moins de 48 heures', 'Servizio non pagato tra meno di 48 ore', 'Serviço por pagar em menos de 48 horas'],
+  ['Solicitud sin confirmar con servicio en menos de 72 h', 'Unbestätigte Anfrage mit Einsatz in weniger als 72 Stunden', 'Unconfirmed request with service in less than 72 hours', 'Demande non confirmée avec prestation dans moins de 72 heures', 'Richiesta non confermata con servizio tra meno di 72 ore', 'Pedido por confirmar com serviço em menos de 72 horas'],
+  ['Llamar', 'Anrufen', 'Call', 'Appeler', 'Chiamare', 'Ligar'],
+  ['Ver encargo', 'Auftrag ansehen', 'View order', 'Voir la prestation', 'Vedere incarico', 'Ver serviço'],
+  ['Reenviar enlace de pago', 'Zahlungslink erneut senden', 'Resend payment link', 'Renvoyer le lien de paiement', 'Reinviare il link di pagamento', 'Reenviar ligação de pagamento'],
+  ['Reenvío del enlace de pago solicitado', 'Erneuter Versand des Zahlungslinks angefordert', 'Payment link resend requested', 'Renvoi du lien de paiement demandé', 'Reinvio del link di pagamento richiesto', 'Reenvio da ligação de pagamento pedido'],
+  ['Confirme el reenvío antes de continuar.', 'Bestätigen Sie den erneuten Versand, bevor Sie fortfahren.', 'Confirm the resend before continuing.', 'Confirmez le renvoi avant de continuer.', 'Confermi il reinvio prima di continuare.', 'Confirme o reenvio antes de continuar.'],
+  ['Se enviará al cliente el enlace de pago de este encargo. No cambia el importe ni registra un pago.', 'Der Kunde erhält den Zahlungslink für diesen Auftrag. Der Betrag wird nicht geändert und keine Zahlung erfasst.', 'The customer will receive this order’s payment link. This does not change the amount or record a payment.', 'Le client recevra le lien de paiement de cette prestation. Le montant ne change pas et aucun paiement n’est enregistré.', 'Il cliente riceverà il link di pagamento di questo incarico. L’importo non cambia e non viene registrato alcun pagamento.', 'O cliente receberá a ligação de pagamento deste serviço. O valor não muda e nenhum pagamento é registado.'],
+  ['He revisado el encargo y autorizo enviar el enlace al cliente.', 'Ich habe den Auftrag geprüft und bestätige den Versand des Links an den Kunden.', 'I reviewed the order and authorise sending the link to the customer.', 'J’ai vérifié la prestation et autorise l’envoi du lien au client.', 'Ho verificato l’incarico e autorizzo l’invio del link al cliente.', 'Revi o serviço e autorizo o envio da ligação ao cliente.'],
+  ['Enviado', 'Gesendet', 'Sent', 'Envoyé', 'Inviato', 'Enviado'],
+  ['Rebotado', 'Unzustellbar', 'Bounced', 'Non distribué', 'Non recapitato', 'Devolvido'],
+  ['Correo de confirmación', 'Bestätigungs-E-Mail', 'Confirmation email', 'Courriel de confirmation', 'Email di conferma', 'Email de confirmação'],
+  ['Enlace de pago', 'Zahlungslink', 'Payment link', 'Lien de paiement', 'Link di pagamento', 'Ligação de pagamento'],
+  ['Recordatorio de pago', 'Zahlungserinnerung', 'Payment reminder', 'Rappel de paiement', 'Promemoria di pagamento', 'Lembrete de pagamento'],
+  ['Mensaje al cliente', 'Nachricht an den Kunden', 'Message to the customer', 'Message au client', 'Messaggio al cliente', 'Mensagem ao cliente'],
+  ['Correo al cliente', 'E-Mail an den Kunden', 'Email to the customer', 'Courriel au client', 'Email al cliente', 'Email ao cliente'],
+  ['Correo al propietario', 'E-Mail an den Inhaber', 'Email to the owner', 'Courriel au propriétaire', 'Email al titolare', 'Email ao proprietário'],
   ['Consultas de Contacto', 'Kontaktanfragen', 'Contact enquiries', 'Demandes de contact', 'Richieste di contatto', 'Pedidos de contacto'],
   ['Consultas recibidas desde el formulario. No son reservas ni confirman fechas o pagos.', 'Anfragen aus dem Kontaktformular. Sie sind keine Buchungen und bestätigen weder Termine noch Zahlungen.', 'Enquiries received through the contact form. They are not bookings and do not confirm dates or payments.', 'Demandes reçues via le formulaire. Elles ne sont pas des réservations et ne confirment ni dates ni paiements.', 'Richieste ricevute dal modulo. Non sono prenotazioni e non confermano date o pagamenti.', 'Pedidos recebidos pelo formulário. Não são reservas e não confirmam datas nem pagamentos.'],
   ['Contacte con la persona por el canal indicado. Abrir el correo o el teléfono no registra una respuesta.', 'Kontaktieren Sie die Person über den angegebenen Weg. Das Öffnen von E-Mail oder Telefon erfasst keine Antwort.', 'Contact the person using the indicated channel. Opening email or telephone does not record a reply.', 'Contactez la personne par le moyen indiqué. Ouvrir le courriel ou le téléphone ne consigne aucune réponse.', 'Contatti la persona tramite il canale indicato. Aprire la posta o il telefono non registra una risposta.', 'Contacte a pessoa pelo canal indicado. Abrir o email ou o telefone não regista uma resposta.'],
@@ -234,8 +253,9 @@ export type AdminTranslator = (source: string) => string;
 export function adminLanguage(value: string): Locale { return languages.includes(value as Locale) ? value as Locale : 'de'; }
 export function adminCopy(value: string): AdminTranslator {
   const locale = adminLanguage(value), index = languages.indexOf(locale);
-  return source => { const row = catalog.get(source); return (locale === 'es' ? esOverrides[source] : undefined) || row?.[index] || row?.[1] || source; };
+  return source => { const service=serviceSourceNames[source];if(service)return serviceName(locale,service);const row = catalog.get(source); return (locale === 'es' ? esOverrides[source] : undefined) || row?.[index] || row?.[1] || source; };
 }
+const serviceSourceNames:Record<string,string>={'Limpieza de ventanas':'windows','Limpieza regular':'regular','Limpieza profunda':'deep','Limpieza de mudanza':'moveout','Limpieza de fin de alquiler':'moveout','Pequeña mudanza':'moving','Pequeñas mudanzas':'moving','Limpieza de fin de obra':'construction'};
 export function adminServices(t: AdminTranslator): Record<ServiceId, string> {
   return { windows: t('Limpieza de ventanas'), regular: t('Limpieza regular'), deep: t('Limpieza profunda'), moveout: t('Limpieza de mudanza'), moving: t('Pequeña mudanza'), construction: t('Limpieza de fin de obra') };
 }

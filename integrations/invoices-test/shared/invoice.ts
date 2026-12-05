@@ -1,7 +1,7 @@
 export type Locale = 'de' | 'es' | 'en' | 'fr' | 'it' | 'pt';
 export type InvoiceStatus = 'open' | 'paid' | 'overdue' | 'void' | 'partially_refunded' | 'refunded';
 export type ServiceStatus = 'requested' | 'confirmed' | 'scheduled' | 'in_progress' | 'completed' | 'cancelled';
-export type PaymentMethod = 'twint' | 'card' | 'bank_transfer' | 'qr_bill';
+export type PaymentMethod = 'twint' | 'card' | 'bank_transfer' | 'qr_bill' | 'cash' | 'twint_direct';
 export interface Address { name: string; street: string; houseNumber: string; postalCode: string; city: string; country: string; }
 /** Public billing facts frozen at issuance; never API keys or policy switches. */
 export interface InvoiceBillingSnapshot {
@@ -47,6 +47,8 @@ export const SERVICE_STATUS: Record<ServiceStatus, Record<Locale,string>> = {
 export const PAYMENT_METHOD: Record<PaymentMethod, Record<Locale,string>> = {
  twint:{de:'TWINT',es:'TWINT',en:'TWINT',fr:'TWINT',it:'TWINT',pt:'TWINT'},
  card:{de:'Karte',es:'Tarjeta',en:'Card',fr:'Carte',it:'Carta',pt:'Cartão'},
+ cash:{de:'Barzahlung',es:'Efectivo',en:'Cash',fr:'Espèces',it:'Contanti',pt:'Dinheiro'},
+ twint_direct:{de:'TWINT direkt',es:'TWINT directo',en:'Direct TWINT',fr:'TWINT direct',it:'TWINT diretto',pt:'TWINT direto'},
  bank_transfer:{de:'Banküberweisung',es:'Transferencia bancaria',en:'Bank transfer',fr:'Virement bancaire',it:'Bonifico bancario',pt:'Transferência bancária'},
  qr_bill:{de:'QR-Rechnung',es:'Factura QR',en:'QR-bill',fr:'QR-facture',it:'QR-fattura',pt:'Fatura QR'}
 };

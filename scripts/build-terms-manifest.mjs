@@ -17,7 +17,7 @@ for(const version of [...HISTORICAL_TERMS_VERSIONS,CURRENT_TERMS_VERSION]){
     const recordedHash=previous?.versions?.[version]?.[language]?.sha256;
     if(recordedHash&&recordedHash!==sha256)throw new Error('An immutable terms document changed: '+version+'/'+language+'. Create a new version identifier.');
     const base=`/legal/terms/${version}/${language}`;
-    entries[language]={version,language,sourceLanguage:language,date:version===CURRENT_TERMS_VERSION?TERMS_EFFECTIVE_DATE:version.includes('11-24')?'2026-11-24':version.includes('11-25')?'2026-11-25':'2026-11-26',sha256,documentUrl:base+'.json',pdfUrl:base+'.pdf'};
+    entries[language]={version,language,sourceLanguage:language,date:version===CURRENT_TERMS_VERSION?TERMS_EFFECTIVE_DATE:previous?.versions?.[version]?.[language]?.date||(/\d{4}-\d{2}-\d{2}/.exec(version)?.[0]||'2026-11-26'),sha256,documentUrl:base+'.json',pdfUrl:base+'.pdf'};
     const output=new URL(`../public/legal/terms/${version}/`,import.meta.url);
     await mkdir(output,{recursive:true});
     await writeFile(new URL(language+'.json',output),JSON.stringify({...content,sha256},null,2)+'\n');

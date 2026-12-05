@@ -21,9 +21,27 @@ export function depositPaymentDeadline(confirmedAt: number, appointmentStart: nu
   return Math.min(instant + new Date(confirmedAt).getUTCMilliseconds(), appointmentStart);
 }
 
-/** Current agreements: three Zurich calendar days, at least 48 hours before work; short notice is due immediately. */
-export function fullPaymentDeadline(confirmedAt: number, appointmentStart: number): number {
+export const PAYMENT_DEADLINE_TERMS_VERSION = 'kraken-agb-2026-12-05-v4';
+export const PAYMENT_DEADLINE_RULE = '48h_24h_12h_v1';
+
+/** The persisted acceptance chooses the rule; historical agreements never acquire a new deadline. */
+export function fullPaymentDeadline(confirmedAt: number, appointmentStart: number, termsVersion = PAYMENT_DEADLINE_TERMS_VERSION): number {
+  if (!Number.isFinite(confirmedAt) || !Number.isFinite(appointmentStart) || appointmentStart <= confirmedAt) throw new RangeError('INVALID_PAYMENT_DEADLINE');
+  if (termsVersion === PAYMENT_DEADLINE_TERMS_VERSION) {
+    const notice = appointmentStart - confirmedAt;
+    if (notice < 12 * hour) return confirmedAt;
+    return notice < 72 * hour ? Math.min(confirmedAt + 24 * hour, appointmentStart - 12 * hour) : appointmentStart - 48 * hour;
+  }
+  if (termsVersion !== 'kraken-agb-2026-11-28-v3') throw new RangeError('UNKNOWN_PAYMENT_DEADLINE_TERMS');
   const threeDays = depositPaymentDeadline(confirmedAt, Math.max(appointmentStart, confirmedAt + 7 * day));
-  if (!Number.isFinite(appointmentStart) || appointmentStart <= confirmedAt) throw new RangeError('INVALID_PAYMENT_DEADLINE');
   return Math.max(confirmedAt, Math.min(threeDays, appointmentStart - 48 * hour));
+}
+
+/** Only confirmation writes this snapshot. Reading an invoice never recalculates it. */
+export function paymentDeadlineSnapshot(confirmedAt: number, appointmentStart: number, termsVersion: string) {
+  const paymentDueAt = new Date(fullPaymentDeadline(confirmedAt, appointmentStart, termsVersion)).toISOString();
+  return { paymentDueAt, ...(termsVersion === PAYMENT_DEADLINE_TERMS_VERSION ? {
+    deadlineRule: PAYMENT_DEADLINE_RULE,
+    immediatePayment: appointmentStart - confirmedAt < 12 * hour,
+  } : {}) };
 }

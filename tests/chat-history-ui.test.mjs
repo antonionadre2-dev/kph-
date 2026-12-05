@@ -30,7 +30,7 @@ test('customer chat keeps per-booking transactional notices and delivery labels 
 });
 test('owner chat keeps per-booking system events and delivery labels without old compose or retry actions',()=>{
  for(const locale of ['de','es']){
-  const html=render('admin',locale,true),card=html.match(/<section class="card admin-messages-card">([\s\S]*?)<\/section>/)?.[1];assert.ok(card);assert.match(card,/kr-chat-entry/);assert.match(card,/SYSTEM OUTBOX NOTICE/);assert.match(card,/EXISTING BOOKING MESSAGE/);assert.ok(card.includes(adminCopy(locale)('Sistema')));assert.ok(card.includes(adminCopy(locale)('Incidencia de envío')));assert.ok(card.includes(adminCopy(locale)('Aceptado por el proveedor')));assert.doesNotMatch(card,/<form|<textarea|Revisar reenvío|Versand prüfen/);
+  const html=render('admin',locale,true),card=html.match(/<section class="card admin-messages-card">([\s\S]*?)<\/section>/)?.[1];assert.ok(card);assert.match(card,/kr-chat-entry/);assert.match(card,/SYSTEM OUTBOX NOTICE/);assert.match(card,/EXISTING BOOKING MESSAGE/);assert.ok(card.includes(adminCopy(locale)('Sistema')));assert.ok(card.includes(adminCopy(locale)('Incidencia de envío')));assert.ok(card.includes(adminCopy(locale)('Enviado')));assert.ok(!card.includes(adminCopy(locale)('Entregado')),'provider acceptance must not claim delivery');assert.doesNotMatch(card,/<form|<textarea|Revisar reenvío|Versand prüfen/);
  }
 });
 test('without a chat provider the existing booking composers and owner retry control remain unchanged',()=>{

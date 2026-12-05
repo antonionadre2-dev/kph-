@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createDashboardStore,DASHBOARD_COLLECTIONS as C} from '../server/dashboard-store.ts';
 import {createDashboardService,type DashboardActor} from '../server/dashboard-service.ts';
 import {createDashboardHandler} from '../server/dashboard.ts';
-import {createFirestoreBookingStore} from '../server/booking-store.ts';
+import {createFirestoreBookingStore,digest} from '../server/booking-store.ts';
 import {createBookingService,validateAppointment,BOOKING_TERMS_VERSION} from '../server/booking.ts';
 import {DashboardError,bookingDTO,isoStart} from '../server/dashboard-domain.ts';
 import {calculatePrice,defaultSelection,PRICING_VERSION} from '../src/booking/pricing.ts';
@@ -247,7 +247,7 @@ test('unknown refund POST is reconciled by the same durable operation and never 
 
 
 test('reconfirming cancels only stale scheduled reminders and delayed proposal cleanup cannot cancel the new accepted reminder',async()=>{
- const scheduled:any[]=[],cancelled:any[]=[];const f=fixture({schedule:async(message:any,scheduledAt:string)=>{const id=`10000000-0000-4000-8000-${String(scheduled.length+1).padStart(12,'0')}`;scheduled.push({id,message,scheduledAt});return{id,scheduledAt};},cancel:async(id:string)=>{cancelled.push(id);return{id};}}),{booking}=await f.request();const first=await f.confirm(booking.id);await f.service.after(first.effect);assert.equal(scheduled.length,1);const before=await f.bookingStore.get(booking.id),proposal=await f.service.admin(admin,booking.id,before.revision,f.key(),{type:'propose_date',proposedStart:'2026-12-11T09:00:00.000Z',message:'A different reviewed date'});let r=await f.bookingStore.get(booking.id);const accepted=await f.service.accept(a,booking.id,r.revision,f.key());await f.service.after(accepted.effect);assert.deepEqual(cancelled,[scheduled[0].id]);assert.equal(scheduled.length,2);await f.service.after(proposal.effect);assert.deepEqual(cancelled,[scheduled[0].id]);r=await f.bookingStore.get(booking.id);const jobs=await f.bookingStore.listMailForBooking(booking.id);assert.equal(jobs.find(job=>job.id===r.dashboard.reminderJobId)?.status,'scheduled');assert.equal(jobs.filter(job=>job.kind==='payment_reminder'&&job.status==='scheduled').length,1);
+ const scheduled:any[]=[],cancelled:any[]=[];const f=fixture({schedule:async(message:any,scheduledAt:string)=>{const id=`10000000-0000-4000-8000-${String(scheduled.length+1).padStart(12,'0')}`;scheduled.push({id,message,scheduledAt});return{id,scheduledAt};},cancel:async(id:string)=>{cancelled.push(id);return{id};}}),{booking}=await f.request();f.setTime(Date.parse('2026-12-06T10:00:00Z'));const first=await f.confirm(booking.id);await f.service.after(first.effect);assert.equal(scheduled.length,1);const before=await f.bookingStore.get(booking.id),proposal=await f.service.admin(admin,booking.id,before.revision,f.key(),{type:'propose_date',proposedStart:'2026-12-11T09:00:00.000Z',message:'A different reviewed date'});let r=await f.bookingStore.get(booking.id);const accepted=await f.service.accept(a,booking.id,r.revision,f.key());await f.service.after(accepted.effect);assert.deepEqual(cancelled,[scheduled[0].id]);assert.equal(scheduled.length,2);await f.service.after(proposal.effect);assert.deepEqual(cancelled,[scheduled[0].id]);r=await f.bookingStore.get(booking.id);const jobs=await f.bookingStore.listMailForBooking(booking.id);assert.equal(jobs.find(job=>job.id===r.dashboard.reminderJobId)?.status,'scheduled');assert.equal(jobs.filter(job=>job.kind==='payment_reminder'&&job.status==='scheduled').length,1);
 });
 
 test('dispute and chargeback are visible as review processing and never as a new payable request',async()=>{
@@ -405,4 +405,45 @@ test('profile metadata lookup is limited to explicit registration after CSRF and
  const original=console.error;console.error=()=>{};
  try{const response=await invoke(handler,'/api/kraken-dashboard/profile',{method:'PATCH',body:{input:{onboardingRegistration:true}}});assert.equal(response.statusCode,503);assert.doesNotMatch(JSON.stringify(response.body),/SENSITIVE_PROVIDER_DETAIL/);}finally{console.error=original;}
  assert.equal(gets,1);assert.equal((await f.store.get(C.profiles,a.uid)).onboarding.status,'dismissed');
+});
+
+test('TEST payment link resend requires staff, CAS and exact current unpaid state, replays once and never creates a gateway',async()=>{
+ const f=fixture({mode:'test'}),{booking}=await f.request(),confirmed=await f.confirm(booking.id);
+ await f.service.after(confirmed.effect);
+ f.setTime(Date.parse(requested)-24*3600000);
+ const original=await f.bookingStore.get(booking.id),beforeMail=f.calls.emails.length,key='test-payment-link-resend';
+ const owner={...admin,name:'Antonio'};
+ const data=await f.service.load(owner);assert.ok('adminAlerts' in data);assert.equal(data.adminAlerts.find(row=>row.bookingId===booking.id)?.canResendPaymentLink,true);
+ assert.equal(Object.hasOwn(await f.service.load(a),'adminAlerts'),false);
+ await assert.rejects(f.service.admin(a,booking.id,original.revision,key,{type:'resend_payment_link'}),{code:'FORBIDDEN'});
+ const result=await f.service.admin(owner,booking.id,original.revision,key,{type:'resend_payment_link'}),replay=await f.service.admin(owner,booking.id,original.revision,key,{type:'resend_payment_link'});
+ assert.equal(replay.replay,true);assert.deepEqual(replay.effect,result.effect);
+ const queued=await f.bookingStore.getMail(result.effect.jobId);assert.equal(queued.kind,'payment_ready');assert.equal(queued.status,'queued');assert.equal(queued.actorName,'Antonio');
+ const after=await f.bookingStore.get(booking.id);assert.equal(after.revision,original.revision+1);assert.deepEqual(after.quote,original.quote);assert.deepEqual(after.payment,original.payment);assert.equal(after.customer.email,original.customer.email);
+ await assert.rejects(f.service.admin(owner,booking.id,original.revision,f.key(),{type:'resend_payment_link'}),{code:'REVISION_CONFLICT'});
+ await assert.rejects(f.service.admin(owner,booking.id,after.revision,f.key(),{type:'resend_payment_link'}),{code:'PAYMENT_LINK_ALREADY_PENDING'});
+ await f.service.after(result.effect);await f.service.after(replay.effect);
+ assert.equal(f.calls.emails.length,beforeMail+1);assert.equal(f.calls.checkout,0);assert.equal(f.calls.refund,0);
+ const activity=(await f.service.load(owner)).audit;assert.equal(activity.find(row=>row.action==='resend_payment_link')?.actorName,'Antonio');assert.equal(activity.find(row=>row.id==='mail:'+result.effect.jobId)?.delivery,'sent');assert.notEqual(activity.find(row=>row.id==='mail:'+result.effect.jobId)?.delivery,'delivered');
+});
+
+test('TEST payment resend fails closed for changed or suppressed records without outbox writes or provider calls',async()=>{
+ const changes=[{status:'cancelled'},{payment:{status:'paid',amountPaidCents:45000}},{dashboard:{requiresCustomerAcceptance:true}},{checkout:{status:'unknown'}},{mode:'live'}];
+ for(const change of changes){
+  const f=fixture({mode:'test'}),{booking}=await f.request();await f.confirm(booking.id);const stored=await f.bookingStore.get(booking.id);
+  await f.bookingStore.mutate(booking.id,()=>({...stored,...change,...(change.payment?{payment:{...stored.payment,...change.payment}}:{}),...(change.dashboard?{dashboard:{...stored.dashboard,...change.dashboard}}:{})}));
+  const before=clone([...f.values]);await assert.rejects(f.service.admin(admin,booking.id,stored.revision,f.key(),{type:'resend_payment_link'}),{code:'PAYMENT_LINK_NOT_ALLOWED'});assert.deepEqual([...f.values],before);assert.equal(f.calls.emails.length,0);assert.equal(f.calls.checkout,0);
+ }
+ const f=fixture({mode:'test'}),{booking}=await f.request();await f.confirm(booking.id);const stored=await f.bookingStore.get(booking.id);f.values.set('kraken_booking_email_suppressions/'+digest(stored.customer.email),{reason:'bounce'});
+ const before=clone([...f.values]);await assert.rejects(f.service.admin(admin,booking.id,stored.revision,f.key(),{type:'resend_payment_link'}),{code:'EMAIL_SUPPRESSED'});assert.deepEqual([...f.values],before);assert.equal(f.calls.emails.length,0);
+});
+
+test('staff mail activity uses verified delivery and display names without exposing prepared customer payload',async()=>{
+ const f=fixture({mode:'test'}),{booking}=await f.request();const confirmation=await f.confirm(booking.id);await f.service.after(confirmation.effect);
+ const record=await f.bookingStore.get(booking.id),jobId=record.dashboard.paymentReadyJobId,path=C.mail+'/'+digest(jobId),job=f.values.get(path);
+ f.values.set(path,{...job,delivery:{state:'bounced',at:f.now+5000},prepared:{secret:'do-not-project-prepared-payload'},providerPayload:{secret:'do-not-project-provider-payload'}});
+ const data=await f.service.load({...admin,name:'Antonio'}),mail=data.audit.find(row=>row.id==='mail:'+jobId);
+ assert.equal(mail?.delivery,'bounced');assert.equal(mail?.createdAt,new Date(f.now+5000).toISOString());assert.equal(data.messages.find(row=>row.id==='mail:'+jobId)?.delivery,'bounced');assert.equal(data.audit.find(row=>row.action==='confirm')?.actorName,'Staff');
+ assert.doesNotMatch(JSON.stringify(data),/do-not-project-prepared-payload|do-not-project-provider-payload/);
+ assert.equal(Object.hasOwn(await f.service.load(b),'adminAlerts'),false);
 });

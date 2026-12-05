@@ -169,9 +169,27 @@ test('explicit moving quantities are validated by the shared engine without conv
   for(const selection of [{...input.scope.selection,team:3},{...input.scope.selection,estimatedHours:-1},{...input.scope.selection,boxes:-1}])await assert.rejects(f.dashboard.quote(f.actor,'moving-invalid-'+String(selection.team)+'-'+String(selection.estimatedHours)+'-'+String(selection.boxes),{...input,scope:{...input.scope,selection}}),{code:'INVALID_SELECTION'});
 });
 
-test('staff retains the original read path and cannot trigger customer email adoption or new projections',async()=>{
+test('staff never triggers customer adoption and its new mail metadata reads stay scoped and projected',async()=>{
   const f=await createCustomerDashboardTestRuntime();
   const data=await f.dashboard.load(CUSTOMER_TEST_ADMIN,{confirmGuestIdentity:async()=>{throw Error('No customer adoption for staff');}});
   assert.equal(data.session.role,'admin');assert.equal(data.bookings.length,3);assert.equal(guest(f).ownerUid,undefined);
-  assert.equal(f.metrics.writes,0);assert.ok(f.metrics.reads.filter(read=>read.kind==='query').every(read=>read.fields===undefined));
+  assert.equal(f.metrics.writes,0);
+  const queries=f.metrics.reads.filter(read=>read.kind==='query'),mail=queries.filter(read=>read.collection===C.mail);
+  assert.ok(queries.filter(read=>read.collection!==C.mail).every(read=>read.fields===undefined));
+  assert.ok(mail.length>0);assert.ok(mail.every(read=>Array.isArray(read.fields)&&read.filters.some(([field,op]:any[])=>field==='bookingId'&&op==='in')));
+  assert.ok(mail.every(read=>!read.fields.some((field:string)=>['notification.data','prepared','message','customer','authorisedLinks'].includes(field))));
+  assert.deepEqual(f.providers,{checkout:0,refund:0,email:0});
+});
+
+test('staff mail metadata batches thirty booking IDs, uses getAll for missing IDs and refuses over 500 rows',async()=>{
+ const f=await createCustomerDashboardTestRuntime({latencyMs:1}),ids=Array.from({length:200},(_,index)=>'test-mail-order-'+index),jobIds=ids.map(id=>id+':confirmation');
+ ids.forEach((bookingId,index)=>f.values.set(C.mail+'/'+createHash('sha256').update(jobIds[index]).digest('hex'),{id:jobIds[index],bookingId,kind:'payment_ready',status:'sent',providerId:'synthetic-provider-'+index,delivery:{state:'delivered',at:f.clock()},createdAt:f.clock(),prepared:{private:'must-not-leave-store'},notification:{templateId:'payment_requested',data:{private:'must-not-leave-store'},languageSnapshot:{language:'de'}}}));
+ f.resetMetrics();const rows=await f.store.adminMailForBookings(ids);
+ assert.equal(rows.length,200);assert.equal(f.metrics.reads.filter(read=>read.kind==='query').length,7);assert.ok(f.metrics.peak<=6);assert.ok(f.metrics.peak>1);
+ assert.ok(f.metrics.reads.every(read=>read.filters[0][0]==='bookingId'&&read.filters[0][1]==='in'&&read.filters[0][2].length<=30));assert.doesNotMatch(JSON.stringify(rows),/must-not-leave-store|prepared/);assert.equal(rows[0].delivery.state,'delivered');
+ f.resetMetrics();const selected=await f.store.adminMailJobs(jobIds);assert.equal(selected.length,200);assert.equal(f.metrics.reads.length,2);assert.ok(f.metrics.reads.every(read=>read.kind==='getAll'&&read.count<=100));assert.doesNotMatch(JSON.stringify(selected),/must-not-leave-store|prepared/);
+ for(let index=0;index<501;index++)f.values.set(C.mail+'/test-limit-'+index,{id:'test-limit-'+index,bookingId:'test-over-limit',status:'queued'});
+ await assert.rejects(f.store.adminMailForBookings(['test-over-limit']),{code:'DATASET_LIMIT_REACHED'});
+ await assert.rejects(f.store.adminMailForBookings(Array.from({length:501},(_,index)=>'test-'+index)),{code:'DATASET_LIMIT_REACHED'});
+ assert.equal(f.metrics.writes,0);assert.deepEqual(f.providers,{checkout:0,refund:0,email:0});
 });

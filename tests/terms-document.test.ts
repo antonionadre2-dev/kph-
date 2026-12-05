@@ -8,18 +8,22 @@ import { CURRENT_TERMS_VERSION, TERMS_LANGUAGES, getTermsDocument, getTermsClaus
 import { getTermsPolicy, TERMS_POLICY_SOURCE_HASHES, TERMS_POLICY_VERSION } from '../src/legal/terms-policy.ts';
 import { PUBLIC_POLICY_CONTENT, END_OF_TENANCY_INCLUDED } from '../src/kai/policyContent.ts';
 
-const source = new URL('../src/legal/versions/kraken-agb-2026-11-28-v3/', import.meta.url);
+const source = new URL('../src/legal/versions/' + CURRENT_TERMS_VERSION + '/', import.meta.url);
 const normalize = (text: string) => text.replace(/^#{1,2}\s+/gm, '').replace(/^- /gm, '').replace(/\s+/g, ' ').trim();
 const numberTokens = (text: string) => text.match(/\b\d+(?:[.']\d+)*/g) || [];
 
-test('v3 clause4 preserves the exact newly supplied German payment terms and the new refund remedy',()=>{
+test('v3 remains immutable and current clause4 changes only the approved deadline',async()=>{
   const supplied=`4.1 Der gesamte Preis ist vor dem Einsatz zu bezahlen. Nach der Auftragsbestätigung erhalten Sie den Zahlungslink. Der Betrag ist innert 3 Tagen nach der Bestätigung zahlbar, spätestens 48 Stunden vor Arbeitsbeginn; bei kurzfristigen Aufträgen sofort nach der Bestätigung. Sie zahlen online über Payrexx, per Banküberweisung oder QR-Rechnung; massgebend ist der Zahlungseingang.
 4.2 Geht die Zahlung nicht rechtzeitig ein, kann Kraken den Termin nach einer Erinnerung wieder freigeben. Ohne Zahlungseingang beginnt Kraken nicht mit der Arbeit.
 4.3 Bei Arbeiten nach Aufwand zahlen Sie den im Rechner ausgewiesenen Richtpreis im Voraus. Mehraufwand stellt Kraken nach dem Einsatz in Rechnung, zahlbar innert 7 Tagen. Dauert der Einsatz kürzer als geschätzt, erstattet Kraken die Differenz bis zur Mindestdauer.
 4.4 Regelmässige Reinigungen werden monatlich im Voraus bezahlt.
 4.5 Bei Zahlungsverzug mit nachträglich gestellten Rechnungen schulden Sie 5 % Verzugszins pro Jahr. Die erste Erinnerung ist kostenlos; die zweite Mahnung kostet CHF 20, die dritte CHF 50. Notwendige Inkassokosten gehen zu Ihren Lasten.
 4.6 Rückerstattungen erfolgen innert 10 Tagen auf dem ursprünglichen Zahlungsweg.`;
-  assert.equal(normalize(getTermsClause('de',4)),normalize(supplied));
+  const historical=JSON.parse(await readFile(new URL('../src/legal/versions/kraken-agb-2026-11-28-v3/de.json', import.meta.url),'utf8'));
+  assert.equal(normalize(termsSectionText(historical.sections[3])),normalize(supplied));
+  assert.match(getTermsClause('de',4,1),/72 Stunden/);
+  assert.match(getTermsClause('de',4,1),/24 Stunden/);
+  assert.match(getTermsClause('de',4,1),/12 Stunden/);
   assert.equal(getTermsDocument('de').sections[3].title,'4. Zahlung vor dem Einsatz');
   assert.equal(getTermsClause('de',9,9),'9.9 Kann Kraken die Nachreinigung nicht innert der vereinbarten Frist ausführen, erstattet Kraken den Preisanteil der beanstandeten Arbeiten.');
   assert.doesNotMatch(termsDocumentText(getTermsDocument('de')),/Anzahlung|Restbetrag|15\s*%/);

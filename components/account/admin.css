@@ -223,3 +223,12 @@
 .kr-account .admin-contact-message { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
 .kr-account .admin-contact-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
 .kr-account .admin-contact-actions a { max-width: 100%; text-decoration: none; }
+.kr-account .admin-urgent-alerts { display: grid; gap: 14px; margin: 0 0 24px; }
+.kr-account .admin-urgent-alert { border: 1px solid #d28b82; border-left: 5px solid #a22f24; border-radius: 14px; padding: 18px; color: #76251f; background: #fff2ef; min-width: 0; }
+.kr-account .admin-urgent-heading { display: flex; gap: 10px; align-items: flex-start; }
+.kr-account .admin-urgent-heading svg { flex-shrink: 0; margin-top: 3px; }
+.kr-account .admin-urgent-heading h2 { margin: 0; font-size: 1.08rem; line-height: 1.4; overflow-wrap: anywhere; }
+.kr-account .admin-urgent-alert p { font-size: .9rem; line-height: 1.6; }
+.kr-account .admin-urgent-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.kr-account .admin-urgent-actions .button { min-height: 44px; white-space: normal; text-align: center; text-decoration: none; }
+.kr-account .admin-audit li > span { display: block; margin-top: 4px; font-size: .875rem; }

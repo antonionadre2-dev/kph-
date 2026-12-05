@@ -52,12 +52,12 @@ test('overdue QA uses the actual deadline computed at an earlier real TEST confi
   const confirmedAt = Date.parse('2026-11-19T10:00:00.000Z');
   const { record } = await createConfirmedTestBookingFixture({ now: confirmedAt, requestedDate: '2026-11-30', locale: 'es' });
   assert.equal(record.confirmedAt, confirmedAt);
-  assert.equal(record.payment.paymentDueAt, '2026-11-22T10:00:00.000Z');
+  assert.equal(record.payment.paymentDueAt, '2026-11-28T09:00:00.000Z');
   const intent = prepareInvoiceTestIssueIntent(record);
   assert.equal(intent.snapshot.serviceDate, '2026-11-30T09:00:00.000Z');
   assert.equal(intent.snapshot.dueAt, record.payment.paymentDueAt);
   const { service } = invoiceService(); const invoice = await service.issueForConfirmedBooking(owner, clone(intent.snapshot));
-  assert.equal(invoice.status, 'overdue'); assert.equal(invoice.dueAt, '2026-11-22T10:00:00.000Z');
+  assert.equal(invoice.status, 'overdue'); assert.equal(invoice.dueAt, '2026-11-28T09:00:00.000Z');
 });
 
 test('LIVE, conflicting test flags, nested TEST-looking data and browser/dashboard DTOs cannot become TEST bookings', async () => {

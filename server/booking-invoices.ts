@@ -3,8 +3,7 @@ import type { Invoice, InvoiceLine, Address, Locale } from '../integrations/invo
 import type { BookingInvoice, BookingBankConfiguration, BookingInvoiceBankSnapshot, BookingInvoicePaymentDetails } from '../src/invoicing/types.ts';
 import type { DashboardActor } from './dashboard-service.ts';
 import type { BookingInvoiceMode, BookingInvoiceStore } from './booking-invoice-store.ts';
-import { BOOKING_TERMS_VERSION } from '../src/booking/terms.ts';
-import { FULL_PREPAYMENT_TERMS_VERSION } from '../src/booking/fullPrepayment.ts';
+import { usesFullPrepayment } from '../src/booking/fullPrepayment.ts';
 import { termsMetadata } from '../src/legal/terms-registry.ts';
 import { getImpressumDocument } from '../src/legal/impressum-document.ts';
 import { bookingAppointmentStart } from './customer-notifications.ts';
@@ -80,7 +79,7 @@ function agreement(record: any): Agreement {
   const mode = modeOf(record);
   if (!['confirmed', 'in_progress', 'completed'].includes(record.status) || !['confirmed', 'completed'].includes(record.scheduling?.status)
     || record.scheduling.timeZone !== 'Europe/Zurich' || record.dashboard?.requiresCustomerAcceptance === true || record.dashboard?.proposal != null) fail('INVOICE_CONFIRMED_BOOKING_REQUIRED');
-  if (record.termsVersion !== BOOKING_TERMS_VERSION || record.termsVersion !== FULL_PREPAYMENT_TERMS_VERSION || record.payment?.model !== 'full_prepayment') fail('INVOICE_LEGACY_REVIEW_REQUIRED');
+  if (!usesFullPrepayment(record) || record.payment?.model !== 'full_prepayment') fail('INVOICE_LEGACY_REVIEW_REQUIRED');
   const acceptance = record.termsAcceptance, metadata = object(acceptance) && locales.includes(acceptance.language) ? termsMetadata(record.termsVersion, acceptance.language) : null;
   if (!metadata || acceptance.version !== record.termsVersion || acceptance.documentSha256 !== metadata.sha256
     || !positive(acceptance.acceptedAt) || acceptance.acceptedAt > record.confirmedAt) fail('INVOICE_TERMS_REVIEW_REQUIRED');
@@ -193,8 +192,9 @@ export function createBookingInvoicesService({ store, bookingService, mode, cloc
       let bank: BookingInvoiceBankSnapshot | null = null;
       try { if (row.bankSnapshot) bank = validateBookingInvoiceBankSnapshot(row.bankSnapshot, invoice.number, row.mode); } catch { /* require manual review */ }
       const exactStatus = row.mode === 'live' ? 'paid' : 'test_paid';
-      if (!bank || !object(manual) || !validId(manual.id) || manual.invoiceId !== invoice.id || manual.amountCents !== invoice.totalCents
-        || manual.reference !== bank.paymentReference || !dateOnly(manual.paidAt) || !iso(manual.recordedAt) || !validId(manual.recordedBy)
+      const method = manual?.method || 'bank_transfer';
+      if (!['bank_transfer', 'cash', 'twint_direct'].includes(method) || method === 'bank_transfer' && !bank || !object(manual) || !validId(manual.id) || manual.invoiceId !== invoice.id || manual.amountCents !== invoice.totalCents
+        || method === 'bank_transfer' && manual.reference !== bank?.paymentReference || !dateOnly(manual.paidAt) || !iso(manual.recordedAt) || !validId(manual.recordedBy)
         || manual.paidAt > new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Zurich', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(manual.recordedAt))
         || Date.parse(manual.recordedAt) > clock()
         || p.status !== exactStatus || p.amountPaidCents !== invoice.totalCents || p.refundedCents !== 0
@@ -202,7 +202,7 @@ export function createBookingInvoicesService({ store, bookingService, mode, cloc
         invoice.status = 'open'; invoice.paymentReviewCode = 'MANUAL_BANK_PAYMENT_REVIEW_REQUIRED'; return invoice;
       }
       invoice.status = 'paid'; invoice.refundedCents = 0; invoice.receiptReady = true;
-      invoice.payment = { id: manual.id, amountCents: manual.amountCents, method: 'bank_transfer', paidAt: manual.paidAt, source: 'owner_manual' };
+      invoice.payment = { id: manual.id, amountCents: manual.amountCents, method, paidAt: manual.paidAt, source: 'owner_manual', ...(typeof manual.recordedByName === 'string' && manual.recordedByName.trim() ? { recordedBy: manual.recordedByName, recordedAt: manual.recordedAt } : {}) };
       return invoice;
     }
     const paidStatus = row.mode === 'live' ? 'paid' : 'test_paid';

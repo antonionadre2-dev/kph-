@@ -79,7 +79,7 @@ export function createBookingInvoiceLifecycle({ invoices, store, documents }: De
       const notifiedTotal = job.notification?.renderData?.pricing?.totalRappen;
       if (notifiedTotal !== undefined && notifiedTotal !== source.invoice.totalCents) return [];
       const manual=source.invoice.payment;
-      const manualEvidence=manual?.source==='owner_manual'&&['bank_transfer','qr_bill'].includes(manual.method)&&manual.amountCents===source.invoice.totalCents;
+      const manualEvidence=manual?.source==='owner_manual'&&['bank_transfer','qr_bill','cash','twint_direct'].includes(manual.method)&&manual.amountCents===source.invoice.totalCents;
       if(job.kind==='receipt'&&(!source.invoice.receiptReady||!source.invoice.paymentProof&&!manualEvidence))return [];
       const locale=emailLanguage(record,job,renderedLanguage);
       try {

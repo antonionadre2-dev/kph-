@@ -1,7 +1,8 @@
 import { calculatePrice, getRegularMinimumHours, pricingConfig, type BookingSelection } from './pricing.ts';
 
-export const FULL_PREPAYMENT_TERMS_VERSION = 'kraken-agb-2026-11-28-v3';
-export const usesFullPrepayment = (record: any): boolean => record?.termsVersion === FULL_PREPAYMENT_TERMS_VERSION;
+export const FULL_PREPAYMENT_TERMS_VERSION = 'kraken-agb-2026-12-05-v4';
+export const FULL_PREPAYMENT_TERMS_VERSIONS = ['kraken-agb-2026-11-28-v3', FULL_PREPAYMENT_TERMS_VERSION] as const;
+export const usesFullPrepayment = (record: any): boolean => FULL_PREPAYMENT_TERMS_VERSIONS.includes(record?.termsVersion);
 export const isMonthlySelection = (selection: any): boolean => selection?.service === 'regular' && selection.frequency !== 'once';
 const validDate = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value + 'T00:00:00Z')) && new Date(value + 'T00:00:00Z').toISOString().slice(0, 10) === value;
 
