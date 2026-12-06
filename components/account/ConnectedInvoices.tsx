@@ -103,7 +103,7 @@ export default function ConnectedInvoices({ data, gateway, admin, locale, refres
     if(invoice.bookingRevision!==input.expectedRevision||invoice.totalCents!==input.amountCents||!['open','overdue'].includes(invoice.status)||invoice.paymentReviewCode)throw new BookingInvoiceClientError('INVOICE_CHANGED',409);
     const options=await client.manualOptions(invoice); assertCurrent();
     if(!options.methods.includes(input.method as any)||input.receiptConfirmed!==true||input.method==='bank_transfer'&&options.reference!==input.reference)throw new BookingInvoiceClientError('BANK_PAYMENT_NOT_ALLOWED',409);
-    const result=await client.manualPayment(id,{expectedRevision:input.expectedRevision,amountCents:input.amountCents,...(input.method==='bank_transfer'?{reference:input.reference}:{}),paidDate:input.date,method:input.method as any,receiptConfirmed:true,note:input.note},input.idempotencyKey); assertCurrent();
+    const result=await client.manualPayment(id,{expectedRevision:input.expectedRevision,amountCents:input.amountCents,...(input.method==='bank_transfer'?{reference:input.reference,...(options.referenceType==='NON'?{referenceType:'NON' as const}:{})}:{}),paidDate:input.date,method:input.method as any,receiptConfirmed:true,note:input.note},input.idempotencyKey); assertCurrent();
     if(result.id!==invoice.id||result.test!==invoice.test||result.totalCents!==invoice.totalCents)throw new BookingInvoiceClientError('INVALID_INVOICE_DATA',502);
     merge(result);clearBank(id);setManualOptions(current=>Object.fromEntries(Object.entries(current).filter(([key])=>key!==id)));await refreshCash();
     await refreshDashboard().catch(()=>undefined);assertCurrent();
@@ -119,7 +119,7 @@ export default function ConnectedInvoices({ data, gateway, admin, locale, refres
   }
   const payments=Object.fromEntries(rows.map(invoice=>{
     const bank=bankSnapshot?.uid===uid?bankSnapshot.byId[invoice.id]:undefined;
-    return [invoice.id,{onlineAvailable:invoiceCanUseBookingCheckout(invoice,data.bookings.find(booking=>booking.id===invoice.bookingId),data.capabilities),...(bank?.fingerprint===invoicePaymentFingerprint(invoice)?invoicePaymentPresentation(bank.details):{}),...(manualOptions[invoice.id]?.fingerprint===invoicePaymentFingerprint(invoice)?{manualRecordingAllowed:true,manualMethods:manualOptions[invoice.id].options.methods,manualReference:manualOptions[invoice.id].options.reference}:{})}];
+    return [invoice.id,{onlineAvailable:invoiceCanUseBookingCheckout(invoice,data.bookings.find(booking=>booking.id===invoice.bookingId),data.capabilities),...(bank?.fingerprint===invoicePaymentFingerprint(invoice)?invoicePaymentPresentation(bank.details):{}),...(manualOptions[invoice.id]?.fingerprint===invoicePaymentFingerprint(invoice)?{manualRecordingAllowed:true,manualMethods:manualOptions[invoice.id].options.methods,manualReference:manualOptions[invoice.id].options.reference,manualReferenceType:manualOptions[invoice.id].options.referenceType}:{})}];
   }));
   const monthlyRows=mayIssue?rows.filter(row=>trustedCashSummary?.invoiceIds.includes(row.id)):rows;
   return <div className="kr-invoice-test">

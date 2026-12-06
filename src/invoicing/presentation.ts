@@ -9,7 +9,7 @@ export function invoicePaymentFingerprint(invoice: BookingInvoice): string {
 }
 export function invoicePaymentPresentation(details: BookingInvoicePaymentDetails) {
   return { bankDetailsAuthorized: true, manualRecordingAllowed: details.canRecordBankPayment === true,
-    bank: { holder: details.bank.holderName, ...(details.bank.bankName ? { bankName: details.bank.bankName } : {}), iban: details.bank.iban, reference: details.paymentReference },
+    bank: { holder: details.bank.holderName, ...(details.bank.bankName ? { bankName: details.bank.bankName } : {}), iban: details.bank.iban, reference: details.paymentReferenceType==='NON'?details.paymentMessage!:details.paymentReference, ...(details.paymentReferenceType==='NON'?{referenceType:'NON' as const}:{}) },
     ...(details.qrSvg && details.qrAmountCents !== undefined ? { qr: { svg: details.qrSvg, mode: details.test ? 'preview' as const : 'payment' as const, amountCents: details.qrAmountCents } } : {}) };
 }
 

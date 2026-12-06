@@ -1,10 +1,11 @@
+import {isExactBankMessage} from '../src/invoicing/bank-message.ts';
 import { createHash } from 'node:crypto';
 import type { DashboardActor } from './dashboard-service.ts';
 import { DASHBOARD_COLLECTIONS as C, type DashboardStore } from './dashboard-store.ts';
 import { DashboardError, only, text } from './dashboard-domain.ts';
 import { BOOKING_INVOICE_COLLECTIONS as IC, type BookingInvoiceMode } from './booking-invoice-store.ts';
 import { assertStoredBookingInvoiceAgreement, type StoredBookingInvoice, type BookingInvoiceHead } from './booking-invoices.ts';
-import { validateBookingInvoiceBankSnapshot } from './booking-bank-config.ts';
+import { validateBookingInvoiceBankSnapshot, bookingBankTransferReference } from './booking-bank-config.ts';
 import { digest } from './booking-store.ts';
 import { notificationForBooking } from './customer-notifications.ts';
 
@@ -58,7 +59,7 @@ export function createBookingBankPayments({ store, mode, bookingService, clock =
       const methods = manualMethods.filter(method => { try { eligible(row, record, head, invoiceId, method); return true; } catch { return false; } });
       if (!methods.length) reject('INVOICE_BANK_PAYMENT_NOT_AVAILABLE');
       const bank = methods.includes('bank_transfer') ? eligible(row, record, head, invoiceId) : null;
-      return { invoiceId, expectedRevision: record.revision, amountCents: row!.invoice.totalCents, methods, ...(bank ? { reference: bank.paymentReference } : {}) };
+      return { invoiceId, expectedRevision: record.revision, amountCents: row!.invoice.totalCents, methods, ...(bank ? { reference: bookingBankTransferReference(bank), ...(bank.version===2?{referenceType:'NON' as const}:{}) } : {}) };
     },
     async canRecord(actor: DashboardActor, invoiceId: string): Promise<boolean> {
       if (!actor?.verified || !actor.admin) return false;
@@ -73,7 +74,7 @@ export function createBookingBankPayments({ store, mode, bookingService, clock =
       if (!Number.isSafeInteger(input.amountCents) || input.amountCents <= 0 || input.amountCents > 100_000_000) reject('INVALID_BANK_PAYMENT_AMOUNT', 400);
       const method = input.method === undefined ? 'bank_transfer' : input.method;
       if (!manualMethods.includes(method)) reject('INVALID_PAYMENT_METHOD', 400);
-      if (method === 'bank_transfer' && (typeof input.reference !== 'string' || !/^RF\d{2}[A-Z0-9]{1,21}$/.test(input.reference))) reject('INVALID_BANK_REFERENCE', 400);
+      if (method === 'bank_transfer' && !isExactBankMessage(input.reference)) reject('INVALID_BANK_REFERENCE', 400);
       if (!day(input.paidDate)) reject('INVALID_BANK_PAYMENT_DATE', 400);
       if (input.bankReceiptConfirmed !== true && input.receiptConfirmed !== true) reject('BANK_RECEIPT_CONFIRMATION_REQUIRED', 400);
       const payload = { expectedRevision: input.expectedRevision, amountCents: input.amountCents, ...(method === 'bank_transfer' ? { reference: input.reference } : {}), method,
@@ -84,21 +85,22 @@ export function createBookingBankPayments({ store, mode, bookingService, clock =
         const record = await tx.get(C.bookings, row.invoice.bookingId), head = await tx.get(IC[selected].heads, row.invoice.bookingId);
         if (record?.revision !== payload.expectedRevision) reject('REVISION_CONFLICT');
         const bank = eligible(row, record, head, invoiceId, method), now = clock();
-        if (payload.amountCents !== row.invoice.totalCents || method === 'bank_transfer' && payload.reference !== bank?.paymentReference) reject('INVOICE_BANK_PAYMENT_MISMATCH');
+        if(method==='bank_transfer'&&bank?.version===1&&!/^RF\d{2}[A-Z0-9]{1,21}$/.test(payload.reference))reject('INVALID_BANK_REFERENCE',400);
+        if (payload.amountCents !== row.invoice.totalCents || method === 'bank_transfer' && payload.reference !== (bank?bookingBankTransferReference(bank):undefined)) reject('INVOICE_BANK_PAYMENT_MISMATCH');
         if (payload.paidDate < zurichDay(row.invoice.issuedAt) || payload.paidDate > zurichDay(now)) reject('INVALID_BANK_PAYMENT_DATE', 400);
         const id = 'bank_' + createHash('sha256').update(invoiceId + '\n' + key).digest('hex');
-        const proof = { id, invoiceId, amountCents: payload.amountCents, paidAt: payload.paidDate, recordedAt: new Date(now).toISOString(), recordedBy: actor.uid, recordedByName: text(actor.name, 160, 1), method, ...(bank ? { reference: bank.paymentReference } : {}) };
+        const proof = { id, invoiceId, amountCents: payload.amountCents, paidAt: payload.paidDate, recordedAt: new Date(now).toISOString(), recordedBy: actor.uid, recordedByName: text(actor.name, 160, 1), method, ...(bank ? { reference: bookingBankTransferReference(bank) } : {}) };
         const next = { ...record, revision: record.revision + 1, payment: { ...record.payment, status: selected === 'test' ? 'test_paid' : 'paid',
           amountPaidCents: payload.amountCents, outstandingCents: 0, manualBankPayment: proof }, email: { ...record.email, receipt: 'queued' } };
         const jobId = `${record.bookingId}:receipt:${id}`;
         const notification = notificationForBooking(next, 'payment_received', `${record.bookingId}:bank-settled:${id}`, {
-          paymentDetails: { ...(bank ? { reference: bank.paymentReference } : {}), method: method === 'bank_transfer' ? methods[next.languageSnapshot?.language] || methods.de : methodNames[method][next.languageSnapshot?.language] || methodNames[method].de } });
+          paymentDetails: { ...(bank ? { reference: bookingBankTransferReference(bank) } : {}), method: method === 'bank_transfer' ? methods[next.languageSnapshot?.language] || methods.de : methodNames[method][next.languageSnapshot?.language] || methodNames[method].de } });
         // The receipt, audit, idempotent result and canonical payment commit together.
         // Evidence notes and UID stay private; the operator's display name is safe activity data.
         tx.set(C.bookings, record.bookingId, next);
         tx.create(C.audit, id, { id, action: 'bank_payment_received', bookingId: record.bookingId, ownerUid: null, private: true,
           actor: actor.uid, actorName: proof.recordedByName, createdAt: proof.recordedAt, isTest: selected === 'test', revision: next.revision,
-          invoiceId, amountCents: payload.amountCents, method, ...(bank ? { reference: bank.paymentReference } : {}), paidDate: payload.paidDate, note: payload.note });
+          invoiceId, amountCents: payload.amountCents, method, ...(bank ? { reference: bookingBankTransferReference(bank) } : {}), paidDate: payload.paidDate, note: payload.note });
         tx.create(C.mail, digest(jobId), { id: jobId, bookingId: record.bookingId, kind: 'receipt', status: 'queued', dueAt: now, createdAt: now,
           notification, manualBankPaymentId: id });
         return { data: { invoiceId, bookingId: record.bookingId, revision: next.revision }, effect: { kind: 'bank_receipt', bookingId: record.bookingId, jobId } };
