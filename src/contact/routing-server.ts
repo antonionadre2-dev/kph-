@@ -217,7 +217,7 @@ export function createContactRoutingHandlers(options: ContactRoutingOptions = {}
       const destination = req.body.coordinates;
       const coordinates = req.body.direction === 'outbound' ? [CONTACT_OFFICE, destination] : [destination, CONTACT_OFFICE];
       const payload = await upstreamJson(CONTACT_ROUTING_URL, {
-        method: 'POST', headers: { Authorization: apiKey, 'Content-Type': 'application/json' },
+        method: 'POST', headers: { Authorization: apiKey, 'Content-Type': 'application/json', Accept: 'application/geo+json' },
         body: JSON.stringify({ coordinates, instructions: false, geometry_simplify: true }),
       }, true);
       res.json({ route: normalizeContactRoute(payload), provider: 'openrouteservice' });

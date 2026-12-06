@@ -1,7 +1,12 @@
 import React from 'react';
 import { publicHref } from '../../src/routing/site-paths';
 import { COVERAGE_MAP, COVERAGE_MOBILE_VIEW, COVERAGE_REGIONS, projectCoverageCoordinate } from './coverage-geography';
+import type { KrakenRoute } from './contact-controller.js';
+import { coverageRouteOverlay } from './coverage-route-overlay';
+import { getContactRouteCopy } from '../../src/contact/route-copy';
 import './contact-coverage-map.css';
+
+const ContactRoutePlanner = React.lazy(() => import('./ContactRoutePlanner'));
 
 export type ContactCoverageMapLabels = {
   eyebrow: string;
@@ -17,13 +22,18 @@ export type ContactCoverageMapProps = {
   labels: ContactCoverageMapLabels;
 };
 
-/** A local geographic illustration, with native links to service regions.
- * It has no map engine, runtime cartographic requests, tracking or route planner.
+/** The approved local map remains independent of external map engines.
+ * Address search and directions load only when the visitor opens the planner.
  */
 export function ContactCoverageMap({ language, labels }: ContactCoverageMapProps) {
   const headingId = React.useId();
+  const plannerId = React.useId();
   const mapRef = React.useRef<HTMLDivElement>(null);
   const [mapVisible, setMapVisible] = React.useState(false);
+  const [plannerOpen, setPlannerOpen] = React.useState(false);
+  const [route, setRoute] = React.useState<KrakenRoute | null>(null);
+  const routeCopy = getContactRouteCopy(language);
+  const overlay = route ? coverageRouteOverlay(route) : null;
   React.useEffect(() => {
     const element = mapRef.current;
     if (!element) return;
@@ -58,6 +68,18 @@ export function ContactCoverageMap({ language, labels }: ContactCoverageMapProps
             <source media="(max-width:600px)" srcSet="/kraken-contact/assets/coverage-region-mobile.svg" />
             <img src="/kraken-contact/assets/coverage-region.svg" alt={labels.accessibleLabel} width={COVERAGE_MAP.width} height={COVERAGE_MAP.height} loading="lazy" decoding="async" />
           </picture></noscript>
+          {overlay?.desktopCovered && <svg
+            className={`kr-contact-route-overlay${overlay.mobileCovered ? '' : ' kr-contact-route-overlay--desktop-only'}`}
+            viewBox={`0 0 ${COVERAGE_MAP.width} ${COVERAGE_MAP.height}`}
+            preserveAspectRatio="xMidYMid slice"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path className="kr-contact-route-halo" d={overlay.path} />
+            <path className="kr-contact-route-line" d={overlay.path} />
+            <circle className="kr-contact-route-office" cx={overlay.office.x} cy={overlay.office.y} r="6" />
+            <circle className="kr-contact-route-destination" cx={overlay.destination.x} cy={overlay.destination.y} r="6" />
+          </svg>}
           {COVERAGE_REGIONS.map(region => {
             const point = projectCoverageCoordinate(region.coordinates);
             return (
@@ -82,6 +104,18 @@ export function ContactCoverageMap({ language, labels }: ContactCoverageMapProps
       <nav className="kr-contact-coverage-regions" aria-label={labels.regionsLabel}>
         {COVERAGE_REGIONS.map(region => <a key={region.id} href={publicHref(region.path, language)}>{region.name}</a>)}
       </nav>
+      <button
+        type="button"
+        className="kr-contact-route-toggle kr-button kr-button--secondary"
+        aria-expanded={plannerOpen}
+        aria-controls={plannerId}
+        onClick={() => { if (plannerOpen) setRoute(null); setPlannerOpen(open => !open); }}
+      >{plannerOpen ? routeCopy.buttonClose : routeCopy.buttonOpen}</button>
+      <div id={plannerId} className="kr-contact-route-panel" role="region" aria-label={routeCopy.title} hidden={!plannerOpen}>
+        {plannerOpen && <React.Suspense fallback={<p role="status">{routeCopy.loading}</p>}>
+          <ContactRoutePlanner language={language} onRouteChange={setRoute} />
+        </React.Suspense>}
+      </div>
     </section>
   );
 }

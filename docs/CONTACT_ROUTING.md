@@ -1,73 +1,48 @@
-# Direcciones y rutas de Contacto — preparación local
+# Direcciones y rutas de Contacto
 
-Actualizado el 24 de noviembre de 2026. No se ha hecho push ni se ha publicado esta integración en producción.
+Actualizado el 6 de diciembre de 2026. La publicación y las llamadas reales autenticadas se acreditan por separado en las evidencias del despliegue; las pruebas con respuestas simuladas no acreditan una conexión real.
 
-## Lo que funciona ahora
+## Interfaz vigente
 
-La página `/kontakt` acepta búsquedas de direcciones, localidades y códigos postales **de Suiza**, a través de SearchServer de geo.admin.ch. Ya no limita la búsqueda a los tres ejemplos del paquete. La petición se envía al pulsar Buscar o Enter; no se envía una petición por cada tecla. El visitante elige entre los resultados, incluso cuando solo hay uno. Esto evita confundir direcciones próximas, como Seewadelstrasse 3 y 3.1.
+`/kontakt` conserva el mapa regional aprobado y sus enlaces de Zürich, Winterthur y Schaffhausen. Un botón abre un planificador opcional bajo ese mapa. El componente y la consulta de configuración solo se cargan al abrirlo. No se restaura el antiguo mapa D3 ni la galería conceptual.
 
-El marcador utiliza las coordenadas del resultado elegido. Un código postal o una localidad representa un punto aproximado del área, no el domicilio de la persona; la interfaz lo explica y recomienda introducir una dirección completa para precisar el destino. La sede continúa fijada en servidor en `[8.655662, 47.699447]` — Seewadelstrasse 3, 8203 Schaffhausen.
+El visitante introduce una dirección, localidad o código postal de Suiza y pulsa Buscar o Enter. No se consulta al escribir. Los resultados de swisstopo requieren selección expresa, incluso si solo hay uno. Un código postal o localidad identifica un punto aproximado; la interfaz lo explica. No confirma cobertura comercial ni disponibilidad.
 
-El mapa recupera el diseño vectorial inicial: fondo claro, agua azul suave, zonas verdes discretas, edificios grises y calles blancas con contornos tenues. Para Schaffhausen se reutiliza el extracto original incluido en el paquete. Al buscar destinos fuera de esa cobertura se cargan teselas vectoriales oficiales de swisstopo y se dibujan con la misma paleta. El fondo de mapa topográfico raster/WMS se ha retirado por petición del usuario. La búsqueda y el adaptador de rutas siguen siendo los mismos.
+El servidor fija la sede en Seewadelstrasse 3, 8203 Schaffhausen: `[8.655662, 47.699447]`. Cada sentido solicita un cálculo independiente al proveedor. Distancia y duración proceden de su respuesta, no de una línea recta. El tiempo es una estimación sin tráfico en directo; el perfil driving-car no certifica restricciones de altura, carga o circulación de una furgoneta.
 
-La carga de teselas se limita al área visible, con un máximo de 16 teselas por vista, cuatro descargas simultáneas, caché de 32 teselas, cancelación de solicitudes antiguas y actualización al terminar el desplazamiento/zoom. El nivel de detalle se adapta a la vista y las vías principales tienen prioridad en zonas densas. Las geometrías mantienen su posición geográfica: una zona anterior no se estira como imagen para representar otra localidad. Se conserva la atribución de swisstopo y OpenStreetMap; la clave de openrouteservice continúa pendiente para activar rutas reales.
+La geometría se proyecta sobre las coordenadas del mapa aprobado, sin estirarlo ni sustituir su geografía. Solo se dibuja si todo el recorrido y la sede caben en su extensión. En móvil se respeta el recorte original y se oculta la capa si no cabe entera. Se muestra un aviso y un enlace para abrir el trayecto completo en Google Maps; no se carga Google Maps automáticamente.
 
-Al editar el destino se borran inmediatamente los resultados anteriores y se cancelan las solicitudes pendientes. Los identificadores de petición impiden que una respuesta tardía sustituya la búsqueda más reciente. Las sugerencias se pueden recorrer con teclado. Se distinguen carga, lista de candidatos, búsqueda sin resultados, error, límite de solicitudes y ausencia de ruta.
+## Configuración privada
 
-## Openrouteservice preparado; clave pendiente
+La única variable necesaria es `CONTACT_ROUTING_API_KEY`, en el servidor. No debe incluirse en JSX, variables `VITE_`, repositorio, capturas ni recursos públicos. `/api/contact/config` devuelve únicamente disponibilidad y proveedor.
 
-El usuario ha elegido preparar openrouteservice y ha indicado que todavía no tiene cuenta. **No existe una clave configurada y aún no se calculan kilómetros ni tiempos para las direcciones elegidas.** La interfaz mantiene esas métricas ocultas y explica que el cálculo no está disponible. No usa los datos precalculados como sustituto de una ruta nueva, ni conecta automáticamente un servidor de demostración.
+El 6 de diciembre la cuenta HeiGIT muestra una Basic Key y cuota Directions V2 de 2.000 al día y 40 por minuto. La clave se ha guardado como secreto únicamente en el entorno Production del proyecto Vercel `kpfm`, con autorización del titular y manteniendo el plan gratuito. La prueba real autenticada del 6 de diciembre con Bahnhofplatz 15, 8001 Zürich devolvió HTTP 200 en ambos sentidos: 51.565,2 m / 2.697,7 s de ida y 53.180,9 m / 2.778,3 s de vuelta. La promoción exige repetir la comprobación en el despliegue candidato y en el dominio público.
 
-Para activar el cálculo:
+La prueba real detectó y corrigió el HTTP 406 del proveedor: el endpoint GeoJSON requiere `Accept: application/geo+json`; geocodificación conserva `application/json`. Una regresión reproduce el rechazo del formato anterior.
 
-1. Crear una cuenta propia en [HeiGIT / openrouteservice](https://account.heigit.org/), y obtener una clave con Directions habilitado.
-2. Añadir la variable privada `CONTACT_ROUTING_API_KEY` al archivo `.env` local, siguiendo el nombre documentado en `.env.example`. El valor nunca debe incorporarse a JSX, a variables `VITE_`, al repositorio ni a recursos públicos.
-3. Reiniciar el servidor local: `PORT=3002 HOST=127.0.0.1 npm run dev`.
-4. Comprobar que `/api/contact/config` indica `routing.available: true`; solo informa de disponibilidad, no devuelve la clave.
-5. Verificar una dirección real en los dos sentidos antes de publicar. El despliegue futuro necesitará esa variable privada en su configuración de servidor.
+URL vigente: `https://api.heigit.org/openrouteservice/v2/directions/driving-car/geojson`, con `Authorization` enviado solo por el servidor. Ante clave ausente, fallo, límite o ausencia de ruta, la interfaz oculta métricas y explica el estado; no usa ejemplos precalculados como sustituto.
 
-No se han creado cuentas, aceptado condiciones, contratado planes ni introducido credenciales por el usuario. Cuando disponga de la clave, la estructura ya está preparada para conectarla.
+## API y privacidad
 
-El adaptador utiliza la URL vigente `https://api.heigit.org/openrouteservice/v2/directions/driving-car/geojson`, con la clave en el encabezado `Authorization` del servidor. Cada sentido solicita un cálculo independiente, intercambiando origen y destino; no invierte simplemente los puntos. Distancia y tiempo proceden de `properties.summary` y no se recomputan a partir de una línea recta. La geometría simplificada sirve para dibujar el recorrido sin alterar las métricas del proveedor. El tiempo es una estimación sin tráfico en directo; la animación sigue siendo ilustrativa, no GPS, y el perfil de conducción no certifica restricciones específicas de carga o altura de una furgoneta.
+- `GET /api/contact/config`: búsqueda y disponibilidad de rutas, sin credenciales.
+- `POST /api/contact/geocode`, `{query, language}`: hasta ocho candidatos de swisstopo, con texto seguro, coordenadas y tipo.
+- `POST /api/contact/route`, `{coordinates, direction}`: geometría, metros y segundos de openrouteservice.
 
-## API y protección de datos de entrada
+Antes de buscar se informa de que swisstopo recibe el destino consultado y HeiGIT/openrouteservice recibe las coordenadas para calcular. La política de privacidad incorpora el mismo aviso en los seis idiomas. Solo al pulsar el enlace externo se comparten con Google Maps las coordenadas del recorrido.
 
-- `GET /api/contact/config`: capacidad de búsqueda y disponibilidad del proveedor de rutas.
-- `POST /api/contact/geocode`, cuerpo `{query, language}`: hasta ocho candidatos con identificador, etiqueta de texto, coordenadas y tipo.
-- `POST /api/contact/route`, cuerpo `{coordinates, direction}`: geometría, distancia en metros y duración en segundos del proveedor.
+Las búsquedas y coordenadas se envían en el cuerpo de la API de Kraken, no en su URL pública. Respuestas `private, no-store`. El código no registra ni persiste direcciones o rutas; no usa geolocalización. El limitador conserva solo contadores temporales de cliente acotados. Valida entrada, coordenadas en el ámbito suizo, etiquetas sin HTML, métricas finitas y geometría; impone ocho segundos, 1 MiB máximo y límites de frecuencia. La URL del proveedor y la sede no son configurables por el navegador. Los errores no incluyen secretos ni mensajes internos del proveedor.
 
-Las direcciones y coordenadas van en el cuerpo, no en la URL pública del sitio. La respuesta es `private, no-store`. El código no guarda ni registra direcciones de búsqueda o rutas. No se activa geolocalización. Los únicos contadores retenidos por el limitador son identificadores de cliente, número de solicitudes y caducidad, con tamaño acotado.
-
-Se validan longitud y palabras de búsqueda, coordenadas de destino en la cobertura suiza, formato y cantidad de puntos de ruta, métricas finitas y etiquetas convertidas a texto. El cliente no puede elegir la URL del proveedor ni alterar la sede. Las solicitudes tienen un plazo de ocho segundos, respuestas de tamaño máximo de 1 MiB, límites de frecuencia y errores estructurados, sin filtrar errores o claves del proveedor al navegador.
-
-Los dos sentidos, el cambio de idioma, editar mientras carga y desmontar el componente cancelan o invalidan los trabajos anteriores. `destroy()` elimina la capa SVG propia, los observadores, los eventos y los frames; también limpia los temporizadores, las solicitudes de teselas y la caché del fondo vectorial.
-
-## Traducción del aviso de las imágenes
-
-El aviso aparece localizado junto a la imagen y dentro de la galería:
-
-| Idioma | Texto |
-| --- | --- |
-| Alemán | Konzeptbilder · keine Fotos des Standorts |
-| Inglés | Concept images · not photos of the location |
-| Español | Imágenes conceptuales · no son fotos del local |
-| Portugués | Imagens conceptuais · não são fotografias do local |
-| Italiano | Immagini concettuali · non sono foto della sede |
-| Francés | Images conceptuelles · pas de photos du site |
-
-Las imágenes siguen siendo conceptos de oficina, no fotografías verificadas. El diccionario de Contacto cuenta con 133 textos en los seis idiomas e incluye los estados dinámicos y el mapa de fondo.
+Editar el destino borra inmediatamente selección, candidatos, métricas y trazado. Cambiar el sentido no revive resultados anteriores. Las peticiones tardías se cancelan o descartan; cerrar/remontar aborta tareas y elimina la ruta. El idioma cambia textos y formatos sin repetir una ruta válida. La interfaz utiliza controles nativos de teclado, foco visible, estados anunciados y carga diferida sin animación añadida.
 
 ## Validación
 
-- `npm test`: la suite completa pasa, incluidas solicitudes del cliente, geocodificación y rutas del servidor, validación, límites, secretos, fallo del proveedor, timeout, ambos sentidos, respuestas tardías y desmontajes.
-- `npm run build`: correcto, con seis fragmentos iniciales de Contacto. TypeScript conserva únicamente los tres errores previos ajenos a Contacto.
-- Navegador con el servicio real de búsqueda: código `8001`, dirección completa Seewadelstrasse 3 y selección entre 3/3.1, teclado, ausencia de resultados para `9999`, dirección desconocida sin métricas anteriores y estado explícito sin clave de rutas.
-- Aviso junto a la imagen y dentro de la galería: comprobado en los seis idiomas a 320 px, sin desbordamiento horizontal. Escape y devolución de foco conservados.
-- La respuesta correcta de openrouteservice y su ausencia de ruta se prueban con respuestas de proveedor controladas en las pruebas. No se ha validado una llamada real autenticada porque falta la clave.
+Las pruebas automatizadas de API, validación, cuotas, secretos, timeout, ambos sentidos, respuestas tardías, desmontaje, proyección geográfica y seis idiomas están en `tests/contact-*`. La comprobación visual local usa un servidor aislado identificado como TEST, con métricas simuladas y sin envío de formularios. No se debe confundir con la validación real del proveedor ni publicarlo en producción.
 
-## Fuentes técnicas consultadas
+La comprobación de publicación debe incluir configuración activa, geocodificación real, trayectos de ida y vuelta a un lugar público, errores sin métricas obsoletas, recursos públicos sin clave, móvil de 375 px y escritorio de 1280 px. Conservar ambos mantenimientos programados y la configuración de producción de Firebase; no modificar pagos, banco, chat ni las reglas pendientes de Firestore.
 
-- [SearchServer oficial](https://docs.geo.admin.ch/access-data/search.html): direcciones, localidades y códigos postales.
-- [Teselas vectoriales oficiales](https://docs.geo.admin.ch/visualize-data/vector-tiles.html) y [condiciones de geo.admin.ch](https://www.geo.admin.ch/en/general-terms-of-use-fsdi/).
-- [API vigente de HeiGIT](https://api.heigit.org/), [referencia interactiva](https://playground.heigit.org/) y [migración oficial de URL de 2026](https://ask.openrouteservice.org/t/deprecating-api-openrouteservice-org-in-favour-of-api-heigit-org/7912).
-- [Indicaciones del proveedor para mantener las claves en servidor](https://giscience.github.io/openrouteservice/frequently-asked-questions.html).
+## Fuentes
+
+- [SearchServer de swisstopo](https://docs.geo.admin.ch/access-data/search.html).
+- [Portal oficial HeiGIT](https://account.heigit.org/) y [API interactiva](https://playground.heigit.org/).
+- [Claves solo en servidor y cuotas](https://giscience.github.io/openrouteservice/frequently-asked-questions.html).
+- [Procedencia del mapa regional](./CONTACT_COVERAGE_MAP.md).

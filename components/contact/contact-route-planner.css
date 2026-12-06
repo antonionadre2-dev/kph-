@@ -1,0 +1,51 @@
+#kraken-contact-real .kr-contact-route {
+  margin-top:20px;
+  padding-top:20px;
+  border-top:1px solid var(--kr-line);
+  min-width:0;
+  color:var(--kr-ink);
+}
+#kraken-contact-real .kr-contact-route h3 { margin:0 0 10px; color:var(--kr-navy); font-size:1.25rem; line-height:1.35; }
+#kraken-contact-real .kr-contact-route-intro { margin:0 0 18px; font-size:1rem; line-height:1.6; }
+#kraken-contact-real .kr-contact-route-query-label { display:block; margin-bottom:7px; color:var(--kr-navy); font-size:.9375rem; font-weight:700; line-height:1.5; }
+#kraken-contact-real .kr-contact-route-search-row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; min-width:0; }
+#kraken-contact-real .kr-contact-route input[type=search] { width:100%; min-width:0; min-height:46px; padding:10px 12px; border:1px solid #91a9ba; border-radius:var(--kr-button-radius,12px); background:var(--kr-paper,#fff); color:var(--kr-ink); font:inherit; font-size:16px; line-height:1.5; }
+#kraken-contact-real .kr-contact-route input[type=search]::placeholder { color:#53677a; opacity:1; }
+#kraken-contact-real .kr-contact-route button,#kraken-contact-real .kr-contact-route-map-link { min-height:44px; padding:10px 14px; border:1px solid #91a9ba; border-radius:var(--kr-button-radius,12px); color:var(--kr-navy); background:var(--kr-paper,#fff); font:inherit; font-size:.9375rem; font-weight:700; line-height:1.45; cursor:pointer; transition:background-color 150ms ease-out; }
+#kraken-contact-real .kr-contact-route button:hover:not(:disabled),#kraken-contact-real .kr-contact-route-map-link:hover { background:#dff8eb; }
+#kraken-contact-real .kr-contact-route button:disabled,#kraken-contact-real .kr-contact-route input:disabled { cursor:default; background:#edf1f4; color:#53677a; }
+#kraken-contact-real .kr-contact-route button.kr-contact-route-search { background:var(--kr-navy); border-color:var(--kr-navy); color:#fff; }
+#kraken-contact-real .kr-contact-route button.kr-contact-route-search:hover:not(:disabled) { background:#15516b; }
+#kraken-contact-real .kr-contact-route button.kr-contact-route-search:disabled { background:#526d7f; border-color:#526d7f; }
+#kraken-contact-real .kr-contact-route-data-use { margin:0 0 12px; font-size:.8125rem; line-height:1.65; overflow-wrap:anywhere; }
+#kraken-contact-real .kr-contact-route a { color:inherit; text-decoration:underline; text-underline-offset:3px; }
+#kraken-contact-real .kr-contact-route-directions { min-width:0; margin:14px 0 0; padding:0; border:0; }
+#kraken-contact-real .kr-contact-route-directions legend { margin-bottom:7px; padding:0; color:var(--kr-navy); font-size:.9375rem; font-weight:700; line-height:1.5; }
+#kraken-contact-real .kr-contact-route-direction-options { display:flex; flex-wrap:wrap; gap:8px; }
+#kraken-contact-real .kr-contact-route-direction-options label { display:flex; flex:1 1 180px; gap:9px; align-items:center; min-width:0; min-height:44px; padding:8px 11px; border:1px solid var(--kr-line); border-radius:var(--kr-button-radius,12px); color:var(--kr-navy); font-size:.9375rem; font-weight:600; line-height:1.5; cursor:pointer; }
+#kraken-contact-real .kr-contact-route-direction-options label:has(input:checked) { border-color:#227258; background:#e1faed; }
+#kraken-contact-real .kr-contact-route-direction-options input { flex:none; width:18px; height:18px; margin:0; accent-color:#17604b; }
+#kraken-contact-real .kr-contact-route-direction-options span { min-width:0; overflow-wrap:anywhere; }
+#kraken-contact-real .kr-contact-route-status { margin-top:12px; font-size:.9375rem; line-height:1.6; overflow-wrap:anywhere; }
+#kraken-contact-real .kr-contact-route-status:empty { margin-top:0; }
+#kraken-contact-real .kr-contact-route-retry { margin-top:10px; }
+#kraken-contact-real .kr-contact-route-candidates { display:grid; gap:8px; margin:12px 0 0; padding:0; list-style:none; }
+#kraken-contact-real .kr-contact-route-candidates li { min-width:0; }
+#kraken-contact-real .kr-contact-route-candidates button { display:block; width:100%; text-align:left; white-space:normal; overflow-wrap:anywhere; }
+#kraken-contact-real .kr-contact-route-selection { margin-top:16px; }
+#kraken-contact-real .kr-contact-route-selection>p { margin:0 0 8px; line-height:1.6; overflow-wrap:anywhere; }
+#kraken-contact-real .kr-contact-route-result { margin-top:16px; }
+#kraken-contact-real .kr-contact-route-metrics { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin:0 0 12px; }
+#kraken-contact-real .kr-contact-route-metrics>div { min-width:0; padding:12px; border:1px solid #b4d9ca; border-radius:14px; background:#eefbf5; }
+#kraken-contact-real .kr-contact-route-metrics dt { margin-bottom:7px; color:var(--kr-navy); font-size:.875rem; font-weight:600; line-height:1.5; overflow-wrap:anywhere; }
+#kraken-contact-real .kr-contact-route-metrics dd { margin:0; color:var(--kr-navy); font-size:1.5rem; font-weight:800; line-height:1.35; overflow-wrap:anywhere; }
+#kraken-contact-real .kr-contact-route-metrics dd span { font-size:.875rem; font-weight:700; }
+#kraken-contact-real .kr-contact-route-note { margin:10px 0; font-size:.875rem; line-height:1.65; overflow-wrap:anywhere; }
+#kraken-contact-real .kr-contact-route-map-warning,#kraken-contact-real .kr-contact-route-mobile-warning { padding:10px 12px; border-left:3px solid #397b66; background:#f0f8f4; }
+#kraken-contact-real .kr-contact-route-mobile-warning { display:none; }
+#kraken-contact-real .kr-contact-route-map-link { display:flex; justify-content:center; align-items:center; margin-top:14px; min-width:0; background:#dff8eb; text-align:center; overflow-wrap:anywhere; }
+#kraken-contact-real .kr-contact-route-attribution { margin:14px 0 0; font-size:.75rem; line-height:1.65; overflow-wrap:anywhere; }
+#kraken-contact-real .kr-contact-route :is(button,input,a):focus-visible { outline:3px solid #14543f; outline-offset:3px; box-shadow:0 0 0 2px #fff; }
+@media(max-width:600px) { #kraken-contact-real .kr-contact-route-mobile-warning { display:block; } }
+@media(max-width:480px) { #kraken-contact-real .kr-contact-route-search-row { grid-template-columns:minmax(0,1fr); } }
+@media(prefers-reduced-motion:reduce) { #kraken-contact-real .kr-contact-route button,#kraken-contact-real .kr-contact-route-map-link { transition:none; } }

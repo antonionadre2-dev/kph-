@@ -3,7 +3,7 @@ import type { GDPRTranslation } from './types';
 import { routeLanguage } from '../../src/routing/site-paths';
 import {accountPrivacyCopy} from '../../src/account/privacy-copy';
 import {draftPrivacyCopy} from '../../src/account/draft-privacy-copy';
-import {chatPrivacyCopy} from '../../src/account/chat-privacy-copy';
+import {getContactRouteCopy} from '../../src/contact/route-copy';
 
 // Editorial cleanup of the existing document; commercial conditions require owner review.
 const documents = {
@@ -292,8 +292,16 @@ const documents = {
 } satisfies Record<string, GDPRTranslation>;
 
 const accountDocuments = new Map<string, GDPRTranslation>();
+const routingPrivacyUpdated = {
+  de: 'Aktualisiert: 6. Dezember 2026 | Seewadelstrasse 3, 8203 Schaffhausen',
+  en: 'Updated: 6 December 2026 | Seewadelstrasse 3, 8203 Schaffhausen',
+  es: 'Actualizado: 6 de diciembre de 2026 | Seewadelstrasse 3, 8203 Schaffhausen',
+  pt: 'Atualização: 6 de dezembro de 2026 | Seewadelstrasse 3, 8203 Schaffhausen',
+  it: 'Aggiornamento: 6 dicembre 2026 | Seewadelstrasse 3, 8203 Schaffhausen',
+  fr: 'Mise à jour : 6 décembre 2026 | Seewadelstrasse 3, 8203 Schaffhausen',
+};
 export function getGDPRTranslation(language: unknown): GDPRTranslation {
   const locale=routeLanguage(language)||'de',document=documents[locale],account=accountPrivacyCopy[locale];
-  if (!accountDocuments.has(locale)) accountDocuments.set(locale,{...document,collectItems:[...document.collectItems,account.collected],basisItems:[...document.basisItems,account.purpose],retentionStorage:document.retentionStorage+' '+account.storage+' '+draftPrivacyCopy[locale],lastUpdate:chatPrivacyCopy(locale).updated});
+  if (!accountDocuments.has(locale)) accountDocuments.set(locale,{...document,collectItems:[...document.collectItems,account.collected],basisItems:[...document.basisItems,account.purpose],retentionStorage:document.retentionStorage+' '+account.storage+' '+draftPrivacyCopy[locale],retentionSharing:document.retentionSharing+' '+getContactRouteCopy(locale).dataUse,lastUpdate:routingPrivacyUpdated[locale]});
   return accountDocuments.get(locale)!;
 }

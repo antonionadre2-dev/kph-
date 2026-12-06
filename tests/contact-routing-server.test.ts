@@ -96,6 +96,32 @@ test('each direction asks the real provider with reversed endpoints and uses tha
   assert.ok(!JSON.stringify([outbound, inbound, (await invoke(api.config)).payload]).includes(KEY));
 });
 
+test('GeoJSON routing negotiates its supported media type while geocoding retains JSON', async () => {
+  const accepted: string[] = [];
+  const api = createContactRoutingHandlers({ apiKey: KEY, fetcher: async (input, init: RequestInit = {}) => {
+    const url = String(input), accept = new Headers(init.headers).get('Accept');
+    if (url.startsWith(CONTACT_GEOCODER_URL + '?')) {
+      assert.equal(accept, 'application/json', 'keyless address search keeps its JSON media type');
+      return json(addressResult());
+    }
+    assert.equal(url, CONTACT_ROUTING_URL);
+    if (accept !== 'application/geo+json') {
+      return json({ error: { code: 2007, message: 'This response format is not supported' } }, 406);
+    }
+    accepted.push(accept);
+    const coordinates = JSON.parse(String(init.body)).coordinates;
+    return json(routeResult(2386.8, 257.8, coordinates), 200, { 'Content-Type': 'application/geo+json' });
+  } });
+  assert.equal((await invoke(api.geocode, { query: 'Seewadelstrasse 3', language: 'de' })).status, 200);
+  for (const direction of ['outbound', 'inbound']) {
+    const result = await invoke(api.route, { coordinates: DESTINATION, direction });
+    assert.equal(result.status, 200, 'the provider would return 406 for application/json at its GeoJSON endpoint');
+    assert.equal(result.payload.route.distance_m, 2386.8);
+    assert.equal(result.payload.route.duration_s, 257.8);
+  }
+  assert.deepEqual(accepted, ['application/geo+json', 'application/geo+json']);
+});
+
 test('invalid query and destination inputs fail before any provider request', async () => {
   let calls = 0;
   const api = createContactRoutingHandlers({ apiKey: KEY, fetcher: async () => { calls++; return json({}); } });

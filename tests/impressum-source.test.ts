@@ -7,7 +7,7 @@ import { getGDPRTranslation } from '../components/legal/privacy.ts';
 import { businessHoursLongLabel } from '../src/config/business-hours.mjs';
 import { accountPrivacyCopy } from '../src/account/privacy-copy.ts';
 import { draftPrivacyCopy } from '../src/account/draft-privacy-copy.ts';
-import { chatPrivacyCopy } from '../src/account/chat-privacy-copy.ts';
+import { getContactRouteCopy } from '../src/contact/route-copy.ts';
 
 const sha256 = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex');
 // The supplied descriptor permits only these six literal changes to liabilityP1.
@@ -95,20 +95,34 @@ test('unknown locale inputs cannot select object prototypes, and document data c
   assert.equal(getImpressumDocument('de').common.owner, 'Antonio Nadre Gomes Mendes');
 });
 
-test('privacy preserves previous legal clauses while adding account, draft and chat notices', async () => {
+test('privacy preserves previous legal clauses while adding account, draft, chat and routing notices', async () => {
   let current = await readFile(new URL('../components/legal/privacy.ts', import.meta.url), 'utf8');
+  const routingDates = {
+    de: 'Aktualisiert: 6. Dezember 2026 | Seewadelstrasse 3, 8203 Schaffhausen',
+    en: 'Updated: 6 December 2026 | Seewadelstrasse 3, 8203 Schaffhausen',
+    es: 'Actualizado: 6 de diciembre de 2026 | Seewadelstrasse 3, 8203 Schaffhausen',
+    pt: 'Atualização: 6 de dezembro de 2026 | Seewadelstrasse 3, 8203 Schaffhausen',
+    it: 'Aggiornamento: 6 dicembre 2026 | Seewadelstrasse 3, 8203 Schaffhausen',
+    fr: 'Mise à jour : 6 décembre 2026 | Seewadelstrasse 3, 8203 Schaffhausen',
+  } as const;
   for (const locale of Object.keys(accountPrivacyCopy) as Array<keyof typeof accountPrivacyCopy>) {
     const rendered=getGDPRTranslation(locale), account=accountPrivacyCopy[locale];
     assert.ok(rendered.collectItems.includes(account.collected));
     assert.ok(rendered.basisItems.includes(account.purpose));
     assert.ok(rendered.retentionStorage.endsWith(account.storage+' '+draftPrivacyCopy[locale]));
-    assert.equal(rendered.lastUpdate,chatPrivacyCopy(locale).updated);
+    assert.equal(rendered.lastUpdate,routingDates[locale]);
+    assert.ok(rendered.retentionSharing.endsWith(' '+getContactRouteCopy(locale).dataUse));
   }
-  // Remove only this explicitly authorised adapter before applying the pre-existing
-  // whole-file guard to the unchanged underlying six legal documents.
-  current=current.replace("import {accountPrivacyCopy} from '../../src/account/privacy-copy';\n",'').replace("import {draftPrivacyCopy} from '../../src/account/draft-privacy-copy';\n",'').replace("import {chatPrivacyCopy} from '../../src/account/chat-privacy-copy';\n",'');
+  // Normalize only the exact, reviewed routing disclosure and document date,
+  // then apply the existing hashes to every underlying legal clause.
+  const routingImport="import {getContactRouteCopy} from '../../src/contact/route-copy';\n";
+  assert.equal(current.split(routingImport).length - 1,1,'exactly one reviewed route-copy import');
+  const routingDateSource='const routingPrivacyUpdated = {\n'+Object.entries(routingDates).map(([locale,value])=>`  ${locale}: '${value}',`).join('\n')+'\n};\n';
+  assert.equal(current.split(routingDateSource).length - 1,1,'the document date is the exact reviewed six-language block');
+  current=current.replace(routingImport,'').replace(routingDateSource,'');
+  current=current.replace("import {accountPrivacyCopy} from '../../src/account/privacy-copy';\n",'').replace("import {draftPrivacyCopy} from '../../src/account/draft-privacy-copy';\n",'');
   current=current.replace('const accountDocuments = new Map<string, GDPRTranslation>();\n','');
-  const adapter="  const locale=routeLanguage(language)||'de',document=documents[locale],account=accountPrivacyCopy[locale];\n  if (!accountDocuments.has(locale)) accountDocuments.set(locale,{...document,collectItems:[...document.collectItems,account.collected],basisItems:[...document.basisItems,account.purpose],retentionStorage:document.retentionStorage+' '+account.storage+' '+draftPrivacyCopy[locale],lastUpdate:chatPrivacyCopy(locale).updated});\n  return accountDocuments.get(locale)!;";
+  const adapter="  const locale=routeLanguage(language)||'de',document=documents[locale],account=accountPrivacyCopy[locale];\n  if (!accountDocuments.has(locale)) accountDocuments.set(locale,{...document,collectItems:[...document.collectItems,account.collected],basisItems:[...document.basisItems,account.purpose],retentionStorage:document.retentionStorage+' '+account.storage+' '+draftPrivacyCopy[locale],retentionSharing:document.retentionSharing+' '+getContactRouteCopy(locale).dataUse,lastUpdate:routingPrivacyUpdated[locale]});\n  return accountDocuments.get(locale)!;";
   assert.ok(current.includes(adapter));
   current=current.replace(adapter,"  return documents[routeLanguage(language) || 'de'];");
   // Normalize only the subsequently authorized hours refactor: one exact import

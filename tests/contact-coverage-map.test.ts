@@ -86,7 +86,7 @@ test('phone art direction is a true crop of the same geography, with exact regio
   }
 });
 
-test('six languages render native regional links and supplied accessible copy without a map service', async () => {
+test('six languages retain native regional links and keep the optional route planner closed before interaction', async () => {
   const cache = path.join(root, 'node_modules/.cache');
   mkdirSync(cache, { recursive: true });
   const temporary = mkdtempSync(path.join(cache, 'coverage-render-'));
@@ -103,7 +103,10 @@ test('six languages render native regional links and supplied accessible copy wi
         assert.equal(html.split(`href="${publicHref(region.path, language)}"`).length - 1, 2, `${language} native marker and region-list link`);
       }
       assert.equal((html.match(/data-coverage-region=/g) || []).length, 3);
-      assert.doesNotMatch(html, /<button|<iframe|<script|data-service|data-calculator|mapbox|openrouteservice|geolocation|OSRM/);
+      assert.equal((html.match(/<button/g) || []).length, 1, 'one explicit route-planner toggle');
+      assert.match(html, /aria-expanded="false"/);
+      assert.match(html, /role="region"[^>]*hidden=""/);
+      assert.doesNotMatch(html, /<form|<iframe|<script|data-service|data-calculator|mapbox|openrouteservice|geolocation|OSRM/);
       assert.match(html, /© swisstopo/);
     }
   } finally { rmSync(temporary, { recursive: true, force: true }); }

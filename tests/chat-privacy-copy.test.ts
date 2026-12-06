@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {chatPrivacyCopy,chatPrivacyLanguages} from '../src/account/chat-privacy-copy.ts';
 import {getGDPRTranslation} from '../components/legal/privacy.ts';
+import {getContactRouteCopy} from '../src/contact/route-copy.ts';
 
 test('chat and photo privacy describes the actual processors and technical boundaries in six languages',()=>{
   assert.deepEqual([...chatPrivacyLanguages].sort(),['de','en','es','fr','it','pt']);
@@ -11,7 +12,11 @@ test('chat and photo privacy describes the actual processors and technical bound
     for(const provider of['Firebase Authentication','Firestore','Supabase','Resend','Cloudflare'])assert.ok(text.includes(provider),language+': '+provider);
     assert.match(text,/GPS/);assert.match(text,/JPEG/);assert.match(text,/50/);assert.match(text,/kai@krakenpfm\.ch/);
     assert.doesNotMatch(text,/\bTEST\b|end.to.end|Ende.zu.Ende|extremo a extremo|100\s*%|garantiz|garantiert/i);
-    assert.match(copy.updated,/2026/);assert.equal(getGDPRTranslation(language).lastUpdate,copy.updated);
+    assert.match(copy.updated,/2026/);
+    // The combined policy may be newer than its unchanged chat subsection.
+    const policy=getGDPRTranslation(language);
+    assert.match(policy.lastUpdate,/2026/);
+    assert.ok(policy.retentionSharing.includes(getContactRouteCopy(language).dataUse),language);
   }
 });
 test('unsupported languages use German while Spanish retains exact link and retention qualifications',()=>{
