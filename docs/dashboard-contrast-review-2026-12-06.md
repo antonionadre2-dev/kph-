@@ -32,13 +32,17 @@ El oráculo local del instrumento pasa once controles: texto negro válido, gris
 
 ## Publicación y pendientes
 
-La integración se publica únicamente en TEST para revisión visual, desde `ea819cc83eff211ca848069e64170fcad266316d`, despliegue `dpl_GwjrorMAQ9B6hmr1QkiDpDdBGYFD`. Las pruebas de escritorio/móvil son Chrome con tamaños emulados; no se presentan como pruebas físicas de iPhone/Android, Firefox o Safari. Los límites del objetivo global 9/10 siguen vigentes.
+La primera integración se publicó en TEST para revisión visual, desde `ea819cc83eff211ca848069e64170fcad266316d`, despliegue `dpl_GwjrorMAQ9B6hmr1QkiDpDdBGYFD`. Las pruebas de escritorio/móvil son Chrome con tamaños emulados; no se presentan como pruebas físicas de iPhone/Android, Firefox o Safari. Los límites del objetivo global 9/10 siguen vigentes.
 
 Preview estable: `https://kpfm-chat-test-20261203.vercel.app`. Se verificaron ocho rutas y los 90 recursos del frontend por SHA-256 tanto en el candidato como en el alias. Las API privadas rechazan el acceso anónimo con 401; la fixture local no se publica y su ruta devuelve 410 con `noindex`. El ensayo esperaba inicialmente 404 y se corrigió tras comprobar esa política existente, sin cambiar el servidor. La compilación verifica 581 archivos estáticos y 211 HTML del runtime; la función contiene sus dependencias y supera importación y salud local. Rollback TEST: `dpl_DHGkcMMhZZCTb7fJgAemQfTNwBKw`.
 
 Cuatro capturas adicionales sin máscara, revisadas una a una, acreditan el aspecto final de cliente DE/ES en móvil y propietario ES en móvil/escritorio. Esperan fuentes, imágenes, dos fotogramas y 150 ms; sus CSS coinciden con AFTER. `verified-screenshots.json` conserva dimensiones, hashes y procedencia.
 
-`krakenpfm.ch` se consultó en lectura y conserva el recurso de entrada `/assets/index-BIbxl-2k.js`. No se desplegó ni reconfiguró producción. No se probó un pago real ni se cambiaron las conexiones pendientes.
+Tras la aprobación del usuario se publicó el contraste en `krakenpfm.ch`, desde la rama aislada `codex/contrast-production-2026-12-06`, commit `19ce7ec8e54ce751f83737a48160c180d15fdcd6` y despliegue `dpl_Fm8rPniyooKNpiPStGMByhsK8Yuv`. La base fue el código exacto de producción `e9174ae7923e1948e83cf7a42edf475f671b5b88`; el diff contiene únicamente las seis hojas CSS aprobadas. Las mejoras intermedias de pagos, banco y avisos horarios no se incluyeron.
+
+Antes de activar el dominio, el candidato de producción superó once rutas y 26 recursos seleccionados. Después de la promoción, las mismas once rutas y los 89 recursos del frontend coincidieron por SHA-256 con la compilación revisada. Las API privadas siguen devolviendo 401 sin sesión. Las proyecciones públicas de reservas y chat coinciden con la lectura anterior: no se cambiaron conexiones, medios de pago ni modo LIVE. Se conservaron los dos cron ya existentes. Pasaron 28 pruebas de interfaz de esa base, TypeScript global, compilación y carga local del servidor y sus dependencias, sin peticiones a proveedores. Rollback de producción: `dpl_9huXXU4W9EfKBgypbArQj2sTF25M`.
+
+Evidencias de publicación: `outputs/contrast-production-2026-12-06/` en el espacio de trabajo padre, incluidos `approved-css-scope.json`, `build-production-proof.json`, `skip-domain-proof.json`, `production-candidate-proof.json` y `production-live-proof.json`. Dos comprobaciones iniciales del ayudante de build rechazaron el archivo documentativo `.env.example` y las fuentes de Manrope; se corrigieron las comprobaciones sin cambiar esos recursos y se conservaron ambos fallos. No se probó un pago real ni se cambiaron las conexiones pendientes.
 
 Revolut, el pago completo Payrexx TEST y Firestore remoto permanecen pendientes por decisión del usuario; ver `dashboard-pending-2026-12-06.md`. No se cambian reglas, índices, región, permisos, cuotas o facturación ni se modifican encargos reales.
 

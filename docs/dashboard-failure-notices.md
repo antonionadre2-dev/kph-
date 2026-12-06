@@ -39,3 +39,11 @@ Catorce pruebas pasan con el almacén en memoria y un remitente simulado con ven
 - Destinatario y origen restringidos; veinte lecturas normales no consumen el limitador de mutaciones; 503 y 429 conservan sus contratos.
 
 Estas pruebas no se conectan a Firebase, Resend o clientes reales. No se han enviado correos, modificado datos remotos ni ejecutado una prueba de entrega a buzón. La aceptación simulada del proveedor no acredita entrega real.
+
+## Preview publicada y límites de la comprobación
+
+El código de esta revisión está en `3cb1f3b15e43aa26e0c05e57f5346fce2c592794`, despliegue TEST `dpl_8b3MsApQTNCrWmx2zJJ3Xe9wNVhL`, accesible desde `https://kpfm-chat-test-20261203.vercel.app`. El candidato y el alias superaron ocho rutas y los 90 recursos del frontend por SHA-256. La configuración sigue indicando modo TEST y correo genérico/pago no disponibles; el proveedor de correo del chat es una conexión separada y no se utiliza para activar estos avisos. Las API privadas mantienen el 401 sin sesión y la fixture local devuelve 410.
+
+Pasaron TypeScript global, build y carga local del servidor y sus dependencias. Las pruebas del protocolo usan el registro y el remitente simulados; no se ha provocado una caída real ni activado o probado la entrega de este monitor en Resend. El cooldown limita reservas: si una llamada al proveedor se demora dentro del minuto permitido, dos llamadas podrían quedar separadas por menos de 60 minutos. No se promete un intervalo exacto entre entregas.
+
+Las evidencias están en `outputs/dashboard-hourly-alerts-2026-12-06/` del espacio de trabajo padre: `reliability-tests.log`, `typecheck.log`, `hourly-build-proof.json`, `hourly-candidate-proof.json`, `hourly-alias-proof.json` y `release-state.json`. Rollback TEST: `dpl_GwjrorMAQ9B6hmr1QkiDpDdBGYFD`. La publicación simultánea de contraste en producción contiene solo CSS y conserva el servidor anterior.
