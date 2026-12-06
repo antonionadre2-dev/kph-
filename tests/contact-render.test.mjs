@@ -11,6 +11,7 @@ import { getContactCopy } from '../src/contact/contact-copy.ts';
 import { getPageSeo } from '../src/seo/metadata.ts';
 import { homeText } from '../components/home/homeTranslations.ts';
 import { publicHref } from '../src/routing/site-paths.ts';
+import { resolveContactManifestEntry } from '../scripts/render-contact.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const languages = ['de', 'en', 'es', 'pt', 'it', 'fr'];
@@ -30,6 +31,43 @@ try {
 } finally { rmSync(temporary, { recursive: true, force: true }); }
 
 const escape = value => value.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/'/g,'&#x27;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+test('contact rendering resolves the unique synthetic Vite entry without eagerly importing its route planner', () => {
+  const entry = {
+    file: 'assets/KontaktPage-fixture.js', name: 'KontaktPage', isDynamicEntry: true,
+    css: ['assets/KontaktPage-fixture.css', 'assets/route-utilities-fixture.css'],
+    dynamicImports: ['components/contact/ContactRoutePlanner.tsx'],
+  };
+  const manifest = {
+    '_KontaktPage-fixture.js': entry,
+    '_KontaktPage-fixture.css': { file: entry.css[0], name: 'KontaktPage' },
+    'components/contact/ContactRoutePlanner.tsx': { name: 'ContactRoutePlanner', isDynamicEntry: true, css: ['assets/ContactRoutePlanner-fixture.css'] },
+  };
+  const before = structuredClone(manifest);
+  assert.equal(resolveContactManifestEntry(manifest), entry);
+  assert.deepEqual(resolveContactManifestEntry(manifest).css, entry.css);
+  assert.deepEqual(resolveContactManifestEntry(manifest).dynamicImports, ['components/contact/ContactRoutePlanner.tsx']);
+  assert.deepEqual(manifest, before);
+});
+test('contact rendering retains the original source-key entry when it exists', () => {
+  const original = { css: ['assets/KontaktPage-original.css'] };
+  assert.equal(resolveContactManifestEntry({
+    'components/KontaktPage.tsx': original,
+    '_KontaktPage-other.js': { name: 'KontaktPage', isDynamicEntry: true, css: ['assets/other.css'] },
+  }), original);
+});
+test('contact rendering rejects absent or ambiguous dynamic entries and incomplete stylesheet lists', () => {
+  for (const manifest of [
+    {},
+    { '_KontaktPage-wrong.js': { name: 'KontaktPage', isDynamicEntry: false, css: ['assets/contact.css'] } },
+    { '_KontaktPage-missing.js': { name: 'KontaktPage', isDynamicEntry: true } },
+    { 'components/KontaktPage.tsx': { css: [] } },
+    { 'components/KontaktPage.tsx': { css: ['assets/contact.css', ''] } },
+  ]) assert.throws(() => resolveContactManifestEntry(manifest), /Contact stylesheet is missing/);
+  assert.throws(() => resolveContactManifestEntry({
+    '_KontaktPage-one.js': { name: 'KontaktPage', isDynamicEntry: true, css: ['assets/one.css'] },
+    '_KontaktPage-two.js': { name: 'KontaktPage', isDynamicEntry: true, css: ['assets/two.css'] },
+  }), /Contact entry is ambiguous/);
+});
 test('contact uses the shared public header, branding and direct-contact actions in every language',()=>{
   const header = html => html.match(/<header class="site-header(?: [^"]*)?"[\s\S]*?<\/header>/)?.[0];
   // React useId includes the parent-tree position, which differs between a full

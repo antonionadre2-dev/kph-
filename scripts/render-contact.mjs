@@ -5,11 +5,23 @@ import path from 'node:path';
 import { publicHref } from '../src/routing/site-paths.ts';
 import { fileURLToPath } from 'node:url';
 
+export function resolveContactManifestEntry(manifest) {
+  let entry = manifest['components/KontaktPage.tsx'];
+  if (!entry) {
+    const candidates = Object.values(manifest).filter(candidate => candidate?.name === 'KontaktPage' && candidate.isDynamicEntry === true);
+    if (candidates.length > 1) throw new Error('Contact entry is ambiguous in the Vite manifest.');
+    [entry] = candidates;
+  }
+  if (!Array.isArray(entry?.css) || !entry.css.length || entry.css.some(file => typeof file !== 'string' || !file.trim())) {
+    throw new Error('Contact stylesheet is missing from the Vite manifest.');
+  }
+  return entry;
+}
+
 /** Keep contact details and the calculator accessible before map JavaScript loads. */
 export async function renderContactHtml(root) {
   const manifest = JSON.parse(readFileSync(path.join(root, 'dist/.vite/manifest.json'), 'utf8'));
-  const entry = manifest['components/KontaktPage.tsx'];
-  if (!entry?.css?.length) throw new Error('Contact stylesheet is missing from the Vite manifest.');
+  const entry = resolveContactManifestEntry(manifest);
   const cache = path.join(root, 'node_modules/.cache');
   mkdirSync(cache, { recursive: true });
   const temporary = mkdtempSync(path.join(cache, 'kraken-contact-'));
