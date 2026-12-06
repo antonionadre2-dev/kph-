@@ -80,11 +80,16 @@ export function createDashboardService({store,bookingService,bookingStore,origin
   setIntakePhotoSnapshotter(snapshotter:NonNullable<typeof intakePhotoSnapshotter>){intakePhotoSnapshotter=snapshotter;},
   async load(actor:DashboardActor,options:CustomerDashboardLoadOptions={}):Promise<DashboardData>{
    if(!actor.verified)throw new DashboardError('EMAIL_VERIFICATION_REQUIRED',403);
+   const accountStarted=performance.now();
    const accountIntent=await assertAccountAvailable(store,actor.uid,true);
+   options.onTiming?.('account',performance.now()-accountStarted);
    if(!actor.admin)return loadCustomerDashboard({actor,store,mode,capabilities,clock,options:accountIntent?{...options,confirmGuestIdentity:undefined}:options});
+   const recordsStarted=performance.now();
    const [profile,properties,records,messages,events,profiles,contacts,conversations,customerNotes]=await Promise.all([
     store.get(C.profiles,actor.uid),store.list(C.properties,actor.admin?undefined:'ownerId',actor.uid),store.list(C.bookings,actor.admin?undefined:'ownerUid',actor.uid),
     store.list(C.messages,actor.admin?undefined:'ownerUid',actor.uid),store.list(C.audit,actor.admin?undefined:'ownerUid',actor.uid),actor.admin?store.list(C.profiles):Promise.resolve([]),actor.admin?store.listContactEnquiries():Promise.resolve([]),typeof store.adminConversations==='function'?store.adminConversations().catch(()=>null):Promise.resolve(null),typeof store.adminCustomerNotes==='function'?store.adminCustomerNotes():Promise.resolve([])]);
+   options.onTiming?.('records',performance.now()-recordsStarted);
+   const historyStarted=performance.now();
    const permitted=records.filter((r:any)=>actor.admin||r.ownerUid===actor.uid),ids=new Set(permitted.map((r:any)=>r.bookingId));
    const customers=new Map<string,any>();
    for(const row of profiles)customers.set(row.id,{id:row.id,name:row.name,email:row.email,phone:row.phone||'',locale:row.locale,isTest:row.isTest===true});
@@ -121,6 +126,7 @@ export function createDashboardService({store,bookingService,bookingStore,origin
    const incidents=[...shownMessages,...shownEvents].filter(row=>['failed','bounced'].includes(row.delivery||'')).map(row=>row.bookingId);
    const adminWorkday=buildAdminWorkday({records:permitted,bookings,profiles,conversations,mailIncidentBookingIds:incidents,now:clock()});
    const adminCustomers=buildAdminCustomerGroups({profiles,records:permitted,bookings,properties,notes:customerNotes,mode});
+   options.onTiming?.('history',performance.now()-historyStarted);
    return{session:{uid:actor.uid,role:actor.admin?'admin':'customer',name:profile?.name||actor.name,email:actor.email,locale:profile?.locale||actor.locale||'de'},customers:[...customers.values()],properties:properties.filter((p:any)=>actor.admin||p.ownerId===actor.uid).map((p:any)=>({...p,city:normalizeLocalityLabel(p.city||'')})),bookings,messages:shownMessages,audit:shownEvents,adminAlerts,adminWorkday,adminCustomers,capabilities,...accountPreferences};
   },
   async customerNote(actor:DashboardActor,groupId:string,expected:number,key:string,input:any){

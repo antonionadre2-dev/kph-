@@ -10,7 +10,7 @@ import {mailDeliveryPresentation} from './booking-mail-delivery.ts';
 export interface CustomerDashboardLoadOptions {
   /** Supplied only by the authenticated server handler, never by a request body. */
   confirmGuestIdentity?:()=>Promise<{uid:string;email?:string;emailVerified:boolean;disabled:boolean}>;
-  onTiming?:(phase:'records'|'guest_link'|'history',milliseconds:number)=>void;
+  onTiming?:(phase:'account'|'records'|'guest_link'|'history',milliseconds:number)=>void;
 }
 
 /** Firestore/provider concurrency stays bounded even for a large account. */

@@ -160,7 +160,7 @@ test('the authenticated GET keeps revoked-token verification and exposes only fi
     const response=await fetch('http://127.0.0.1:'+address.port+'/api/kraken-dashboard/dashboard?uid=wrong-user&email=other@example.test',{headers:{Authorization:'Bearer '+f.token}});
     assert.equal(response.status,200);assert.match(response.headers.get('cache-control')!,/private, no-store/);
     const timing=response.headers.get('server-timing')!;
-    assert.match(timing,/^(?:(?:runtime|auth|records|guest_link|history|app);dur=\d+\.\d(?:, )?)+$/);
+    assert.match(timing,/^(?:(?:runtime|auth|account|records|guest_link|history|app);dur=\d+\.\d(?:, )?)+$/);
     assert.ok(!timing.includes(f.actor.uid)&&!timing.includes(f.actor.email));
     const data=(await response.json()).data;assert.equal(data.session.uid,f.actor.uid);assert.equal(data.bookings.length,3);
     assert.deepEqual(f.authCalls,{verify:1,fresh:1});

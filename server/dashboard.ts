@@ -30,22 +30,24 @@ export function createDashboardHandler({getRuntime,getAuth,validCapture,schedule
    if(!claims||typeof claims.uid!=='string'||!id.test(claims.uid)||typeof claims.email!=='string')throw new DashboardError('SESSION_REQUIRED',401);
    const actor:DashboardActor={uid:claims.uid,email:claims.email.trim().toLowerCase(),name:typeof claims.name==='string'?claims.name.slice(0,120):claims.email.split('@')[0],verified:claims.email_verified===true,admin:isStaffIdentity({email:claims.email,emailVerified:claims.email_verified===true,admin:claims.admin}),locale:typeof claims.locale==='string'&&['de','en','es','fr','it','pt'].includes(claims.locale.split('-')[0])?claims.locale.split('-')[0]:'de'};
    if(!actor.verified&&!(req.path===base+'/profile'&&req.method==='PATCH'))throw new DashboardError('EMAIL_VERIFICATION_REQUIRED',403);
-   if(runtime.accountDeletion&&req.path!==base+'/account/delete')await assertAccountAvailable({get:(_name:string,uid:string)=>runtime.accountDeletionState.get(uid)},actor.uid,req.method==='GET'&&[base+'/dashboard',base+'/account'].includes(req.path));
+   const dashboardRead=req.method==='GET'&&req.path===base+'/dashboard';
+   // Dashboard.load checks the current deletion intent before reading any data.
+   // Keep one fresh check there instead of repeating the same read here.
+   if(runtime.accountDeletion&&!dashboardRead&&req.path!==base+'/account/delete')await assertAccountAvailable({get:(_name:string,uid:string)=>runtime.accountDeletionState.get(uid)},actor.uid,req.method==='GET'&&req.path===base+'/account');
    if(req.method==='GET'&&req.path===base+'/account'){phase='load';if(!runtime.account)throw new DashboardError('ACCOUNT_UNAVAILABLE',503);return res.json({data:await runtime.account.read(actor)});}
    const cancellationRead=new RegExp('^'+base+'/bookings/([A-Za-z0-9_-]{1,128})/cancellation-quote$').exec(req.path);
    if(req.method==='GET'&&cancellationRead){phase='load';return res.json({data:await runtime.dashboard.cancellationQuote(actor,cancellationRead[1])});}
-   if(req.method==='GET'&&req.path===base+'/dashboard'){
+   if(dashboardRead){
     phase='load';verifiedRead=true;
-    if(actor.admin)return res.json({data:await runtime.dashboard.load(actor)});
     const timings:[string,number][]=[['runtime',runtimeMs],['auth',performance.now()-authenticationStarted]];
     const data=await runtime.dashboard.load(actor,{
      // A verified token alone can contain an old email. Only the current Auth
      // record may authorize adoption of an originally unowned guest booking.
-     confirmGuestIdentity:()=>auth.getUser(actor.uid),
-     onTiming:(name:'records'|'guest_link'|'history',milliseconds:number)=>{timings.push([name,milliseconds]);},
+     ...(!actor.admin?{confirmGuestIdentity:()=>auth.getUser(actor.uid)}:{}),
+     onTiming:(name:'account'|'records'|'guest_link'|'history',milliseconds:number)=>{timings.push([name,milliseconds]);},
     });
     timings.push(['app',performance.now()-requestStarted]);
-    res.set('Server-Timing',timings.filter(([name,ms])=>/^(?:runtime|auth|records|guest_link|history|app)$/.test(name)&&Number.isFinite(ms)&&ms>=0).map(([name,ms])=>`${name};dur=${ms.toFixed(1)}`).join(', '));
+    res.set('Server-Timing',timings.filter(([name,ms])=>/^(?:runtime|auth|account|records|guest_link|history|app)$/.test(name)&&Number.isFinite(ms)&&ms>=0).map(([name,ms])=>`${name};dur=${ms.toFixed(1)}`).join(', '));
     return res.json({data});
    }
    if(req.method==='GET'&&[base+'/invoices/cash-summary',base+'/invoices/cash-export'].includes(req.path)){
