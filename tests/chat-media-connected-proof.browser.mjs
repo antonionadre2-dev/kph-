@@ -107,14 +107,21 @@ function expectIdentity(identity,account){
  let claims;try{claims=JSON.parse(Buffer.from(identity.token.split('.')[1],'base64url').toString());}catch{fail('MEDIA_UI_TOKEN_SCOPE_REQUIRED');}
  requireProof(claims.aud===scope.project&&claims.iss==='https://securetoken.google.com/'+scope.project&&claims.sub===account.uid&&claims.user_id===account.uid&&claims.email===account.email&&claims.email_verified===true,'MEDIA_UI_TOKEN_SCOPE_REQUIRED');
 }
-async function login(browser,role,account){
+async function login(browser,role,account,{landing='chat',locale=role==='owner'?'es':'de'}={}){
+ requireProof(['owner','customer'].includes(role)&&['chat','home'].includes(landing)&&['de','en','es','pt','it','fr'].includes(locale),'MEDIA_UI_LOGIN_SCOPE_REQUIRED');
  let identity;const requests=new Set(),pending=new Set();await browser.send('Network.enable',{maxPostDataSize:4*1024*1024});
  browser.on('Network.responseReceived',event=>{if(event.response?.url?.startsWith('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?'))requests.add(event.requestId);});
  browser.on('Network.loadingFinished',event=>{if(!requests.delete(event.requestId))return;const task=browser.send('Network.getResponseBody',{requestId:event.requestId}).then(value=>{const row=JSON.parse(value.base64Encoded?Buffer.from(value.body,'base64').toString():value.body);identity={uid:row.localId,email:row.email,token:row.idToken};}).catch(()=>{}).finally(()=>pending.delete(task));pending.add(task);});
- await browser.send('Page.navigate',{url:scope.origin+(role==='owner'?'/es/admin?tab=messages':'/de/dashboard?chat=1')});await browser.waitFor('Boolean(document.querySelector("form.ka-form input[name=email]")&&!document.querySelector("form.ka-form button[type=submit]")?.disabled)',30000);await acknowledgeNecessaryCookieNotice(browser);
+ const entry=landing==='chat'?(role==='owner'?'/es/admin?tab=messages':'/de/dashboard?chat=1'):(locale==='de'?'':'/'+locale)+(role==='owner'?'/admin?tab=today':'/dashboard?tab=home');
+ await browser.send('Page.navigate',{url:scope.origin+entry});await browser.waitFor('Boolean(document.querySelector("form.ka-form input[name=email]")&&!document.querySelector("form.ka-form button[type=submit]")?.disabled)',30000);await acknowledgeNecessaryCookieNotice(browser);
  for(const [name,value] of [['email',account.email],['password',account.password]]){await click(browser,'form.ka-form input[name='+name+']');await browser.send('Input.insertText',{text:value});}
- await click(browser,'form.ka-form button[type=submit]');await browser.waitFor(role==='owner'?'Boolean(document.querySelector(".kr-chat-inbox"))':'Boolean(document.querySelector(".kr-chat-launcher"))',45000);await Promise.allSettled([...pending]);expectIdentity(identity,account);return identity;
+ const ready=landing==='chat'?(role==='owner'?'.kr-chat-inbox':'.kr-chat-launcher'):(role==='owner'?'.admin-shell':'.customer-area-shell');
+ await click(browser,'form.ka-form button[type=submit]');await browser.waitFor('Boolean(document.querySelector('+JSON.stringify(ready)+'))',45000);await Promise.allSettled([...pending]);expectIdentity(identity,account);return identity;
 }
+
+// Shared only by opt-in connected TEST proofs. These helpers retain the private
+// file, fixed origin and actual Firebase response/UID checks above.
+export {configuration as loadConnectedTestUiAccounts,privateText as readConnectedTestPrivateText,login as loginConnectedTestAccount};
 function requestBytes(request){
  const entries=request.postDataEntries;requireProof(Array.isArray(entries)&&entries.length>0&&entries.every(row=>typeof row.bytes==='string'),'MEDIA_UI_BINARY_REQUEST_AUDIT_UNAVAILABLE');return Buffer.concat(entries.map(row=>Buffer.from(row.bytes,'base64')));
 }

@@ -2,6 +2,8 @@
 
 La siguiente mejora de lectura y sus mediciones se documentan en [lectura del dashboard](dashboard-read-latency-review.md). Esa revisión actualiza la preview TEST; los resultados de fotos y correo de esta página corresponden al despliegue anterior indicado a continuación.
 
+La [prueba conectada del recorrido guiado](dashboard-connected-tour-review.md) verifica posteriormente la persistencia de «completado» y «más tarde» entre sesiones independientes y la separación de accesos de cliente y propietario.
+
 La preview estable `https://kpfm-chat-test-20261203.vercel.app` se actualizó desde `6cac138fe945b596e2cbc0f4892a07e2da8723fb`. Se verificaron siete rutas y 89 recursos antes y después de asignar el dominio TEST. El producto corresponde a la fase móvil aprobada; el cambio de esta rama solo adapta el ensayo de navegador a los controles actuales y documenta los resultados. No se publicó otra versión en producción.
 
 ## Acceso, mensajes y fotos
@@ -38,7 +40,7 @@ Se conservan las notas provisionales anteriores (media 8,1/10); estas comprobaci
 | --- | --- | --- |
 | Cliente: orden y claridad | Acceso real al área y chat | Contraste completo y revisión de todas las secciones con datos conectados |
 | Cliente: funciones | Fotos privadas reales, copia a vivienda y borrado comprobados | Recorrido conectado de reserva, factura, cancelación y devolución TEST |
-| Cliente: recorrido guiado | Se mantiene la prueba local aprobada | Persistencia entre dos sesiones conectadas |
+| Cliente: recorrido guiado | Prueba local anterior y persistencia comprobada en cuatro sesiones TEST | Persistencia cerrada en TEST; el paso Facturas conectado depende de activar esa función en el entorno TEST |
 | Cliente: móvil | Fotos y chat en navegador a 390 px | Cámara, teclado y orientación en iPhone y Android físicos de esta revisión |
 | Cliente: velocidad | Mediana API real 637 ms | API <500 ms y primera visita <1,5 s |
 | Propietario: datos del encargo | Lectura real del chat y galería | Solicitud final TEST con instantánea y notificación del encargo |
