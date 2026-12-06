@@ -1,5 +1,7 @@
 # Invoice payment foundation — local review, 6 December 2026
 
+Follow-up: `dashboard-nine-phase1-connected-review-2026-12-06.md` records the subsequent route, OTP, CTA and renewal connections. This document preserves the earlier foundation checkpoint.
+
 ## Scope and status
 
 Phase 0 was completed and delivered as the two-page `Informe-previo-Kraken.pdf` in the parent workspace's `outputs/dashboard-nine-phase0-2026-12-06` directory. Its findings describe production commit `80a5184` and remain the baseline.

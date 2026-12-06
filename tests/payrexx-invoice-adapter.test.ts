@@ -9,6 +9,12 @@ const booking={bookingId:'test-booking',reference:'KTESTINVOICE3',language:'de',
 const context=(language='de'):PayrexxInvoiceContext=>({invoiceNumber:number,invoiceVersion:3,serviceLabel:'Umzugsreinigung',serviceDate:'17.12.2026',returnPath:`/${language}/zahlung/${token}`,customer:{forename:'Test',surname:'Customer',email:'customer@example.test'}});
 const ok=(data:any)=>Response.json({status:'success',data:[data]});
 
+test('TEST configuration cannot use Kraken’s known LIVE merchant instance',()=>{
+ let network=0;
+ for(const instance of ['krakenpfm','KrakenPFM'])assert.throws(()=>createPayrexxAdapter({...config,instance},async()=>{network++;throw Error();}),{code:'PAYMENT_MODE_CHANGED'});
+ assert.equal(network,0);
+});
+
 test('invoice Gateway uses server invoice reference, version and customer contact in six languages',async()=>{
   for(const locale of ['de','en','es','pt','it','fr']){
     const calls:any[]=[];
@@ -30,6 +36,15 @@ test('invoice Gateway uses server invoice reference, version and customer contac
     assert.deepEqual(body.pm,['twint','visa','mastercard','post-finance-pay','apple-pay','google-pay','samsung-pay','american-express','klarna']);
     assert.equal(Object.hasOwn(body,'mode'),false);
   }
+});
+
+test('renewal inspection requires an explicit waiting Gateway with a complete empty attempt list',async()=>{
+ const inspect=async(change:any={})=>createPayrexxAdapter(config,async()=>ok({id:42,referenceId:number,status:'waiting',invoices:[],...change})).inspectAttempt(booking);
+ assert.equal((await inspect()).attemptState,'none');
+ assert.equal((await inspect({status:'confirmed'})).attemptState,'active');
+ assert.equal((await inspect({invoices:[{}]})).attemptState,'active');
+ await assert.rejects(inspect({invoices:{}}),{code:'PAYMENT_PROVIDER_UNAVAILABLE'});
+ await assert.rejects(inspect({referenceId:'another-invoice'}),{code:'PAYMENT_MISMATCH'});
 });
 
 test('invalid invoice context is rejected before any provider request',async()=>{

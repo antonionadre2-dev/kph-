@@ -157,8 +157,15 @@ export function assertStoredBookingInvoiceAgreement(row: StoredBookingInvoice, r
     || row.invoice.test !== (selected.mode === 'test') || row.ownerUid !== null && row.ownerUid !== selected.ownerUid) fail('INVOICE_AGREEMENT_CHANGED');
 }
 
+/** Transaction-local guard for the internal invoice checkout connector. */
+export function assertBookingInvoiceCheckoutBinding(source: BookingInvoiceDocumentSource, record: unknown): void {
+  const selected=agreement(record);
+  if(source.agreementHash!==selected.agreementHash||source.invoice.bookingId!==selected.financial.bookingId
+    ||source.invoice.totalCents!==selected.financial.totalCents||source.invoice.test!==(selected.mode==='test'))fail('INVOICE_AGREEMENT_CHANGED');
+}
+
 export function createBookingInvoicesService({ store, bookingService, mode, clock = Date.now, bankConfiguration }: {
-  store: BookingInvoiceStore; bookingService: { canCheckout(record: any): boolean }; mode: string; clock?: () => number;
+  store: BookingInvoiceStore; bookingService: { canCheckout(record: any): boolean; canCheckoutInvoice?(record:any):boolean }; mode: string; clock?: () => number;
   bankConfiguration?: BookingBankConfiguration | null;
 }) {
   // Bank configuration is optional and isolated: malformed settings must never
@@ -227,15 +234,13 @@ export function createBookingInvoicesService({ store, bookingService, mode, cloc
       invoice.status = 'void'; invoice.voidReason = 'BOOKING_CANCELLED';
     } else {
       invoice.status = Date.parse(invoice.dueAt) < clock() ? 'overdue' : 'open';
-      invoice.canCheckout = record.status === 'confirmed' && row.mode === mode && !!current && current.agreementHash === row.agreementHash && p?.totalDueCents === invoice.totalCents
-        && p?.amountDueNowCents === invoice.totalCents && p?.amountPaidCents === 0 && p?.refundedCents === 0 && bookingService.canCheckout(record);
+      invoice.canCheckout = ['confirmed','in_progress','completed'].includes(record.status) && row.mode === mode && !!current && current.agreementHash === row.agreementHash && p?.totalDueCents === invoice.totalCents
+        && p?.amountDueNowCents === invoice.totalCents && p?.amountPaidCents === 0 && p?.refundedCents === 0 && (bookingService.canCheckoutInvoice?bookingService.canCheckoutInvoice(record):bookingService.canCheckout(record));
       if (p?.status === 'pending' && p.transactionId) invoice.canCheckout = false;
     }
     return invoice;
   }
-  async function source(id: string, actor?: DashboardActor): Promise<BookingInvoiceDocumentSource> {
-    const row = await store.get(parseId(id), id); if (!row) return fail('INVOICE_NOT_FOUND', 404);
-    const booking = await store.getBooking(row.invoice.bookingId); if (actor) own(actor, row, booking);
+  function projectedSource(row:StoredBookingInvoice,booking:any):BookingInvoiceDocumentSource {
     let communicationLocale: Locale | undefined;
     try { communicationLocale = languageForBackgroundEmail(booking?.languageSnapshot) as Locale; } catch { /* Callers requiring a communication language fail closed. */ }
     return { invoice: project(row, booking), issuerSnapshot: clone(row.issuerSnapshot), agreementHash: row.agreementHash, documentVersion: 1,
@@ -243,6 +248,58 @@ export function createBookingInvoicesService({ store, bookingService, mode, cloc
       ...(communicationLocale ? { communicationLocale } : {}),
       ...(row.issuanceSnapshot ? { issuanceSnapshot: clone(row.issuanceSnapshot) } : {}),
       ...(row.bankSnapshot ? { bankSnapshot: clone(row.bankSnapshot) } : {}) };
+  }
+  async function source(id: string, actor?: DashboardActor): Promise<BookingInvoiceDocumentSource> {
+    const row = await store.get(parseId(id), id); if (!row) return fail('INVOICE_NOT_FOUND', 404);
+    const booking = await store.getBooking(row.invoice.bookingId); if (actor) own(actor, row, booking);
+    return projectedSource(row,booking);
+  }
+  async function paymentAccessSource(id:string):Promise<{source:BookingInvoiceDocumentSource;record:any}> {
+    const selectedMode=parseId(id);
+    if(selectedMode!==mode)return fail('INVOICE_NOT_FOUND',404);
+    return store.transact(async tx=>{
+      const row=await tx.get<StoredBookingInvoice>(selectedMode,'invoices',id);
+      if(!row||row.version!==1||row.invoice.id!==id||row.invoice.number!==id||row.mode!==selectedMode||row.invoice.test!==(selectedMode==='test')
+        ||row.ownerUid!==null&&!validId(row.ownerUid))return fail('INVOICE_NOT_FOUND',404);
+      const record=await tx.booking(row.invoice.bookingId);
+      if(!record||record.bookingId!==row.invoice.bookingId||record.mode!==row.mode||row.ownerUid!==null&&row.ownerUid!==record.ownerUid)return fail('INVOICE_NOT_FOUND',404);
+      const head=await tx.get<BookingInvoiceHead>(selectedMode,'heads',record.bookingId);
+      if(!head||head.invoiceId!==id||head.agreementHash!==row.agreementHash)return fail('INVOICE_NOT_FOUND',404);
+      const source=projectedSource(row,record);
+      if(source.invoice.status==='void')return fail('INVOICE_NOT_FOUND',404);
+      let current:Agreement|null=null;try{current=agreement(record);}catch{/* A settled cancelled contract may retain its original receipt. */}
+      if(current){if(current.agreementHash!==row.agreementHash||current.mode!==row.mode)return fail('INVOICE_AGREEMENT_CHANGED');}
+      else if(record.status!=='cancelled'||!['paid','partially_refunded','refunded'].includes(source.invoice.status)
+        ||!source.invoice.receiptReady||!source.invoice.payment&&!source.invoice.paymentProof||source.invoice.paymentReviewCode)return fail('INVOICE_AGREEMENT_CHANGED');
+      return {source,record:clone(record)};
+    });
+  }
+  async function paymentDetails(id:string,actor?:DashboardActor):Promise<BookingInvoicePaymentDetails> {
+      const row = await store.get(parseId(id), id); if (!row) return fail('INVOICE_NOT_FOUND', 404);
+      const record = await store.getBooking(row.invoice.bookingId); if(actor)own(actor, row, record);
+      const invoice = project(row, record);
+      if (row.mode !== mode || invoice.paymentReviewCode || !['open', 'overdue'].includes(invoice.status) || invoice.paymentProof
+        || invoice.payment || !record || !['confirmed','in_progress','completed'].includes(record.status) || record.payment?.amountPaidCents !== 0 || record.payment?.refundedCents !== 0
+        || !['awaiting_payment', 'not_started', 'failed','pending','cancelled','expired'].includes(record.payment?.status) || record.payment?.status==='pending'&&record.payment.transactionId
+        || record.payment.totalDueCents !== invoice.totalCents || record.payment.amountDueNowCents !== invoice.totalCents) return fail('INVOICE_BANK_PAYMENT_NOT_AVAILABLE');
+      if (record.checkout && (record.checkout.invoiceId!==invoice.id||record.checkout.agreementHash!==row.agreementHash||['creating','unknown','review_required'].includes(record.checkout.status))) return fail('INVOICE_BANK_CHECKOUT_REVIEW_REQUIRED');
+      if (!row.bankSnapshot) return fail('INVOICE_BANK_DETAILS_UNAVAILABLE');
+      let snapshot: BookingInvoiceBankSnapshot;
+      try { snapshot = validateBookingInvoiceBankSnapshot(row.bankSnapshot, invoice.number, row.mode); }
+      catch { return fail('INVOICE_BANK_SNAPSHOT_REVIEW_REQUIRED', 503); }
+      return { invoiceId: invoice.id, number: invoice.number, test: invoice.test, currency: 'CHF', totalCents: invoice.totalCents, dueAt: invoice.dueAt,
+        bank: { holderName: snapshot.bank.name, ...(snapshot.bank.bankName ? { bankName: snapshot.bank.bankName } : {}), iban: snapshot.bank.iban },
+        paymentReference: snapshot.paymentReference, paymentReferenceType: snapshot.paymentReferenceType,
+        ...(snapshot.version===2?{paymentMessage:snapshot.paymentMessage}:{}),
+        source: snapshot.source, ibanChecksumValid: true, ownershipVerified: false };
+  }
+  async function lookupForBooking(bookingId:string,allowReview:boolean):Promise<BookingInvoiceDocumentSource|null> {
+      if (!validId(bookingId)) return null; const record = await store.getBooking(bookingId); let selected: Agreement;
+      try { selected = agreement(record); } catch { return null; }
+      const head = await store.transact(tx => tx.get<BookingInvoiceHead>(selected.mode, 'heads', bookingId));
+      if (!head || head.agreementHash !== selected.agreementHash) return null;
+      const found = await source(head.invoiceId);
+      return found.agreementHash === selected.agreementHash && found.invoice.status !== 'void' && (allowReview||!found.invoice.paymentReviewCode) ? found : null;
   }
   async function capture(bookingId: string, expectedRevision: number, actor?: DashboardActor): Promise<BookingInvoice> {
     if (!validId(bookingId) || !positive(expectedRevision)) fail('INVALID_INVOICE_REQUEST', 400);
@@ -299,35 +356,15 @@ export function createBookingInvoicesService({ store, bookingService, mode, cloc
     },
     async get(actor: DashboardActor, id: string): Promise<BookingInvoice> { return (await source(id, actor)).invoice; },
     getDocumentSource: (actor: DashboardActor, id: string) => source(id, actor),
-    async getPaymentDetails(actor: DashboardActor, id: string): Promise<BookingInvoicePaymentDetails> {
-      const row = await store.get(parseId(id), id); if (!row) return fail('INVOICE_NOT_FOUND', 404);
-      const record = await store.getBooking(row.invoice.bookingId); own(actor, row, record);
-      const invoice = project(row, record);
-      if (row.mode !== mode || invoice.paymentReviewCode || !['open', 'overdue'].includes(invoice.status) || invoice.paymentProof
-        || invoice.payment || !record || record.status !== 'confirmed' || record.payment?.amountPaidCents !== 0 || record.payment?.refundedCents !== 0
-        || !['awaiting_payment', 'not_started', 'failed'].includes(record.payment?.status)
-        || record.payment.totalDueCents !== invoice.totalCents || record.payment.amountDueNowCents !== invoice.totalCents
-        || !iso(record.payment.checkoutAvailableUntil) || Date.parse(record.payment.checkoutAvailableUntil) <= clock()) return fail('INVOICE_BANK_PAYMENT_NOT_AVAILABLE');
-      if (record.checkout != null) return fail('INVOICE_BANK_CHECKOUT_REVIEW_REQUIRED');
-      if (!row.bankSnapshot) return fail('INVOICE_BANK_DETAILS_UNAVAILABLE');
-      let snapshot: BookingInvoiceBankSnapshot;
-      try { snapshot = validateBookingInvoiceBankSnapshot(row.bankSnapshot, invoice.number, row.mode); }
-      catch { return fail('INVOICE_BANK_SNAPSHOT_REVIEW_REQUIRED', 503); }
-      return { invoiceId: invoice.id, number: invoice.number, test: invoice.test, currency: 'CHF', totalCents: invoice.totalCents, dueAt: invoice.dueAt,
-        bank: { holderName: snapshot.bank.name, ...(snapshot.bank.bankName ? { bankName: snapshot.bank.bankName } : {}), iban: snapshot.bank.iban },
-        paymentReference: snapshot.paymentReference, paymentReferenceType: snapshot.paymentReferenceType,
-        ...(snapshot.version===2?{paymentMessage:snapshot.paymentMessage}:{}),
-        source: snapshot.source, ibanChecksumValid: true, ownershipVerified: false };
-    },
+    getPaymentDetails: (actor:DashboardActor,id:string)=>paymentDetails(id,actor),
+    getInternalPaymentDetails: (id:string)=>paymentDetails(id),
     getInternalDocumentSource: (id: string) => source(id),
+    /** Atomic private invoice/head/booking read; never a viewer authorization. */
+    getInternalPaymentAccessSource: paymentAccessSource,
     markDocumentReady: (id: string, test: boolean, documentId: string, sourceHash: string) => store.markDocumentReady(id, test, documentId, sourceHash),
-    async lookupInternalForBooking(bookingId: string): Promise<BookingInvoiceDocumentSource | null> {
-      if (!validId(bookingId)) return null; const record = await store.getBooking(bookingId); let selected: Agreement;
-      try { selected = agreement(record); } catch { return null; }
-      const head = await store.transact(tx => tx.get<BookingInvoiceHead>(selected.mode, 'heads', bookingId));
-      if (!head || head.agreementHash !== selected.agreementHash) return null;
-      const found = await source(head.invoiceId);
-      return found.agreementHash === selected.agreementHash && found.invoice.status !== 'void' && !found.invoice.paymentReviewCode ? found : null;
-    },
+    lookupInternalForBooking: (bookingId:string)=>lookupForBooking(bookingId,false),
+    /** Exact same ledger/head binding; this only permits an already-authorized
+     * viewer to see checking/review state. It never authorizes checkout. */
+    lookupInternalForPaymentPage: (bookingId:string)=>lookupForBooking(bookingId,true),
   };
 }

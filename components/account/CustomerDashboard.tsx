@@ -1,3 +1,7 @@
+import {auth} from '../../src/auth/firebase-client';
+import {createInvoicePaymentClient} from '../../src/invoicing/payment-page-client';
+import {bookingCanOpenPaymentPage} from '../../src/invoicing/payment-page-actions';
+import {paymentPageText} from '../../src/invoicing/payment-page-copy';
 import PaymentBrands from '../PaymentBrands';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import type { Booking, BookingRequest, Locale, PageProps, Property, PropertyInput, Quote, Scope, ServiceId } from '../../src/dashboard/types';
@@ -118,6 +122,19 @@ export default function CustomerDashboard({ data, gateway, tab, onTabChange, ref
         .sort((a, b) => new Date(b.confirmedStart ?? b.requestedStart).getTime() - new Date(a.confirmedStart ?? a.requestedStart).getTime())[0];
     const [dialog, setDialog] = useState<CustomerDialog>(null);
     const [pageError, setPageError] = useState('');
+    const [paymentBusy,setPaymentBusy]=useState<string|null>(null);
+    async function openInvoicePayment(booking:Booking){
+      if(paymentBusy||!bookingCanOpenPaymentPage(booking,data.capabilities))return;
+      setPaymentBusy(booking.id);setPageError('');
+      try{
+        const uid=data.session.uid;
+        if(auth.currentUser?.uid!==uid)throw new GatewayError('SESSION_REQUIRED','SESSION_REQUIRED',401);
+        const path=await createInvoicePaymentClient({origin:window.location.origin,identity:()=>auth.currentUser}).link({bookingId:booking.id,language:chatLocale(language)});
+        if(auth.currentUser?.uid!==uid)throw new GatewayError('SESSION_REQUIRED','SESSION_REQUIRED',401);
+        window.location.assign(path);
+      }catch(issue){setPageError(errorMessage(issue,t));}
+      finally{setPaymentBusy(null);}
+    }
     const [requestDraft,setRequestDraft]=useState<WizardSeed|null>(null);
     useEffect(()=>{setRequestDraft(readCustomerRequestDraft(data.session.uid,activeProperties.map(property=>property.id)));},[data.session.uid,activeProperties.map(property=>property.id).join('|')]);
     const [bookingFilter, setBookingFilter] = useState<'all' | 'active' | 'completed' | 'cancelled'>('all');
@@ -205,7 +222,7 @@ export default function CustomerDashboard({ data, gateway, tab, onTabChange, ref
       {requestDraft&&<p className="customer-request-draft"><span>{phase4Text(language,'draftAvailable')}</span><button type="button" className="button secondary" onClick={()=>setDialog({kind:'wizard',seed:requestDraft})}>{phase4Text(language,'resumeDraft')}</button></p>}
       <div className="customer-overview-grid">
         <section className="card customer-next-service"><div className="section-heading"><span className="icon-tile mint"><Icon name="calendar"/></span><h2>{t("Pr\u00F3ximo servicio")}</h2></div>
-          {upcoming ? <div className="customer-next-body"><span className="customer-service-illustration"><Icon name={upcoming.service} size={47}/></span><div><h3>{SERVICE_LABELS[upcoming.service]}</h3><p>{upcoming.propertySnapshot.name} · {upcoming.propertySnapshot.city}</p><p className="customer-icon-line"><Icon name="calendar" size={17}/>{t(bookingDate(upcoming).label)}: {dateLabel(bookingDate(upcoming).start, language)}</p><CustomerStatus booking={upcoming}/><p className="muted customer-small">{upcoming.status === 'requested' ? t("Kraken revisar\u00E1 el alcance y confirmar\u00E1 la fecha.") : upcoming.requiresCustomerAcceptance ? t("Tienes una propuesta pendiente de aceptar.") : t("Consulta el estado y todos los detalles de tu solicitud.")}</p></div><button className="customer-text-link" onClick={() => openBooking(upcoming)}>{t("Ver solicitud") + " "}<Icon name="right" size={18}/></button></div>
+          {upcoming ? <div className="customer-next-body"><span className="customer-service-illustration"><Icon name={upcoming.service} size={47}/></span><div><h3>{SERVICE_LABELS[upcoming.service]}</h3><p>{upcoming.propertySnapshot.name} · {upcoming.propertySnapshot.city}</p><p className="customer-icon-line"><Icon name="calendar" size={17}/>{t(bookingDate(upcoming).label)}: {dateLabel(bookingDate(upcoming).start, language)}</p><CustomerStatus booking={upcoming}/><p className="muted customer-small">{upcoming.status === 'requested' ? t("Kraken revisar\u00E1 el alcance y confirmar\u00E1 la fecha.") : upcoming.requiresCustomerAcceptance ? t("Tienes una propuesta pendiente de aceptar.") : t("Consulta el estado y todos los detalles de tu solicitud.")}</p></div><button className="customer-text-link" onClick={() => openBooking(upcoming)}>{t("Ver solicitud") + " "}<Icon name="right" size={18}/></button>{bookingCanOpenPaymentPage(upcoming,data.capabilities)&&<div className="customer-next-payment">{upcoming.paymentDueAt&&<p className="muted">{paymentPageText(chatLocale(language),"due")} {dateLabel(upcoming.paymentDueAt,language)}</p>}<button type="button" className="button" disabled={Boolean(paymentBusy)} onClick={()=>void openInvoicePayment(upcoming)}><Icon name="card"/>{paymentPageText(chatLocale(language),"pay")}</button></div>}</div>
                 : <div className="customer-next-empty"><p>{t("A\u00FAn no tienes servicios pendientes.")}</p><button className="button secondary" onClick={() => startRequest()}>{t("Preparar mi primera solicitud") + " "}<Icon name="arrow" size={17}/></button></div>}
         </section>
         <section className="card customer-steps-card"><h3><Icon name="layers"/>{t("Vivienda \u2192 Servicio \u2192 Fecha \u2192 Revisar")}</h3><p>{t("El precio se consulta de nuevo antes de solicitar.")}</p><div className="customer-steps-art" aria-hidden="true">{(['home', 'sparkles', 'calendar', 'check'] as const).map((name, index) => <span key={name}><i><Icon name={name} size={29}/></i>{index < 3 && <Icon name="arrow" size={17}/>}</span>)}</div></section>
@@ -629,7 +646,8 @@ export function BookingDetail({ booking, messages, capabilities, gateway, keys, 
     const progress=customerProgressState(booking);
     const detailActive=!cancelRecorded&&!['completed','cancelled'].includes(booking.status);
     const dateChangeAvailable=detailActive&&!booking.legacy&&Boolean(gateway.requestDateChange||capabilities?.messages);
-    const payable=detailActive&&!booking.legacy&&!booking.isTest&&onlineCheckoutOffered(capabilities)&&capabilities?.payments&&capabilities.paymentReady&&canPay(booking);
+    const invoicePage=capabilities?.invoicePaymentPage===true;
+    const payable=invoicePage?!cancelRecorded&&bookingCanOpenPaymentPage(booking,capabilities):detailActive&&!booking.legacy&&!booking.isTest&&onlineCheckoutOffered(capabilities)&&capabilities?.payments&&capabilities.paymentReady&&canPay(booking);
     const proposalRef=useRef<HTMLElement>(null),dateTitleRef=useRef<HTMLHeadingElement>(null);
     const [newDateVisible,setNewDateVisible]=useState(pastUnconfirmedBooking(booking));
     const [newDate,setNewDate]=useState(''),[newTime,setNewTime]=useState('10:00');
@@ -689,6 +707,12 @@ export function BookingDetail({ booking, messages, capabilities, gateway, keys, 
         setError('');
         setFeedback('');
         try {
+            if(invoicePage){
+                const uid=auth.currentUser?.uid;if(!uid)throw new GatewayError('SESSION_REQUIRED','SESSION_REQUIRED',401);
+                const path=await createInvoicePaymentClient({origin:window.location.origin,identity:()=>auth.currentUser}).link({bookingId:booking.id,language:chatLocale(language)});
+                if(auth.currentUser?.uid!==uid)throw new GatewayError('SESSION_REQUIRED','SESSION_REQUIRED',401);
+                window.location.assign(path);return;
+            }
             const result = await gateway.checkout(booking.id, booking.revision, actionKey(keys, { action: 'checkout', id: booking.id, revision: booking.revision }));
             if (result.isTest || !result.url)
                 throw new Error('No se ha recibido una dirección de pago autorizada.');
@@ -732,7 +756,7 @@ export function BookingDetail({ booking, messages, capabilities, gateway, keys, 
         onClose(); }} wide><div className="stack">
     <div className="customer-detail-title"><span className="icon-tile mint"><Icon name={booking.service} size={27}/></span><div><h3>{SERVICE_LABELS[booking.service]}</h3><p>{booking.propertySnapshot.name} · {booking.propertySnapshot.city}</p></div>{booking.isTest && <span className="badge warning">TEST</span>}</div>
     {booking.legacy && <p className="info-note">{t('Este encargo anterior conserva sus condiciones originales. Contacta con Kraken para cualquier gestión.')}</p>}<div className="customer-single-status"><CustomerStatus booking={booking}/></div>
-    {!booking.legacy&&<section className="customer-detail-next"><h3>{d('nextStep')}</h3><CustomerBookingProgress booking={booking} language={language}/><p>{cancelRecorded?d('cancelledNext'):d(progress.message)}</p>{payable&&<div className="customer-detail-payment"><strong><Money cents={due}/></strong><button type="button" className="button" disabled={Boolean(busy)} onClick={()=>void checkout()}><Icon name="card"/>{busy==='pay'?t('Preparando…'):t('Continuar al pago')}</button><PaymentBrands policy={capabilities}/></div>}{!payable&&detailActive&&canPay(booking)&&capabilities?.invoices&&onInvoices&&<button type="button" className="button" disabled={Boolean(busy)} onClick={onInvoices}><Icon name="card"/>{d('viewInvoice')}</button>}{proposalReady&&detailActive&&<button type="button" className="button secondary" disabled={Boolean(busy)} onClick={()=>proposalRef.current?.focus({preventScroll:true})}>{t('Revisa la propuesta de Kraken')}</button>}{dateChangeAvailable&&<button type="button" className="button secondary" disabled={Boolean(busy)} onClick={openDateRequest}>{d('newDate')}</button>}</section>}
+    {!booking.legacy&&<section className="customer-detail-next"><h3>{d('nextStep')}</h3><CustomerBookingProgress booking={booking} language={language}/><p>{cancelRecorded?d('cancelledNext'):d(progress.message)}</p>{payable&&<div className="customer-detail-payment"><strong><Money cents={due}/></strong>{booking.paymentDueAt&&<p>{paymentPageText(chatLocale(language),'due')} {dateLabel(booking.paymentDueAt,language)}</p>}<button type="button" className="button" disabled={Boolean(busy)} onClick={()=>void checkout()}><Icon name="card"/>{busy==='pay'?t('Preparando…'):invoicePage?paymentPageText(chatLocale(language),'pay'):t('Continuar al pago')}</button><PaymentBrands policy={capabilities}/></div>}{!payable&&detailActive&&canPay(booking)&&capabilities?.invoices&&onInvoices&&<button type="button" className="button" disabled={Boolean(busy)} onClick={onInvoices}><Icon name="card"/>{d('viewInvoice')}</button>}{proposalReady&&detailActive&&<button type="button" className="button secondary" disabled={Boolean(busy)} onClick={()=>proposalRef.current?.focus({preventScroll:true})}>{t('Revisa la propuesta de Kraken')}</button>}{dateChangeAvailable&&<button type="button" className="button secondary" disabled={Boolean(busy)} onClick={openDateRequest}>{d('newDate')}</button>}</section>}
     {detailActive && !booking.legacy && booking.requiresCustomerAcceptance && <section ref={proposalRef} tabIndex={-1} className="customer-proposal"><h3>{t("Revisa la propuesta de Kraken")}</h3><p>{t("La propuesta actualizada requiere tu aceptaci\u00F3n.")}{" " + t("Importe:") + " "}<strong><Money cents={selectedPrice.totalCents}/></strong>.</p><label className="customer-consent"><input type="checkbox" checked={acceptance} disabled={Boolean(busy) || !proposalReady} onChange={event => setAcceptance(event.target.checked)}/><span>{t("Acepto esta propuesta de fecha y alcance con el importe indicado.")}</span></label><button className="button" disabled={Boolean(busy) || !acceptance || !proposalReady} onClick={() => { void acceptProposal(); }}>{busy === 'accept' ? t("Aceptando\u2026") : t("Aceptar propuesta")}</button><p className="muted customer-small">{t("Aceptar no inicia un cobro.")}</p>{!proposalReady && <p className="info-note">{t("Kraken preparará una propuesta antes de que puedas pagar.")}</p>}</section>}
 
     {detailActive && !booking.legacy && !booking.isTest && canPay(booking) && (!capabilities?.payments || !capabilities.paymentReady) && <p className="info-note">{t('El pago online no está disponible ahora. Contacta con Kraken para revisar este encargo.')}</p>}

@@ -11,6 +11,8 @@ import { invoiceAccountText } from './invoice-account-copy';
 import './invoice-test-panel.css';
 import {phase1InvoiceText} from './phase1-invoice-copy';
 import {loadInvoiceCache,peekInvoiceCache,updateInvoiceCache} from '../../src/invoicing/session-cache';
+import {createInvoicePaymentClient} from '../../src/invoicing/payment-page-client';
+import {invoiceCanOpenPaymentPage} from '../../src/invoicing/payment-page-actions';
 
 export default function ConnectedInvoices({ data, gateway, admin, locale, refreshDashboard }: { data: DashboardData; gateway: Gateway; admin: boolean; locale: Locale; refreshDashboard(): Promise<void> }) {
   const mayIssue=admin&&data.session.role==='admin';
@@ -85,6 +87,11 @@ export default function ConnectedInvoices({ data, gateway, admin, locale, refres
     if (!client) throw new BookingInvoiceClientError('INVOICE_UNAVAILABLE',503);
     assertCurrent(); const invoice=await client.get(id); assertCurrent();
     const currentData=dataRef.current,booking=currentData.bookings.find(row=>row.id===invoice.bookingId);
+    if(currentData.capabilities?.invoicePaymentPage===true){
+      if(!invoiceCanOpenPaymentPage(invoice,currentData.capabilities))throw new BookingInvoiceClientError('BOOKING_CHANGED',409);
+      const path=await createInvoicePaymentClient({origin:window.location.origin,identity:()=>auth.currentUser}).link({invoiceId:invoice.id,language:locale});
+      assertCurrent();window.location.assign(path);return;
+    }
     if (!invoiceCanUseBookingCheckout(invoice,booking,currentData.capabilities)) throw new BookingInvoiceClientError('BOOKING_CHANGED',409);
     clearBank(id);
     const expectedRevision=invoice.bookingRevision;
@@ -119,7 +126,7 @@ export default function ConnectedInvoices({ data, gateway, admin, locale, refres
   }
   const payments=Object.fromEntries(rows.map(invoice=>{
     const bank=bankSnapshot?.uid===uid?bankSnapshot.byId[invoice.id]:undefined;
-    return [invoice.id,{onlineAvailable:invoiceCanUseBookingCheckout(invoice,data.bookings.find(booking=>booking.id===invoice.bookingId),data.capabilities),...(bank?.fingerprint===invoicePaymentFingerprint(invoice)?invoicePaymentPresentation(bank.details):{}),...(manualOptions[invoice.id]?.fingerprint===invoicePaymentFingerprint(invoice)?{manualRecordingAllowed:true,manualMethods:manualOptions[invoice.id].options.methods,manualReference:manualOptions[invoice.id].options.reference,manualReferenceType:manualOptions[invoice.id].options.referenceType}:{})}];
+    return [invoice.id,{onlineAvailable:invoiceCanOpenPaymentPage(invoice,data.capabilities)||invoiceCanUseBookingCheckout(invoice,data.bookings.find(booking=>booking.id===invoice.bookingId),data.capabilities),...(bank?.fingerprint===invoicePaymentFingerprint(invoice)?invoicePaymentPresentation(bank.details):{}),...(manualOptions[invoice.id]?.fingerprint===invoicePaymentFingerprint(invoice)?{manualRecordingAllowed:true,manualMethods:manualOptions[invoice.id].options.methods,manualReference:manualOptions[invoice.id].options.reference,manualReferenceType:manualOptions[invoice.id].options.referenceType}:{})}];
   }));
   const monthlyRows=mayIssue?rows.filter(row=>trustedCashSummary?.invoiceIds.includes(row.id)):rows;
   return <div className="kr-invoice-test">

@@ -35,6 +35,15 @@ test('an invoice locator alone never renders invoice, address or bank facts befo
   assert.match(challenge, /<button[^>]+type="submit"[^>]+disabled/);
 });
 
+test('an account-owned invoice offers sign-in without a guest-code path in all six languages',()=>{
+ for(const locale of locales){
+  const html=render({locale,state:'verify_email',requiresAccount:true,codeSent:true,signInHref:`/${locale}/login?returnTo=private`,maskedEmail:'private@example.test'});
+  assert.ok(html.includes(paymentPageText(locale,'accountVerify')));assert.ok(html.includes(paymentPageText(locale,'signIn')));
+  assert.doesNotMatch(html,/one-time-code|private@example.test|R-2026-0042|Hidden Street|name="code"/);
+  assert.ok(!html.includes(paymentPageText(locale,'sendCode')));
+ }
+});
+
 test('authorized invoice shows exact server facts and all six runtime brands in all languages', () => {
   for (const locale of locales) {
     const html = render({ locale });

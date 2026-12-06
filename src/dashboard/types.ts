@@ -98,7 +98,7 @@ export interface DashboardData {
   adminCustomers?: AdminCustomerGroup[];
   contactEnquiries?: ContactEnquiry[];
   onboarding?: DashboardOnboarding;
-  capabilities?: { allowedCheckoutOrigins: string[]; emailReady?: boolean; paymentReady?: boolean; onlineCheckoutOffered?: boolean; paymentBrands?: {id:string;label:string}[]; messages?: boolean; emailReplies?: boolean; payments?: boolean; refunds?: boolean; invoices?: boolean };
+  capabilities?: { allowedCheckoutOrigins: string[]; emailReady?: boolean; paymentReady?: boolean; onlineCheckoutOffered?: boolean; paymentBrands?: {id:string;label:string}[]; invoicePaymentPage?: boolean; messages?: boolean; emailReplies?: boolean; payments?: boolean; refunds?: boolean; invoices?: boolean };
 }
 export interface QuoteInput { propertyId: string; service: ServiceId; scope: Scope; locale: Locale }
 export interface Quote {

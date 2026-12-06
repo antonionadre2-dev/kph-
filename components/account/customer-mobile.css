@@ -88,3 +88,5 @@
  .kr-account .customer-area-shell .customer-home-has-notice>.customer-overview-grid{margin-bottom:12px}
  .kr-account .customer-area-shell .customer-home-has-notice>.customer-last-service,.kr-account .customer-area-shell .customer-home-has-notice>.customer-guest-note{margin-top:12px}
 }
+
+.kr-account .customer-next-body>.customer-next-payment{grid-column:1/-1;display:grid;gap:8px;min-width:0}.kr-account .customer-next-payment .button{min-height:44px}.kr-account .customer-next-payment p{margin:0;overflow-wrap:anywhere}

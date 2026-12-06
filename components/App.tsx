@@ -53,6 +53,7 @@ const TenancyGuidePage = lazyWithRetry(() => import('./TenancyGuidePage'));
 const LoginPage = lazyWithRetry(() => import('./LoginPage'));
 const RegisterPage = lazyWithRetry(() => import('./RegisterPage'));
 const KrakenAuthActionPage = lazyWithRetry(() => import('./account/KrakenAuthActionPage'));
+const ConnectedInvoicePaymentPage = lazyWithRetry(() => import('./ConnectedInvoicePaymentPage'));
 const Dashboard = lazyWithRetry(() => import('./account/AccountDashboard'));
 const GDPRPage = lazyWithRetry(() => import('./GDPRPage'));
 const TermsPage = lazyWithRetry(() => import('./TermsPage'));
@@ -378,6 +379,8 @@ const App: React.FC = () => {
               return <RegisterPage onNavigate={handleNavigate} />;
             case 'auth-action':
               return <KrakenAuthActionPage />;
+            case 'invoice-payment':
+              return <ConnectedInvoicePaymentPage />;
             case 'consultation':
               return <CalculatorRoute onNavigate={handleNavigate} cart={cart} />;
             case 'calculator-demo':
@@ -411,8 +414,8 @@ const App: React.FC = () => {
 };
 
   const isReviewPage = page === 'review-invite';
-  const isEmailActionPage = page === 'auth-action';
-  const isAccountPage = ['login','register','dashboard','admin','customer-access','auth-action'].includes(page);
+  const isEmailActionPage = page === 'auth-action' || page === 'invoice-payment';
+  const isAccountPage = ['login','register','dashboard','admin','customer-access','auth-action','invoice-payment'].includes(page);
   const isLocalSeo = ['region-hub', 'municipality-page', 'coverage-hub', 'seo-landing','tenancy-hub','tenancy-checklist'].includes(page);
   const isApprovedHome = isLocalSeo || ['home', 'approved-services', 'moving-services', 'about', 'kontakt', 'consultation', 'calculator-demo', 'customer-access'].includes(page);
 

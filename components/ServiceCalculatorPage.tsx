@@ -1,3 +1,4 @@
+import {createInvoicePaymentClient} from '../src/invoicing/payment-page-client';
 import PaymentBrands from './PaymentBrands';
 import "../src/styles/route-utilities.css";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -63,6 +64,7 @@ interface Customer {
 interface RecoveryAccess { id: string; accessToken: string }
 interface BookingConfig {
   available: boolean; paymentReady: boolean; onlineCheckoutOffered?:boolean; paymentBrands?:{id:string;label:string}[]; emailReady: boolean; mode: 'test' | 'live' | 'unconfigured';
+  invoicePaymentPage?: boolean;
   termsVersion: string; paymentModel?: 'full_prepayment'; termsDocuments?: Record<string,TermsMetadata>;
 }
 interface BookingView {
@@ -498,7 +500,8 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
   }, [preview, recoveryAccess, selection, wizardStep, booking, bookingAccess, guidePreferences]);
   const manualReview = Boolean(quote && (quote.totalCents === null || quote.manualReviewReasons.length));
   const { checkoutHasExpired, holdHasExpired, canOpenCheckout: technicallyCanOpenCheckout, nextUpdateAt } = paymentUiState(booking, paymentClock);
-  const canOpenCheckout = technicallyCanOpenCheckout && (preview || onlineCheckoutOffered(config || undefined));
+  const invoicePageEntry=Boolean(!preview&&config?.invoicePaymentPage&&booking&&booking.payment.model==='full_prepayment'&&['confirmed','in_progress','completed'].includes(booking.status)&&!['paid','test_paid','refunded','partially_refunded','chargeback','disputed','reconciliation_required'].includes(booking.payment.status)&&booking.payment.amountPaidCents===0&&(booking.payment.totalDueCents??0)>0);
+  const canOpenCheckout = invoicePageEntry || technicallyCanOpenCheckout && (preview || onlineCheckoutOffered(config || undefined));
 
   useEffect(() => {
     const now = Date.now();
@@ -892,6 +895,12 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
     if (preview || !bookingAccess || !booking || !payConsent || !canOpenCheckout || openingPayment) return;
     setError(''); setOpeningPayment(true); setJourneyPhase('checkout');
     try {
+      if(config?.invoicePaymentPage){
+        const accountAuth=accountSession?.user?(await import('../src/auth/firebase-client')).auth:null;
+        if(accountSession?.user&&!accountAuth?.currentUser)throw new BookingApiError('SESSION_REQUIRED',401);
+        const path=await createInvoicePaymentClient({origin:window.location.origin,identity:()=>accountAuth?.currentUser||null}).link({bookingId:bookingAccess.id,language:locale},{bookingAccess:bookingAccess.token});
+        window.location.assign(path);return;
+      }
       const result = await api<{ link: string }>(`/api/booking/requests/${encodeURIComponent(bookingAccess.id)}/checkout`, {
         method: 'POST', headers: { Authorization: `Bearer ${bookingAccess.token}` },
         body: JSON.stringify({ acceptedQuoteRevision: booking.quoteRevision, ...(booking.payment.model === 'full_prepayment' ? { acceptedTotalDueCents: booking.payment.totalDueCents } : {}), termsAccepted: true, termsVersion: booking.termsVersion || config?.termsVersion || TERMS_VERSION, language: bookingRequestLanguage(language, window.location.href) }),
@@ -1134,8 +1143,8 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
         {preview && booking.demo && monthly && booking.scheduling.status === 'requested' && <fieldset className="kr-calc-demo-period"><legend>{periodCopy.monthly}</legend><p>{text('monthlyPaymentNote')}</p><div className="kr-calc-fields"><label>{periodCopy.periodStart}<input type="date" value={demoPeriod.start} onChange={event=>setDemoPeriod(current=>({...current,start:event.target.value}))} /></label><label>{periodCopy.periodEnd}<input type="date" value={demoPeriod.end} onChange={event=>setDemoPeriod(current=>({...current,end:event.target.value}))} /></label><label>{periodCopy.visits}<input type="number" min={1} max={31} step={1} value={demoPeriod.visits} onChange={event=>setDemoPeriod(current=>({...current,visits:event.target.value}))} /></label></div></fieldset>}
         {preview && booking.demo && <section className="kr-journey-demo-booking"><span>{journey.demoNote}</span><div><button type="button" className="kr-calc-secondary" onClick={()=>setJourneyEmail(paid?'receipt':'request')}>{paid?journey.receiptEmail:journey.requestEmail}</button>{booking.scheduling.status==='requested' && <button type="button" className="kr-calc-primary" disabled={booking.quote.totalCents===null || Boolean(booking.quote.manualReviewReasons.length) || !demoPeriodReady} onClick={confirmDemo}>{journey.demoConfirm}</button>}{pending && <button type="button" className="kr-calc-primary" onClick={completePendingDemo}>{journey.verifyDemo}</button>}</div>{booking.scheduling.status==='requested' && <p>{booking.quote.totalCents===null?journey.demoManual:journey.demoConfirmHint}</p>}</section>}
         {areaReviewPanel}
-        {checkoutHasExpired && <div className="kr-calc-alert" role="alert"><p style={{ margin: '0 0 12px' }}>{text('checkoutExpired')}</p><a href="tel:+41774505705">+41 77 450 57 05</a><span aria-hidden="true"> · </span><a href="mailto:kai@krakenpfm.ch">kai@krakenpfm.ch</a></div>}
-        {holdHasExpired && <div className="kr-calc-alert" role="status"><a href="tel:+41774505705">+41 77 450 57 05</a><span aria-hidden="true"> · </span><a href="mailto:kai@krakenpfm.ch">kai@krakenpfm.ch</a></div>}
+        {checkoutHasExpired && !config?.invoicePaymentPage && <div className="kr-calc-alert" role="alert"><p style={{ margin: '0 0 12px' }}>{text('checkoutExpired')}</p><a href="tel:+41774505705">+41 77 450 57 05</a><span aria-hidden="true"> · </span><a href="mailto:kai@krakenpfm.ch">kai@krakenpfm.ch</a></div>}
+        {holdHasExpired && !config?.invoicePaymentPage && <div className="kr-calc-alert" role="status"><a href="tel:+41774505705">+41 77 450 57 05</a><span aria-hidden="true"> · </span><a href="mailto:kai@krakenpfm.ch">kai@krakenpfm.ch</a></div>}
         {!accountSession?.user && booking.status !== 'cancelled' && accountOfferDismissed !== booking.bookingId && <MiKrakenSection language={locale} variant="confirmation" id="mi-kraken-confirmation" confirmationDataReady={Boolean(!preview && booking.customer?.email)} onDismiss={() => { clearRegistrationDraft(); setAccountOfferDismissed(booking.bookingId); }} onNavigate={href => {
           if (!preview && /\/register(?:[?#]|$)/.test(href)) {
             const draft = createRegistrationDraft(booking.customer || customer, booking.selection, locale);

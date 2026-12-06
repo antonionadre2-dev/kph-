@@ -13,6 +13,7 @@ import { startHomeAfterPaint } from "./src/home/paint-start.ts";
 import { prepareInitialHomeScene } from "./src/home/hero-response.ts";
 import { pathLanguage, toLegacyPath } from "./src/routing/site-paths.ts";
 import { getRouteDisposition } from "./src/routing/route-policy.ts";
+import {parseInvoicePaymentPath} from './src/invoicing/payment-page-path.ts';
 import { publicHref } from "./src/routing/site-paths.ts";
 import { renderStatusPage } from "./server/statusPage.ts";
 import { createHomeWeatherHandler } from "./server/homeWeather.ts";
@@ -46,10 +47,10 @@ async function configureApplication() {
     } else if ((!path.extname(req.path) || req.path.startsWith('/api/')) && !getPageSeo(req.originalUrl).indexable) {
       res.setHeader("X-Robots-Tag", "noindex, follow");
     }
-    if (['/quote', '/quote-demo', '/customer-access', '/login', '/register', '/dashboard', '/admin', '/auth/action'].includes(toLegacyPath(req.path))) {
+    if (parseInvoicePaymentPath(req.path) || ['/quote', '/quote-demo', '/customer-access', '/login', '/register', '/dashboard', '/admin', '/auth/action'].includes(toLegacyPath(req.path))) {
       res.setHeader('Referrer-Policy', 'no-referrer');
       res.setHeader('Cache-Control', 'private, no-store');
-      if (toLegacyPath(req.path) === '/auth/action') res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      if (parseInvoicePaymentPath(req.path) || toLegacyPath(req.path) === '/auth/action') res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     }
     next();
   });

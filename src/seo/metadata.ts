@@ -13,6 +13,8 @@ import { getContactCopy } from '../contact/contact-copy.ts';
 import { getTermsUiCopy } from '../legal/terms-tools.ts';
 import { getImpressumMetadata } from '../legal/impressum-metadata.ts';
 import { businessOpeningHoursSpecification } from '../config/business-hours.mjs';
+import {parseInvoicePaymentPath} from '../invoicing/payment-page-path.ts';
+import {paymentPageText} from '../invoicing/payment-page-copy.ts';
 import { getBusinessProfileCopy, getBusinessProfileFaqs } from '../content/business-profile.ts';
 
 export { normalizeCanonicalPath } from '../../seoConfig.ts';
@@ -37,7 +39,7 @@ export function localizedAlternates(pathname: string): { lang: string; href: str
 
 export type PageSeo = ReturnType<typeof getMetadataForPath> & {
   indexable: boolean;
-  robots: 'index, follow' | 'noindex, follow';
+  robots: 'index, follow' | 'noindex, follow' | 'noindex, nofollow';
   language: string;
   structuredData: StructuredData[];
 };
@@ -58,6 +60,8 @@ export function getPageSeo(pathOrUrl: string, language?: string): PageSeo {
   catch { validUrl = false; url = new URL('/', SITE_IDENTITY.origin); }
   const locale = normalizeHomeLanguage(language || pathLanguage(url.href) || 'de');
   let baseMeta = getMetadataForPath(url.pathname + url.search, locale);
+  const payment=parseInvoicePaymentPath(url.pathname);
+  if(payment)return {...baseMeta,title:paymentPageText(payment.language,'title')+' | Kraken PFM',description:paymentPageText(payment.language,'verifyHint'),h1:paymentPageText(payment.language,'title'),bodyText:paymentPageText(payment.language,'verifyHint'),canonical:SITE_IDENTITY.origin+'/'+payment.language+'/zahlung',hreflangs:[],indexable:false,robots:'noindex, nofollow',language:payment.language==='de'?'de-CH':payment.language,structuredData:[]};
   const canonicalPath = normalizeCanonicalPath(url.pathname);
   const legacyPath = toLegacyPath(canonicalPath);
   if (canonicalPath === '/terms') {

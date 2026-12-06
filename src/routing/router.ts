@@ -1,5 +1,6 @@
 import { toLegacyPath } from './site-paths.ts';
 import { getRouteDisposition } from './route-policy.ts';
+import {parseInvoicePaymentPath} from '../invoicing/payment-page-path.ts';
 
 export const PATH_TO_PAGE_MAP: Record<string,string> = {
   '/':'home','/quote':'consultation','/quote-demo':'calculator-demo','/customer-access':'customer-access',
@@ -13,6 +14,7 @@ export function isRouteValid(path: string): boolean {
   try { return [200,301].includes(getRouteDisposition(path).status); } catch { return false; }
 }
 export function parsePath(path: string): {page:string;cityId:string;serviceId:string} {
+  if(parseInvoicePaymentPath(path))return {page:'invoice-payment',cityId:'',serviceId:''};
   const missing={page:'404',cityId:'',serviceId:''};
   if(!isRouteValid(path))return missing;
   const legacy=toLegacyPath(path);

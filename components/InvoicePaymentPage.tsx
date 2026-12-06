@@ -20,6 +20,8 @@ export interface InvoicePaymentPageProps {
   /** Already-localized public message, never a provider/SDK exception. */
   error?: string;
   maskedEmail?: string;
+  requiresAccount?: boolean;
+  signInHref?: string;
   codeSent?: boolean;
   onRequestCode?: Action;
   onVerifyCode?: (code: string) => void | Promise<void>;
@@ -95,9 +97,10 @@ export default function InvoicePaymentPage(props: InvoicePaymentPageProps) {
     <div className="ip-content">
       {!authorized ? <section className="ip-card ip-access" aria-labelledby="ip-access-title">
         {state === 'loading' ? <><LoaderCircle className="ip-spin" size={32}/><h1 id="ip-access-title">{t('loading')}</h1></>
-          : state === 'verify_email' ? <><Mail size={32}/><h1 id="ip-access-title">{t('verify')}</h1><p>{t('verifyHint')}</p>
-            {props.codeSent ? <form onSubmit={submitCode}><label htmlFor={codeId}>{t('code')}</label><input id={codeId} value={code} onChange={event => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required aria-describedby={codeHintId} disabled={busy}/><p id={codeHintId}>{t('codeHint')}</p><button className="ip-button ip-primary" type="submit" disabled={busy || !props.onVerifyCode || !/^\d{6}$/.test(code)}>{busy && <LoaderCircle className="ip-spin" size={18}/>} {t(busy ? 'work' : 'verifyCode')}</button></form> : null}
-            {props.onRequestCode && <button type="button" className={'ip-button ' + (props.codeSent ? 'ip-secondary' : 'ip-primary')} disabled={busy} onClick={() => void run(props.onRequestCode)}>{t(busy ? 'work' : props.codeSent ? 'resendCode' : 'sendCode')}</button>}
+          : state === 'verify_email' ? <><Mail size={32}/><h1 id="ip-access-title">{t(props.requiresAccount ? 'accountVerify' : 'verify')}</h1><p>{t(props.requiresAccount ? 'accountVerifyHint' : 'verifyHint')}</p>
+            {props.requiresAccount && props.signInHref && <a className="ip-button ip-primary" href={props.signInHref}>{t('signIn')}</a>}
+            {!props.requiresAccount && props.codeSent ? <form onSubmit={submitCode}><label htmlFor={codeId}>{t('code')}</label><input id={codeId} value={code} onChange={event => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required aria-describedby={codeHintId} disabled={busy}/><p id={codeHintId}>{t('codeHint')}</p><button className="ip-button ip-primary" type="submit" disabled={busy || !props.onVerifyCode || !/^\d{6}$/.test(code)}>{busy && <LoaderCircle className="ip-spin" size={18}/>} {t(busy ? 'work' : 'verifyCode')}</button></form> : null}
+            {!props.requiresAccount && props.onRequestCode && <button type="button" className={'ip-button ' + (props.codeSent ? 'ip-secondary' : 'ip-primary')} disabled={busy} onClick={() => void run(props.onRequestCode)}>{t(busy ? 'work' : props.codeSent ? 'resendCode' : 'sendCode')}</button>}
           </> : <><LockKeyhole size={32}/><h1 id="ip-access-title">{t(publicStateKey[state] || 'error')}</h1>{['expired', 'void'].includes(state) && <p>{t(state === 'void' ? 'voidHint' : 'expiredHint')}</p>}{props.onRetry && state === 'error' && <button type="button" className="ip-button ip-secondary" disabled={busy} onClick={() => void run(props.onRetry)}><RefreshCw size={18}/>{t('retry')}</button>}</>}
         {publicError && state !== 'error' && <p className="ip-error" role="alert">{publicError}</p>}
       </section> : invoice && <>

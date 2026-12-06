@@ -1,10 +1,13 @@
 import { publicHref, pathLanguage, routeLanguage, toPublicPath, SITE_ORIGIN } from '../routing/site-paths.ts';
 import { getRouteDisposition } from '../routing/route-policy.ts';
 import { isIndexablePath, isPrivateUrl } from './crawl-policy.ts';
+import {parseInvoicePaymentPath} from '../invoicing/payment-page-path.ts';
 
 /** Small routing facts only: no page copy, FAQs, prices, schema or language dictionaries. */
 export function clientSeoState(pathOrUrl:string,language?:unknown,allowIndexing=true) {
   const url=new URL(pathOrUrl,SITE_ORIGIN),locale=routeLanguage(language)||pathLanguage(url.href)||'de';
+  const payment=parseInvoicePaymentPath(url.pathname);
+  if(payment)return {canonical:SITE_ORIGIN+'/'+payment.language+'/zahlung',language:payment.language==='de'?'de-CH':payment.language,indexable:false,robots:'noindex, nofollow',marker:`v1|invoice-payment|${payment.language}|noindex, nofollow`};
   const base=toPublicPath(url.pathname);
   const indexable=isIndexablePath(base)&&!isPrivateUrl(url.pathname+url.search);
   const robots=allowIndexing ? indexable?'index, follow':'noindex, follow' : 'noindex, nofollow';

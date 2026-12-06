@@ -10,6 +10,7 @@ interface Dependencies {
     captureConfirmedBooking(id: string, revision: number): Promise<BookingInvoice>;
     getInternalDocumentSource(id: string): Promise<BookingInvoiceDocumentSource>;
     lookupInternalForBooking(id: string): Promise<BookingInvoiceDocumentSource | null>;
+    getInternalPaymentAccessSource?(id:string):Promise<{source:BookingInvoiceDocumentSource;record:any}>;
   };
   store: {
     listPending(limit?: number): Promise<Array<{ bookingId: string; revision: number }>>;
@@ -50,6 +51,10 @@ export function createBookingInvoiceLifecycle({ invoices, store, documents }: De
     return (await invoices.getInternalDocumentSource(invoice.id)).invoice;
   };
   return {
+    /** Internal exact-agreement lookups; callers must separately authorize viewers. */
+    checkoutSource: (bookingId:string)=>invoices.lookupInternalForBooking(bookingId),
+    checkoutSourceForInvoice: async(invoiceId:string)=>invoices.getInternalPaymentAccessSource?(await invoices.getInternalPaymentAccessSource(invoiceId)).source:invoices.getInternalDocumentSource(invoiceId),
+    invoiceSource: (invoiceId:string)=>invoices.getInternalDocumentSource(invoiceId),
     capture,
     async runPending(limit = 6) {
       let processed = 0, deferred = 0;

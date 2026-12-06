@@ -1,4 +1,5 @@
 import { ROUTE_MUNICIPALITIES } from './municipalities.ts';
+import {parseInvoicePaymentPath,invoicePaymentPath} from '../invoicing/payment-page-path.ts';
 export const SITE_ORIGIN = 'https://krakenpfm.ch';
 export const ROUTE_LANGUAGES = ['de', 'en', 'es', 'pt', 'it', 'fr'] as const;
 export type RouteLanguage = typeof ROUTE_LANGUAGES[number];
@@ -90,6 +91,8 @@ export function parseSitePath(pathOrUrl: string) {
 export function publicHref(path: string, language: unknown): string {
   const { url } = splitPath(path);
   if (url.origin !== SITE_ORIGIN) throw new Error('Expected a same-origin site route.');
+  const payment=parseInvoicePaymentPath(path);
+  if(payment)return invoicePaymentPath(routeLanguage(language)||payment.language,payment.locator)+url.search+url.hash;
   if (/^\/(?:api|assets|home-approved|about-approved|kraken-contact)(?:\/|$)/.test(url.pathname)) return url.pathname + url.search + url.hash;
   const locale = routeLanguage(language) || pathLanguage(path) || 'de';
   const pathname = toPublicPath(path);

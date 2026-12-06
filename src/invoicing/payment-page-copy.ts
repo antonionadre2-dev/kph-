@@ -1,6 +1,7 @@
 import type { Locale } from '../../integrations/invoices-test/shared/invoice';
 
 const de = {
+  signIn: 'Anmelden', accountVerify: 'Melden Sie sich bei Kraken an', accountVerifyHint: 'Diese Rechnung gehört zu Ihrem Kundenkonto. Bitte melden Sie sich mit dem zugehörigen Konto an.',
   title: 'Ihre Rechnung', invoice: 'Rechnung', due: 'Zahlbar bis', service: 'Leistung', appointment: 'Termin', address: 'Einsatzadresse',
   pay: 'Jetzt bezahlen', secure: 'Sicher bezahlen bei Payrexx', qr: 'Oder mit QR-Rechnung', qrDownload: 'QR-Rechnung als PDF',
   transfer: 'Oder per Banküberweisung', holder: 'Kontoinhaber', iban: 'IBAN', reference: 'Zahlungsreferenz', copy: 'Kopieren', copied: 'Kopiert', copyError: 'Bitte kopieren Sie den Wert manuell.',
@@ -19,6 +20,7 @@ export type PaymentPageCopyKey = keyof typeof de;
 const copy: Record<Locale, Record<PaymentPageCopyKey, string>> = {
   de,
   en: {
+    signIn: 'Sign in', accountVerify: 'Sign in to Kraken', accountVerifyHint: 'This invoice belongs to your customer account. Please sign in with the account that owns it.',
     title: 'Your invoice', invoice: 'Invoice', due: 'Payable by', service: 'Service', appointment: 'Appointment', address: 'Service address',
     pay: 'Pay now', secure: 'Secure payment with Payrexx', qr: 'Or pay with a QR-bill', qrDownload: 'QR-bill as PDF',
     transfer: 'Or by bank transfer', holder: 'Account holder', iban: 'IBAN', reference: 'Payment reference', copy: 'Copy', copied: 'Copied', copyError: 'Please copy the value manually.',
@@ -34,6 +36,7 @@ const copy: Record<Locale, Record<PaymentPageCopyKey, string>> = {
     call: 'Call Kraken', whatsapp: 'WhatsApp', contact: 'Questions about your invoice?', work: 'One moment…', overdue: 'Overdue', timeZone: 'All times: Zurich',
   },
   es: {
+    signIn: 'Acceder', accountVerify: 'Acceda a Kraken', accountVerifyHint: 'Esta factura pertenece a su cuenta de cliente. Acceda con la cuenta a la que corresponde.',
     title: 'Su factura', invoice: 'Factura', due: 'Pagar hasta', service: 'Servicio', appointment: 'Cita', address: 'Dirección del servicio',
     pay: 'Pagar ahora', secure: 'Pago seguro con Payrexx', qr: 'O con factura QR', qrDownload: 'Factura QR en PDF',
     transfer: 'O por transferencia bancaria', holder: 'Titular de la cuenta', iban: 'IBAN', reference: 'Referencia de pago', copy: 'Copiar', copied: 'Copiado', copyError: 'Copie el dato manualmente, por favor.',
@@ -49,6 +52,7 @@ const copy: Record<Locale, Record<PaymentPageCopyKey, string>> = {
     call: 'Llamar a Kraken', whatsapp: 'WhatsApp', contact: '¿Tiene dudas sobre su factura?', work: 'Un momento…', overdue: 'Vencida', timeZone: 'Todas las horas: Zúrich',
   },
   pt: {
+    signIn: 'Iniciar sessão', accountVerify: 'Inicie sessão na Kraken', accountVerifyHint: 'Esta fatura pertence à sua conta de cliente. Inicie sessão com a conta correspondente.',
     title: 'A sua fatura', invoice: 'Fatura', due: 'Pagar até', service: 'Serviço', appointment: 'Marcação', address: 'Morada do serviço',
     pay: 'Pagar agora', secure: 'Pagamento seguro com Payrexx', qr: 'Ou com fatura QR', qrDownload: 'Fatura QR em PDF',
     transfer: 'Ou por transferência bancária', holder: 'Titular da conta', iban: 'IBAN', reference: 'Referência de pagamento', copy: 'Copiar', copied: 'Copiado', copyError: 'Copie o dado manualmente, por favor.',
@@ -64,6 +68,7 @@ const copy: Record<Locale, Record<PaymentPageCopyKey, string>> = {
     call: 'Ligar à Kraken', whatsapp: 'WhatsApp', contact: 'Tem dúvidas sobre a sua fatura?', work: 'Um momento…', overdue: 'Vencida', timeZone: 'Todas as horas: Zurique',
   },
   it: {
+    signIn: 'Accedi', accountVerify: 'Acceda a Kraken', accountVerifyHint: 'Questa fattura appartiene al Suo account cliente. Acceda con l’account corrispondente.',
     title: 'La Sua fattura', invoice: 'Fattura', due: 'Da pagare entro', service: 'Servizio', appointment: 'Appuntamento', address: 'Indirizzo del servizio',
     pay: 'Paga ora', secure: 'Pagamento sicuro con Payrexx', qr: 'Oppure con QR-fattura', qrDownload: 'QR-fattura in PDF',
     transfer: 'Oppure tramite bonifico bancario', holder: 'Intestatario del conto', iban: 'IBAN', reference: 'Riferimento del pagamento', copy: 'Copia', copied: 'Copiato', copyError: 'Copi il dato manualmente, per favore.',
@@ -79,6 +84,7 @@ const copy: Record<Locale, Record<PaymentPageCopyKey, string>> = {
     call: 'Chiama Kraken', whatsapp: 'WhatsApp', contact: 'Domande sulla Sua fattura?', work: 'Un momento…', overdue: 'Scaduta', timeZone: 'Tutti gli orari: Zurigo',
   },
   fr: {
+    signIn: 'Se connecter', accountVerify: 'Connectez-vous à Kraken', accountVerifyHint: 'Cette facture appartient à votre compte client. Connectez-vous avec le compte correspondant.',
     title: 'Votre facture', invoice: 'Facture', due: 'À payer avant le', service: 'Prestation', appointment: 'Rendez-vous', address: 'Adresse de la prestation',
     pay: 'Payer maintenant', secure: 'Paiement sécurisé avec Payrexx', qr: 'Ou par QR-facture', qrDownload: 'QR-facture en PDF',
     transfer: 'Ou par virement bancaire', holder: 'Titulaire du compte', iban: 'IBAN', reference: 'Référence de paiement', copy: 'Copier', copied: 'Copié', copyError: 'Veuillez copier la valeur manuellement.',

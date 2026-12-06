@@ -1,5 +1,6 @@
 import { ROUTE_MUNICIPALITIES } from './municipalities.ts';
 import { parseSitePath, publicHref, pathLanguage } from './site-paths.ts';
+import {parseInvoicePaymentPath} from '../invoicing/payment-page-path.ts';
 
 const CITIES = ['schaffhausen', 'zuerich', 'winterthur'];
 const SERVICES = ['umzugsreinigung', 'wohnungsreinigung', 'grundreinigung', 'kleinumzug', 'fensterreinigung'];
@@ -24,6 +25,8 @@ export function regionForMunicipality(slug: string): string | null {
 /** Historical pages either have a specific replacement or an explicit removal status. */
 export function getRouteDisposition(pathOrUrl: string): { status: 200 | 301 | 404 | 410; location?: string } {
   const url = new URL(pathOrUrl, 'https://krakenpfm.ch');
+  if(parseInvoicePaymentPath(url.pathname))return {status:200};
+  if(/^\/(?:de|en|es|pt|it|fr)\/zahlung(?:\/|$)/i.test(url.pathname))return {status:404};
   const { pathname, legacyPath } = parseSitePath(pathOrUrl);
   const language = pathLanguage(pathOrUrl) || 'de';
   if (RETIRED_PAGE_PATHS.some(path => pathname === path || pathname.startsWith(path + '/'))) return { status: 410 };

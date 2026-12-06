@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import {runAccountMaintenance} from './account-maintenance.ts';
 import {createBookingReference} from './booking-reference.ts';
 import {normalizeLocalityLabel} from '../src/booking/postcodeLocation.ts';
-import {getPublicPayrexxPaymentPolicy} from './payrexx-commercial-policy.ts';
+import {getPublicPayrexxPaymentPolicy,PAYREXX_COMMERCIAL_POLICY} from './payrexx-commercial-policy.ts';
 import {isVerifiedPayrexxMethod} from '../src/invoicing/payrexx-method.ts';
 import type { Request, Response, RequestHandler } from 'express';
 import { calculatePrice, defaultSelection, PRICING_VERSION } from '../src/booking/pricing.ts';
@@ -44,12 +44,17 @@ import {createDashboardHandler} from './dashboard.ts';
 import {createDashboardAccessHandler} from './dashboard-access.ts';
 import {createAuthEmailHandlers} from './auth-email.ts';
 import {createFirestoreBookingInvoiceStore} from './booking-invoice-store.ts';
-import {createBookingInvoicesService} from './booking-invoices.ts';
+import {createBookingInvoicesService,assertBookingInvoiceCheckoutBinding} from './booking-invoices.ts';
 import {createBookingInvoiceDocuments,createFirestoreBookingInvoiceArchive} from './booking-invoice-documents.ts';
 import {createBookingInvoiceLifecycle} from './booking-invoice-lifecycle.ts';
+import {canCheckoutInvoice,createBookingInvoiceCheckout,verifyInvoiceCheckoutAttempts,type InvoiceCheckoutInput} from './booking-invoice-checkout.ts';
 import {readBookingBankConfiguration} from './booking-bank-config.ts';
 import {createBookingBankPayments} from './booking-bank-payments.ts';
 import {createBookingInvoiceCash} from './booking-invoice-cash.ts';
+import {createInvoicePaymentAccess} from './invoice-payment-access.ts';
+import {createFirestoreInvoicePaymentAccessStore} from './invoice-payment-access-store.ts';
+import {createInvoicePaymentCodeSender} from './invoice-payment-code-email.ts';
+import {createInvoicePaymentService,createInvoicePaymentHandler} from './invoice-payment.ts';
 import {createDashboardFailureMonitor,createFirestoreDashboardFailureState} from './dashboard-failure-alert.ts';
 import firebaseConfig from '../firebase-applet-config.json' with {type:'json'};
 
@@ -114,6 +119,7 @@ export function createBookingService({store,tokenSecret,origin,mode='unconfigure
   let recoveryService=recovery;
   let createCustomerAccessLink:((email:string,language:string)=>Promise<string>)|null=null;
   let invoiceIntegration:ReturnType<typeof createBookingInvoiceLifecycle>|null=null;
+  let invoiceCheckout:ReturnType<typeof createBookingInvoiceCheckout>|null=null;
   let ownerRequestPhotoHydrator:((record:any,ids:string[])=>Promise<any[]>)|null=null;
   const checkoutDeadline=(record:any)=>usesFullPrepayment(record)?Date.parse(record.payment.checkoutAvailableUntil||bookingAppointmentStart(record)||''):Math.min(Date.parse(record.scheduling.holdExpiresAt),usesTermsPaymentDeadline(record)?Date.parse(record.payment.depositDueAt):Infinity);
   const canCheckout=(record:any)=>Boolean((!record.dashboard||(!record.dashboard.requiresCustomerAcceptance&&record.dashboard.confirmedPrice)) && payment && ['confirmed','held'].includes(record.scheduling.status) && checkoutDeadline(record)>clock() && (usesFullPrepayment(record)?record.payment.totalDueCents:record.quote.totalCents)>0 && !record.quote.manualReviewReasons.length && !['paid','test_paid','refunded','partially_refunded','chargeback','disputed','reconciliation_required'].includes(record.payment.status) && !['cancelled','expired','completed'].includes(record.status));
@@ -167,6 +173,19 @@ export function createBookingService({store,tokenSecret,origin,mode='unconfigure
     },
     cancelPaymentReminders:reminders.cancel,
     token,view,authenticated,canCheckout,
+    canCheckoutInvoice:(record:any)=>Boolean(payment&&record?.mode===mode&&canCheckoutInvoice(record)),
+    async checkoutInvoice(id:string,input:InvoiceCheckoutInput) {
+      if(!invoiceIntegration)throw new BookingError('INVOICES_UNAVAILABLE',503);
+      invoiceCheckout||=createBookingInvoiceCheckout({store,payment,mode,clock,getSource:(_bookingId,invoiceId)=>invoiceIntegration!.checkoutSourceForInvoice(invoiceId),reconcile:id=>service.reconcile(id)});
+      return invoiceCheckout(id,input);
+    },
+    async reconcileInvoice(invoiceId:string,options:{scheduleEmails?:PaymentEmailScheduler}={}) {
+      if(!invoiceIntegration)throw new BookingError('INVOICES_UNAVAILABLE',503);
+      const source=await invoiceIntegration.invoiceSource(invoiceId);
+      const record=await store.get(source.invoice.bookingId);
+      if(!record||record.mode!==mode||source.invoice.test!==(mode==='test')||record.checkout?.invoiceId!==invoiceId)throw new BookingError('UNKNOWN_REFERENCE',404);
+      return service.reconcile(record.bookingId,options);
+    },
     async browserAccess(id:string){
       if(!safeId.test(id))return null;
       const record=await store.get(id);
@@ -255,21 +274,27 @@ export function createBookingService({store,tokenSecret,origin,mode='unconfigure
     async reconcile(id:string,{scheduleEmails}:{scheduleEmails?:PaymentEmailScheduler}={}) {
       const current=await store.get(id);if(!current?.checkout?.gatewayId || !payment)throw new BookingError('PAYMENT_NOT_STARTED',409);
       let verified:any;
-      try {verified=await payment.verify(current);}catch(cause){if(cause instanceof BookingError && cause.status===409)await store.mutate(id,record=>record.checkout?.reference===current.checkout.reference&&record.checkout?.gatewayId===current.checkout.gatewayId?{...record,payment:{...record.payment,status:'reconciliation_required'},revision:record.revision+1}:record);throw cause;}
+      try {verified=current.checkout.invoiceId?await verifyInvoiceCheckoutAttempts(current,payment):await payment.verify(current);}catch(cause){if(cause instanceof BookingError && cause.status===409)await store.mutate(id,record=>record.checkout?.reference===current.checkout.reference&&record.checkout?.gatewayId===current.checkout.gatewayId?{...record,payment:{...record.payment,status:'reconciliation_required'},revision:record.revision+1}:record);throw cause;}
+      let invoiceSettlementSource:any=null;
+      if(current.checkout.invoiceId&&invoiceIntegration)invoiceSettlementSource=await invoiceIntegration.invoiceSource(current.checkout.invoiceId);
       const next=await store.mutateWithMail(id,record=>{
         if(record.checkout.reference!==current.checkout.reference||record.checkout.gatewayId!==current.checkout.gatewayId)throw new BookingError('PAYMENT_MISMATCH',409);
         // A stale waiting notification cannot undo a completed payment.
         const previous=record.payment.status;
         const terminal=['refunded','partially_refunded','chargeback','disputed','reconciliation_required'];
-        const lateSettlement=['paid','test_paid'].includes(verified.status)&&!['paid','test_paid','refunded','partially_refunded','chargeback','disputed'].includes(previous)&&(['cancelled','expired'].includes(record.status)||['cancelled','needs_reschedule'].includes(record.scheduling.status));
+        let invoiceAgreementMismatch=false;
+        if(record.checkout.invoiceId){try{if(!invoiceSettlementSource||record.checkout.agreementHash!==invoiceSettlementSource.agreementHash||record.checkout.documentVersion!==invoiceSettlementSource.documentVersion)throw Error();assertBookingInvoiceCheckoutBinding(invoiceSettlementSource,record);}catch{invoiceAgreementMismatch=true;}}
+        const lateSettlement=['paid','test_paid'].includes(verified.status)&&!['paid','test_paid','refunded','partially_refunded','chargeback','disputed'].includes(previous)&&(['cancelled','expired'].includes(record.status)||['cancelled','needs_reschedule'].includes(record.scheduling.status)||invoiceAgreementMismatch);
         const staleResult=(terminal.includes(previous)&&!terminal.includes(verified.status))||(['paid','test_paid'].includes(previous)&&['pending','failed','cancelled','expired'].includes(verified.status));
         const refundedCents=usesFullPrepayment(record)?Math.max(record.payment.refundedCents||0,Number.isSafeInteger(verified.refundedCents)?verified.refundedCents:0):undefined;
         const refundStatus=usesFullPrepayment(record)&&(refundedCents||0)>0?((refundedCents||0)>=Math.max(record.payment.amountPaidCents||0,record.payment.amountDueNowCents)?'refunded':'partially_refunded'):null;
         const status=refundStatus||(lateSettlement?'reconciliation_required':staleResult?previous:verified.status);
         const paid=['paid','test_paid'].includes(status);
         const reviewedSettlement=status==='reconciliation_required'&&['paid','test_paid'].includes(verified.status);
+        const selectedCheckout=paid&&verified.settledCheckout&&verified.settledCheckout.gatewayId!==record.checkout.gatewayId?{...verified.settledCheckout,invoiceId:record.checkout.invoiceId,agreementHash:record.checkout.agreementHash,documentVersion:record.checkout.documentVersion}:null;
+        const selectedHistory=selectedCheckout?[...(record.checkoutHistory||[]).filter((attempt:any)=>attempt.gatewayId!==selectedCheckout.gatewayId),record.checkout]:null;
         const amount=paid||reviewedSettlement||(usesFullPrepayment(record)&&['paid','test_paid','refunded','partially_refunded'].includes(verified.status))?(usesFullPrepayment(record)?Math.max(record.payment.amountPaidCents||0,record.payment.amountDueNowCents):record.payment.amountDueNowCents):record.payment.amountPaidCents;
-        return {...record,lastVerifiedAt:clock(),revision:record.payment.status===status?record.revision:record.revision+1,payment:{...record.payment,status,...(paid&&!staleResult&&['paid','test_paid'].includes(verified.status)&&isVerifiedPayrexxMethod(verified.paymentMethod)?{paymentMethod:verified.paymentMethod}:{}),transactionId:staleResult&&!reviewedSettlement?record.payment.transactionId:verified.transactionId,amountPaidCents:amount,...(usesFullPrepayment(record)?{refundedCents}:{}),...(usesFullPrepayment(record)?{outstandingCents:Math.max(0,(record.status==='cancelled'?(cancellationQuote(record)?.retainedCents||0):(record.workSettlement?.finalTotalCents??record.payment.totalDueCents??0))-amount+(refundedCents||0))}:{remainingBalanceCents:Math.max(0,(record.quote.totalCents||0)-amount)}),...(reviewedSettlement?{verifiedPaymentStatus:verified.status,settlementNeedsReview:true}:{})},...(paid?{scheduling:{...record.scheduling,status:usesFullPrepayment(record)&&['cancelled','completed'].includes(record.status)?record.scheduling.status:'confirmed'},email:{...record.email,...(usesFullPrepayment(record)||!emailCollectionEnabled||paymentNotificationsEnabled?{receipt:record.email.receipt||'queued'}:{})}}:{})};
+        return {...record,...(selectedCheckout?{checkout:selectedCheckout,checkoutHistory:selectedHistory}:{}),lastVerifiedAt:clock(),revision:record.payment.status===status?record.revision:record.revision+1,payment:{...record.payment,status,...(paid&&!staleResult&&['paid','test_paid'].includes(verified.status)&&isVerifiedPayrexxMethod(verified.paymentMethod)?{paymentMethod:verified.paymentMethod}:{}),transactionId:staleResult&&!reviewedSettlement?record.payment.transactionId:verified.transactionId,amountPaidCents:amount,...(usesFullPrepayment(record)?{refundedCents}:{}),...(usesFullPrepayment(record)?{outstandingCents:Math.max(0,(record.status==='cancelled'?(cancellationQuote(record)?.retainedCents||0):(record.workSettlement?.finalTotalCents??record.payment.totalDueCents??0))-amount+(refundedCents||0))}:{remainingBalanceCents:Math.max(0,(record.quote.totalCents||0)-amount)}),...(reviewedSettlement?{verifiedPaymentStatus:verified.status,settlementNeedsReview:true}:{})},...(paid?{scheduling:{...record.scheduling,status:usesFullPrepayment(record)&&['cancelled','completed'].includes(record.status)?record.scheduling.status:'confirmed'},email:{...record.email,...(usesFullPrepayment(record)||!emailCollectionEnabled||paymentNotificationsEnabled?{receipt:record.email.receipt||'queued'}:{})}}:{})};
       },record=>{
         if(['paid','test_paid'].includes(record.payment.status)){
           const jobs=(usesFullPrepayment(record)||!emailCollectionEnabled||paymentNotificationsEnabled)?[mailJob(record,'receipt',!usesFullPrepayment(record)&&record.payment.remainingBalanceCents>0?'deposit_received':'payment_received',`${id}:settled:${record.checkout.reference}`,`${id}:receipt:${record.checkout.reference}`)]:[];
@@ -596,7 +621,20 @@ export function createBookingService({store,tokenSecret,origin,mode='unconfigure
   return service;
 }
 
-interface Runtime { account?:ReturnType<typeof createDashboardAccountService>; accountDeletion?:ReturnType<typeof createAccountDeletionService>; accountDeletionState?:ReturnType<typeof createFirestoreAccountDeletionState>; dashboard?:ReturnType<typeof createDashboardService>; bankPayments?:ReturnType<typeof createBookingBankPayments>; invoiceCash?:ReturnType<typeof createBookingInvoiceCash>; dashboardFailure?:ReturnType<typeof createDashboardFailureMonitor>; invoices?:ReturnType<typeof createBookingInvoicesService>; invoiceDocuments?:ReturnType<typeof createBookingInvoiceDocuments>; invoiceLifecycle?:ReturnType<typeof createBookingInvoiceLifecycle>; service:ReturnType<typeof createBookingService>|null; recovery:any; handleRecovery:any; store:BookingStore|null; auth:any; origin:string; mode:string; paymentReady:boolean; emailReady:boolean; customerAccess:boolean; secret:string; db?:import('firebase-admin/firestore').Firestore; sendEmail?:any; }
+/** Only called after webhook authentication. Presentation flags never disable
+ * settlement verification for a Gateway that has already been issued. */
+export async function reconcilePayrexxReference(runtime:any,reference:unknown,options:{scheduleEmails?:PaymentEmailScheduler}={}) {
+  if(typeof reference!=='string')throw new BookingError('UNKNOWN_REFERENCE',404);
+  if(/^(?:TEST-)?R-\d{4}-\d{4,12}$/.test(reference)){
+    if(!runtime.invoices)throw new BookingError('UNKNOWN_REFERENCE',404);
+    await runtime.service.reconcileInvoice(reference,options);return;
+  }
+  const match=/^([A-Za-z0-9_-]{24})-(r\d+|extra-r\d+)$/.exec(reference);
+  if(!match)throw new BookingError('UNKNOWN_REFERENCE',404);
+  if(match[2].startsWith('extra-'))await runtime.service.reconcileExtra(match[1]);else await runtime.service.reconcile(match[1],options);
+}
+
+interface Runtime { invoicePayment?:ReturnType<typeof createInvoicePaymentService>; invoicePaymentAccessStore?:ReturnType<typeof createFirestoreInvoicePaymentAccessStore>; account?:ReturnType<typeof createDashboardAccountService>; accountDeletion?:ReturnType<typeof createAccountDeletionService>; accountDeletionState?:ReturnType<typeof createFirestoreAccountDeletionState>; dashboard?:ReturnType<typeof createDashboardService>; bankPayments?:ReturnType<typeof createBookingBankPayments>; invoiceCash?:ReturnType<typeof createBookingInvoiceCash>; dashboardFailure?:ReturnType<typeof createDashboardFailureMonitor>; invoices?:ReturnType<typeof createBookingInvoicesService>; invoiceDocuments?:ReturnType<typeof createBookingInvoiceDocuments>; invoiceLifecycle?:ReturnType<typeof createBookingInvoiceLifecycle>; service:ReturnType<typeof createBookingService>|null; recovery:any; handleRecovery:any; store:BookingStore|null; auth:any; origin:string; mode:string; paymentReady:boolean; emailReady:boolean; customerAccess:boolean; secret:string; db?:import('firebase-admin/firestore').Firestore; sendEmail?:any; }
 export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.now,schedulePaymentEmails,getIntakePhotoRuntime}:{env?:NodeJS.ProcessEnv;fetcher?:typeof fetch;clock?:()=>number;schedulePaymentEmails?:PaymentEmailScheduler;getIntakePhotoRuntime?:()=>Promise<{media?:any}>}={}) {
   let initialization:Promise<Runtime>|null=null;
   let operatorAuth:Promise<import('firebase-admin/auth').Auth>|null=null;
@@ -637,7 +675,9 @@ export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.
       phase='services';
       const mode=['live','test'].includes(env.PAYREXX_MODE||'')?env.PAYREXX_MODE!:'unconfigured';
       const webhookReady=Boolean(env.PAYREXX_WEBHOOK_SECRET?.trim());
-      const paymentReady=Boolean(env.PAYREXX_INSTANCE&&env.PAYREXX_API_SECRET&&webhookReady&&mode!=='unconfigured'&&origin.startsWith('https://'));
+      const unsafeTestInstance=mode==='test'&&env.PAYREXX_INSTANCE?.toLowerCase()===PAYREXX_COMMERCIAL_POLICY.liveInstance;
+      const paymentReady=Boolean(env.PAYREXX_INSTANCE&&env.PAYREXX_API_SECRET&&webhookReady&&mode!=='unconfigured'&&origin.startsWith('https://')&&!unsafeTestInstance);
+      if(unsafeTestInstance)console.warn('[booking:payment]',{ready:false,reason:'test_uses_live_instance'});
       const payment=paymentReady?createPayrexxAdapter({instance:env.PAYREXX_INSTANCE!,secret:env.PAYREXX_API_SECRET!,mode:mode as 'live'|'test',origin},fetcher):null;
       const emailReady=Boolean(env.RESEND_API_KEY&&env.BOOKING_EMAIL_FROM&&origin.startsWith('https://'));
       const providerEmail=emailReady?createResendEmailAdapter(env.RESEND_API_KEY!,fetcher,clock):null;
@@ -666,8 +706,25 @@ export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.
       const invoiceLifecycle=invoices&&invoiceStore&&invoiceDocuments?createBookingInvoiceLifecycle({invoices,store:invoiceStore,documents:invoiceDocuments}):undefined;
       if(invoiceLifecycle)service.setInvoiceIntegration(invoiceLifecycle);
       const checkoutOrigins=paymentReady?[`https://${env.PAYREXX_INSTANCE}.payrexx.com`,`https://${env.PAYREXX_INSTANCE}.payrexx.ch`]:[];
+      let invoicePayment:ReturnType<typeof createInvoicePaymentService>|undefined;
+      let invoicePaymentAccessStore:ReturnType<typeof createFirestoreInvoicePaymentAccessStore>|undefined;
+      if(env.BOOKING_INVOICE_PAYMENT_PAGE_ENABLED==='true'&&invoices&&invoiceDocuments&&emailReady&&sendEmail&&['live','test'].includes(mode)){
+        try{
+          const selectedMode=mode as 'live'|'test';
+          let allowedTestRecipients:string[]=[];try{const parsed=JSON.parse(env.KRAKEN_CHAT_TEST_ALLOWED_EMAILS||'[]');if(Array.isArray(parsed)&&parsed.every(item=>typeof item==='string'))allowedTestRecipients=parsed;}catch{}
+          const sendCode=createInvoicePaymentCodeSender({mode:selectedMode,sender:env.BOOKING_EMAIL_FROM!,origin,sendEmail,allowedTestRecipients,clock,
+            resolveLanguage:async({invoiceId,email,mode:mailMode})=>{
+              const {source,record}=await invoices.getInternalPaymentAccessSource(invoiceId);
+              if(!record||record.mode!==mailMode||record.tokenRevoked||record.customer?.email?.trim().toLowerCase()!==email||record.ownerUid||!['open','overdue'].includes(source.invoice.status))throw new BookingError('INVOICE_CHANGED',409);
+              if(!source.communicationLocale)throw new BookingError('INVALID_LANGUAGE',409);return source.communicationLocale;
+            }});
+          invoicePaymentAccessStore=createFirestoreInvoicePaymentAccessStore(db,selectedMode);
+          const access=createInvoicePaymentAccess({secret,store:invoicePaymentAccessStore,sendCode,clock});
+          invoicePayment=createInvoicePaymentService({access,invoices,documents:invoiceDocuments,bookingService:service,store,origin,mode:selectedMode,paymentReady,allowedCheckoutOrigins:checkoutOrigins,clock});
+        }catch{console.warn('[invoice-payment]',{enabled:false,reason:'configuration'});}
+      }
       const dashboardStore=createDashboardStore(db);
-      const dashboard=createDashboardService({store:dashboardStore,bookingService:service,bookingStore:store,origin,mode,paymentReady,emailReady,emailReplies:emailReady&&emailCollection.enabled,allowedCheckoutOrigins:checkoutOrigins,validateAppointment,validatePropertyLocality:createDashboardLocalityValidator({clock}),clock,invoicesEnabled:Boolean(invoices),onInvoiceConfirmed:invoiceLifecycle?.capture});
+      const dashboard=createDashboardService({store:dashboardStore,bookingService:service,bookingStore:store,origin,mode,paymentReady,emailReady,emailReplies:emailReady&&emailCollection.enabled,allowedCheckoutOrigins:checkoutOrigins,validateAppointment,validatePropertyLocality:createDashboardLocalityValidator({clock}),clock,invoicesEnabled:Boolean(invoices),invoicePaymentPageEnabled:Boolean(invoicePayment),onInvoiceConfirmed:invoiceLifecycle?.capture});
       const accountDeletionKey=accountDeletionFirebaseKey(env,String(app.options?.projectId||''),origin);
       const account=createDashboardAccountService({store:dashboardStore,mode,clock,deletionAvailable:Boolean(accountDeletionKey),resolveDeletion:uid=>accountDeletion.resolveStatus(uid)});
       const accountDeletionState=createFirestoreAccountDeletionState(db);
@@ -714,7 +771,7 @@ export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.
         return session&&remote?{rateKey:remote}:null;
       }}:{})});
       diagnostic('ready');
-      return {service,dashboard,account,accountDeletion,accountDeletionState,bankPayments,invoiceCash,dashboardFailure,invoices,invoiceDocuments,invoiceLifecycle,recovery,store,auth,origin,mode,paymentReady,emailReady,customerAccess,handleRecovery,secret,db,sendEmail};
+      return {service,dashboard,account,accountDeletion,accountDeletionState,bankPayments,invoiceCash,dashboardFailure,invoices,invoiceDocuments,invoiceLifecycle,invoicePayment,invoicePaymentAccessStore,recovery,store,auth,origin,mode,paymentReady,emailReady,customerAccess,handleRecovery,secret,db,sendEmail};
     }catch(cause){diagnostic(phase,cause);return disabled;}
   })();
   const getOperatorAuth=()=>operatorAuth||=(async()=>{
@@ -727,6 +784,7 @@ export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.
   const dashboardHandler=createDashboardHandler({getRuntime:initialize,getAuth:getOperatorAuth,validCapture:(req,runtime)=>Boolean(cookieSession(req.get('cookie')||'',runtime.secret,clock())),schedule:schedulePaymentEmails,clock});
   const dashboardAccess=createDashboardAccessHandler({getRuntime:initialize,getAuth:getOperatorAuth,validCapture:(req,runtime)=>Boolean(cookieSession(req.get('cookie')||'',runtime.secret,clock())),schedule:schedulePaymentEmails,clock});
   const authEmail=createAuthEmailHandlers({env,getRuntime:initialize,getAuth:getOperatorAuth,validCapture:(req,runtime)=>Boolean(cookieSession(req.get('cookie')||'',runtime.secret,clock())),schedule:schedulePaymentEmails,clock});
+  const invoicePaymentHandler=createInvoicePaymentHandler({getRuntime:initialize,getAuth:getOperatorAuth,validCapture:(req,runtime)=>Boolean(cookieSession(req.get('cookie')||'',runtime.secret,clock())),clock});
   let accessRecovery:any=null;
   const recoveryOptions=(runtime:Runtime)=>({secret:runtime.secret,origin:runtime.origin,store:runtime.store!,resolveBookingAccess:(id:string)=>runtime.service!.browserAccess(id),clock});
   const recoveryAccess=(runtime:Runtime)=>accessRecovery||=createBookingAccessRecovery(recoveryOptions(runtime));
@@ -734,6 +792,7 @@ export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.
     if(!/^\/api\/(?:booking(?:\/|$)|kraken-dashboard(?:\/|$)|bookings\/activity|recovery\/|customer\/|account\/auth-email\/)/.test(req.path)&&req.path!=='/recovery/unsubscribe')return next();
     privateResponse(res);
     try {
+      if(req.path.startsWith('/api/booking/invoice-payment/'))return await invoicePaymentHandler(req,res,next);
       if(req.path.startsWith('/api/account/auth-email/'))return await authEmail.middleware(req,res,next);
       if(req.path.startsWith('/api/kraken-dashboard/'))return await dashboardAccess(req,res,()=>dashboardHandler(req,res,next));
       if(req.path.startsWith('/api/booking/operator/'))return await operator(req,res,next);
@@ -746,6 +805,7 @@ export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.
         const runtime=await initialize();
         if(!runtime.service || !runtime.emailReady)throw new BookingError('EMAIL_NOT_CONFIGURED',503);
         const deadlineAt=performance.now()+180000;
+        await runtime.invoicePaymentAccessStore?.cleanupExpired(clock(),20);
         await runtime.invoiceLifecycle?.runPending(6);
         await runtime.dashboard?.runEffects(3);
         const booking=await runtime.service.runDue({limit:6,deadlineAt});
@@ -784,7 +844,7 @@ export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.
           const signature=crypto.createHmac('sha256',runtime.secret).update(value).digest('base64url');
           res.cookie('kraken_capture',`${value}.${signature}`,{httpOnly:true,sameSite:'strict',secure:runtime.origin.startsWith('https://'),path:'/',maxAge:3600000});
         }
-        return res.json({available:Boolean(runtime.service),paymentReady:runtime.paymentReady,emailReady:runtime.emailReady,invoicesReady:Boolean(runtime.invoices),mode:runtime.mode,termsVersion:BOOKING_TERMS_VERSION,termsDocuments:currentTermsDocuments(),paymentModel:'full_prepayment',onlineCheckoutOffered:runtime.paymentReady&&getPublicPayrexxPaymentPolicy().onlineCheckoutOffered,paymentBrands:runtime.paymentReady?getPublicPayrexxPaymentPolicy().brands:[],scheduledRemindersReady:runtime.service?await runtime.service.remindersReady():false});
+        return res.json({available:Boolean(runtime.service),paymentReady:runtime.paymentReady,emailReady:runtime.emailReady,invoicesReady:Boolean(runtime.invoices),invoicePaymentPage:Boolean(runtime.invoicePayment),mode:runtime.mode,termsVersion:BOOKING_TERMS_VERSION,termsDocuments:currentTermsDocuments(),paymentModel:'full_prepayment',onlineCheckoutOffered:runtime.paymentReady&&getPublicPayrexxPaymentPolicy().onlineCheckoutOffered,paymentBrands:runtime.paymentReady?getPublicPayrexxPaymentPolicy().brands:[],scheduledRemindersReady:runtime.service?await runtime.service.remindersReady():false});
       }
       if(req.path.startsWith('/api/recovery/')||req.path==='/api/bookings/activity'||req.path==='/recovery/unsubscribe') {
         const headers=new Headers();for(const [key,value]of Object.entries(req.headers))if(typeof value==='string')headers.set(key,value);
@@ -880,9 +940,7 @@ export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.
       if(!runtime.service||!runtime.paymentReady||!env.PAYREXX_WEBHOOK_SECRET)throw new BookingError('PAYMENT_NOT_CONFIGURED',503);
       const payload=verifyPayrexxWebhook(req.body,req.get('X-Webhook-Signature')||'',env.PAYREXX_WEBHOOK_SECRET);
       const reference=payload.transaction?.referenceId||payload.transaction?.invoice?.referenceId;
-      const match=/^([A-Za-z0-9_-]{24})-(r\d+|extra-r\d+)$/.exec(reference||'');
-      if(!match)throw new BookingError('UNKNOWN_REFERENCE',404);
-      if(match[2].startsWith('extra-'))await runtime.service.reconcileExtra(match[1]);else await runtime.service.reconcile(match[1],{scheduleEmails:schedulePaymentEmails});
+      await reconcilePayrexxReference(runtime,reference,{scheduleEmails:schedulePaymentEmails});
       return res.json({received:true});
     }catch(cause){return res.status(cause instanceof BookingError?cause.status:503).json({code:cause instanceof BookingError?cause.code:'PAYMENT_VERIFICATION_UNAVAILABLE'});}
   };

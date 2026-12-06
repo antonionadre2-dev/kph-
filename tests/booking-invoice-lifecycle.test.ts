@@ -150,6 +150,7 @@ test('a payment, cancellation or suppression arriving during attachment hydratio
  for(const race of ['paid','cancelled','suppressed'] as const){
   const {service,records,mail,sent,record,jobId,suppressed}=await mailFixture();let hydrations=0;
   service.setInvoiceIntegration({capture:async()=>({} as any),runPending:async()=>({processed:0,deferred:0}),
+   checkoutSource:async()=>null,checkoutSourceForInvoice:async()=>{throw Error('No checkout in attachment-race fixture');},invoiceSource:async()=>{throw Error('No invoice lookup in attachment-race fixture');},
    describe:async()=>[{documentId:'a'.repeat(64),sha256:'b'.repeat(64),filename:'R-2026-0001-invoice-es.pdf',test:false}],
    hydrate:async()=>{hydrations++;if(race==='suppressed')suppressed.add(record.customer.email);else if(race==='paid')records.get(record.bookingId).payment.status='paid';else records.get(record.bookingId).status='cancelled';return[{filename:'R-2026-0001-invoice-es.pdf',content:Buffer.from('%PDF-TEST\n%%EOF')}];}});
   assert.deepEqual(await service.runDue({jobId,limit:1}),{sent:0,unknown:0});

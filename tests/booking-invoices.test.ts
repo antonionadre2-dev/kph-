@@ -245,6 +245,36 @@ test('internal attachment lookup requires the latest exact canonical agreement a
   assert.equal(await f.service.lookupInternalForBooking(f.record.bookingId), null);
 });
 
+test('authorized payment-page lookup can report review state while checkout and attachment lookup remain closed',async()=>{
+ const f=await fixture(),invoice=await f.service.issue(admin,f.record.bookingId,f.record.revision),record=f.current();
+ record.checkout={status:'unknown',invoiceId:invoice.id};f.set(record);
+ assert.equal(await f.service.lookupInternalForBooking(record.bookingId),null);
+ const review=await f.service.lookupInternalForPaymentPage(record.bookingId);assert.equal(review?.invoice.id,invoice.id);assert.equal(review?.invoice.canCheckout,false);assert.equal(review?.invoice.paymentReviewCode,'PAYMENT_CHECKOUT_REVIEW_REQUIRED');
+ record.customer.address='Differentweg 2';f.set(record);assert.equal(await f.service.lookupInternalForPaymentPage(record.bookingId),null,'a review label does not relax agreement or current head binding');
+});
+
+test('private payment-access snapshot reads invoice, booking and current head atomically with no writes',async()=>{
+ const f=await fixture(),invoice=await f.service.issue(admin,f.record.bookingId,f.record.revision),before=clone([...f.values.entries()]);
+ f.store.get=async()=>{throw Error('No separate invoice read');};f.store.getBooking=async()=>{throw Error('No separate booking read');};
+ const result=await f.service.getInternalPaymentAccessSource(invoice.id);
+ assert.equal(result.source.invoice.id,invoice.id);assert.equal(result.record.bookingId,invoice.bookingId);assert.deepEqual([...f.values.entries()],before);
+ result.record.customer.address='Mutated local clone';assert.notEqual(f.current().customer.address,result.record.customer.address);
+ const key=C.live.heads+'/'+invoice.bookingId,head=f.values.get(key);f.values.set(key,{...head,invoiceId:'R-2026-9999'});
+ await assert.rejects(f.service.getInternalPaymentAccessSource(invoice.id),{code:'INVOICE_NOT_FOUND'});
+ f.values.set(key,{...head,agreementHash:'another-hash'});await assert.rejects(f.service.getInternalPaymentAccessSource(invoice.id),{code:'INVOICE_NOT_FOUND'});
+});
+
+test('atomic payment snapshot permits only proven settled cancellation receipts, never a void unpaid bill',async()=>{
+ const f=await fixture(),invoice=await f.service.issue(admin,f.record.bookingId,f.record.revision),record=f.current();
+ record.status='cancelled';record.scheduling.status='cancelled';f.set(record);
+ await assert.rejects(f.service.getInternalPaymentAccessSource(invoice.id),{code:'INVOICE_NOT_FOUND'});
+ Object.assign(record.payment,{status:'paid',amountPaidCents:invoice.totalCents,transactionId:'42',refundedCents:0});f.set(record);
+ let result=await f.service.getInternalPaymentAccessSource(invoice.id);assert.equal(result.source.invoice.status,'paid');assert.equal(result.source.invoice.receiptReady,true);assert.equal(result.source.invoice.canCheckout,false);
+ record.payment.status='refunded';record.payment.refundedCents=invoice.totalCents;f.set(record);
+ result=await f.service.getInternalPaymentAccessSource(invoice.id);assert.equal(result.source.invoice.status,'refunded');assert.equal(result.source.invoice.receiptReady,true);
+ record.payment.refundedCents=invoice.totalCents+1;f.set(record);await assert.rejects(f.service.getInternalPaymentAccessSource(invoice.id),{code:'INVOICE_AGREEMENT_CHANGED'});
+});
+
 test('a guest language preference changes communications without replacing its frozen invoice or original PDF', async () => {
   const f = await fixture(), guest = f.current(); delete guest.ownerUid; f.set(guest);
   const first = await f.service.issue(admin, guest.bookingId, guest.revision);

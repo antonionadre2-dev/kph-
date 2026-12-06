@@ -13,11 +13,25 @@ Disallow: /login
 Disallow: /register
 Disallow: /auth
 Disallow: /customer-access
+Disallow: /zahlung
 Disallow: /quote-demo
 Disallow: /review-invite
 Disallow: /reviews
 Disallow: /reviewsvip
 Disallow: /dejar-opinion
+Disallow: /de/api
+Disallow: /de/admin
+Disallow: /de/dashboard
+Disallow: /de/login
+Disallow: /de/register
+Disallow: /de/auth
+Disallow: /de/customer-access
+Disallow: /de/zahlung
+Disallow: /de/quote-demo
+Disallow: /de/review-invite
+Disallow: /de/reviews
+Disallow: /de/reviewsvip
+Disallow: /de/dejar-opinion
 Disallow: /en/api
 Disallow: /en/admin
 Disallow: /en/dashboard
@@ -25,6 +39,7 @@ Disallow: /en/login
 Disallow: /en/register
 Disallow: /en/auth
 Disallow: /en/customer-access
+Disallow: /en/zahlung
 Disallow: /en/quote-demo
 Disallow: /en/review-invite
 Disallow: /en/reviews
@@ -37,6 +52,7 @@ Disallow: /es/login
 Disallow: /es/register
 Disallow: /es/auth
 Disallow: /es/customer-access
+Disallow: /es/zahlung
 Disallow: /es/quote-demo
 Disallow: /es/review-invite
 Disallow: /es/reviews
@@ -49,6 +65,7 @@ Disallow: /pt/login
 Disallow: /pt/register
 Disallow: /pt/auth
 Disallow: /pt/customer-access
+Disallow: /pt/zahlung
 Disallow: /pt/quote-demo
 Disallow: /pt/review-invite
 Disallow: /pt/reviews
@@ -61,6 +78,7 @@ Disallow: /it/login
 Disallow: /it/register
 Disallow: /it/auth
 Disallow: /it/customer-access
+Disallow: /it/zahlung
 Disallow: /it/quote-demo
 Disallow: /it/review-invite
 Disallow: /it/reviews
@@ -73,6 +91,7 @@ Disallow: /fr/login
 Disallow: /fr/register
 Disallow: /fr/auth
 Disallow: /fr/customer-access
+Disallow: /fr/zahlung
 Disallow: /fr/quote-demo
 Disallow: /fr/review-invite
 Disallow: /fr/reviews
