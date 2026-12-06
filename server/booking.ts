@@ -50,6 +50,7 @@ import {readBookingBankConfiguration} from './booking-bank-config.ts';
 import {createBookingBankPayments} from './booking-bank-payments.ts';
 import {createBookingInvoiceCash} from './booking-invoice-cash.ts';
 import {createDashboardFailureMonitor,createFirestoreDashboardFailureState} from './dashboard-failure-alert.ts';
+import {createConnectedTestDashboardFailureMonitor} from './dashboard-failure-alert-connected-test.ts';
 import firebaseConfig from '../firebase-applet-config.json' with {type:'json'};
 
 export { BOOKING_TERMS_VERSION };
@@ -687,11 +688,14 @@ export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.
       const bankPayments=invoices?createBookingBankPayments({store:dashboardStore,bookingService:service,mode,clock}):undefined;
       const invoiceCash=invoices?createBookingInvoiceCash({invoices,store:dashboardStore,mode:mode as 'live'|'test',clock}):undefined;
       let dashboardFailure:ReturnType<typeof createDashboardFailureMonitor>|undefined;
-      if(env.DASHBOARD_FAILURE_ALERTS_ENABLED==='true'&&providerEmail&&['live','test'].includes(mode)){
+      if(env.KRAKEN_DASHBOARD_TEST_ALERTS_ENABLED==='true'){
+        try{dashboardFailure=createConnectedTestDashboardFailureMonitor({env,db,clock,fetcher});}
+        catch{console.warn('[dashboard:alert]',{state:'test_not_configured'});}
+      }else if(env.DASHBOARD_FAILURE_ALERTS_ENABLED==='true'&&sendEmail&&['live','test'].includes(mode)){
         const recipient=mode==='test'?env.KRAKEN_CHAT_TEST_OWNER_EMAIL:env.KRAKEN_CHAT_PRODUCTION_OWNER_EMAIL;
         let allowed:unknown=['antonionadre2@gmail.com','kai@krakenpfm.ch'];
         if(mode==='test'){try{allowed=JSON.parse(env.KRAKEN_CHAT_TEST_ALLOWED_EMAILS||'[]');}catch{allowed=[];}}
-        try{if(!Array.isArray(allowed)||!allowed.every(value=>typeof value==='string'))throw Error('INVALID_ALLOWLIST');dashboardFailure=createDashboardFailureMonitor({state:createFirestoreDashboardFailureState(db,origin+':'+mode),send:providerEmail,from:env.BOOKING_EMAIL_FROM!,recipient:recipient||'',allowedRecipients:allowed,origin,mode:mode as 'live'|'test',clock});}
+        try{if(!Array.isArray(allowed)||!allowed.every(value=>typeof value==='string'))throw Error('INVALID_ALLOWLIST');dashboardFailure=createDashboardFailureMonitor({state:createFirestoreDashboardFailureState(db,origin+':'+mode),send:sendEmail,from:env.BOOKING_EMAIL_FROM!,recipient:recipient||'',allowedRecipients:allowed,origin,mode:mode as 'live'|'test',clock});}
         catch{console.warn('[dashboard:alert]',{state:'not_configured'});}
       }
       const remindersEnabled=env.BOOKING_RECOVERY_REMINDERS_ENABLED==='true'&&(env.RESEND_WEBHOOK_SECRET||'').length>=32&&Boolean(suppressionScope(env));
