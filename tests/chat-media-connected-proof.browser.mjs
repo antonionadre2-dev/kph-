@@ -96,6 +96,11 @@ async function click(browser,selector){
  await browser.send('Page.bringToFront');const point=await browser.evaluate(`(()=>{const button=document.querySelector(${JSON.stringify(selector)});if(!button||button.disabled)return null;button.scrollIntoView({behavior:'instant',block:'center',inline:'center'});const r=button.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,top=document.elementFromPoint(x,y);return{x,y,hit:top===button||button.contains(top),visible:r.width>0&&r.height>0&&x>=0&&x<innerWidth&&y>=0&&y<innerHeight};})()`);
  requireProof(point?.hit&&point.visible,'MEDIA_UI_CONTROL_UNAVAILABLE');for(const type of ['mouseMoved','mousePressed','mouseReleased'])await browser.send('Input.dispatchMouseEvent',{type,x:point.x,y:point.y,...(type==='mouseMoved'?{}:{button:'left',buttons:type==='mousePressed'?1:0,clickCount:1})});
 }
+async function visibleCustomerChatOpener(browser){
+ const selectors=['.customer-bottom-nav [data-kraken-tour="nav-chat"]','.kr-chat-launcher','.customer-desktop-nav [data-kraken-tour="nav-chat"]'];
+ const selector=await browser.evaluate(`(${JSON.stringify(selectors)}).find(selector=>{const node=document.querySelector(selector);if(!node||node.disabled)return false;const rect=node.getBoundingClientRect(),style=getComputedStyle(node);return rect.width>0&&rect.height>0&&style.display!=='none'&&style.visibility!=='hidden'&&!node.closest('[hidden],[inert]');})`);
+ requireProof(selector,'MEDIA_UI_CONTROL_UNAVAILABLE');return selector;
+}
 async function until(check,timeout=30000){const deadline=Date.now()+timeout;do{if(await check())return;await pause(50);}while(Date.now()<deadline);fail('MEDIA_UI_OBSERVATION_TIMEOUT');}
 function expectIdentity(identity,account){
  requireProof(identity?.uid===account.uid&&identity.email?.toLowerCase()===account.email&&typeof identity.token==='string','MEDIA_UI_UID_ALLOWLIST_REQUIRED');
@@ -159,7 +164,10 @@ function observe(browser,role,state){
 }
 async function picker(browser,files){
  let chooser;browser.on('Page.fileChooserOpened',event=>{chooser=event;});await browser.send('Page.setInterceptFileChooserDialog',{enabled:true});
- await click(browser,'.kr-chat-compose-row>button:first-child');await browser.waitFor('Boolean(document.querySelector(".kr-chat-photo-pending"))');await click(browser,'.kr-chat-photo-pending>button:nth-of-type(2)');await until(()=>Boolean(chooser));requireProof(chooser.mode==='selectMultiple'&&Number.isInteger(chooser.backendNodeId),'MEDIA_UI_GENUINE_PICKER_REQUIRED');
+ // The customer's camera and gallery are direct controls. Opening the camera
+ // is a single-file capture, whereas this generated three-file test uses gallery.
+ requireProof(await browser.evaluate('document.querySelector("#kr-chat-input")?.value===""&&!document.querySelector(".kr-chat-send")'),'MEDIA_UI_GENUINE_PICKER_REQUIRED');
+ await click(browser,'.kr-chat-compose-row>button:last-child');await until(()=>Boolean(chooser));requireProof(chooser.mode==='selectMultiple'&&Number.isInteger(chooser.backendNodeId),'MEDIA_UI_GENUINE_PICKER_REQUIRED');
  await browser.send('DOM.setFileInputFiles',{backendNodeId:chooser.backendNodeId,files:files.map(row=>row.file)});await browser.send('Page.setInterceptFileChooserDialog',{enabled:false});
 }
 const article=id=>'article.kr-chat-message[data-message-id='+JSON.stringify(id)+']';
@@ -195,10 +203,10 @@ export async function runConnectedMediaUiProof(options){
  try{
   const capability=await fetch(scope.origin+base+'/config',{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(20000)}),body=await capability.json();requireProof(capability.ok&&body.data?.enabled===true&&body.data.environment==='connected-test'&&body.data.projectId===scope.project&&body.data.databaseId==='(default)'&&body.data.origin===scope.origin,'MEDIA_UI_DEPLOYMENT_REQUIRED');
   stage='synthetic-fixtures';fixtures=await createSyntheticMediaPickerFixtures();state.fixtures=fixtures.files;report.inputs=fixtures.files.map(({format,bytes})=>({format,bytes}));report.checks.syntheticExifGpsXmpChallenge=true;report.checks.realHeicGeneratedLocally=true;
-  stage='owner-login';owner=await startChrome();await owner.viewport(1280,900);await login(owner,'owner',accounts.owner);ownerAudit=observe(owner,'owner',state);
-  stage='customer-login';customer=await startChrome();await customer.viewport(390,844);customerIdentity=await login(customer,'customer',accounts.customer);customerAudit=observe(customer,'customer',state);report.checks.realPasswordLoginAndUidProjectAllowlist=true;
+  stage='owner-login';owner=await startChrome({lowMemory:true});await owner.send('Emulation.setFocusEmulationEnabled',{enabled:true});await owner.viewport(1280,900);await login(owner,'owner',accounts.owner);ownerAudit=observe(owner,'owner',state);
+  stage='customer-login';customer=await startChrome({lowMemory:true});await customer.send('Emulation.setFocusEmulationEnabled',{enabled:true});await customer.viewport(390,844);customerIdentity=await login(customer,'customer',accounts.customer);customerAudit=observe(customer,'customer',state);report.checks.realPasswordLoginAndUidProjectAllowlist=true;
   const media=await customer.evaluate(`(async()=>{const response=await fetch(${JSON.stringify(base+'/media/config')},{credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Authorization:${JSON.stringify('Bearer '+customerIdentity.token)}}});const body=await response.json();return{status:response.status,enabled:body.data?.enabled,maxBytes:body.data?.maxBytes,maxFiles:body.data?.maxFiles};})()`);requireProof(media.status===200&&media.enabled===true&&media.maxBytes===10485760&&media.maxFiles===8,'MEDIA_UI_MEDIA_CAPABILITY_REQUIRED');
-  stage='open-chats';if(!await customer.evaluate('Boolean(document.querySelector("#kr-chat-input"))'))await click(customer,'.kr-chat-launcher');await customer.waitFor('Boolean(document.querySelector("#kr-chat-input")&&!document.querySelector("input[type=file][multiple]")?.disabled)');
+  stage='open-chats';if(!await customer.evaluate('Boolean(document.querySelector("#kr-chat-input"))'))await click(customer,await visibleCustomerChatOpener(customer));await customer.waitFor('Boolean(document.querySelector("#kr-chat-input")&&!document.querySelector("input[type=file][multiple]")?.disabled)');
   // Existing TEST conversations may coexist. Select only the private UID allowlist's
   // customer row, requiring exactly one matching element and its visible TEST tag.
   const ownerRow='.kr-chat-inbox-row[data-conversation-id='+JSON.stringify(state.customerUid)+']';

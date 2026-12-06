@@ -1,5 +1,7 @@
 # Validación final del área de Kraken · 6 de diciembre de 2026
 
+Esta página conserva el cierre de las pruebas locales. La comprobación posterior con cuentas, fotos y entrega de correo reales en TEST, y el envío del certificado a Payrexx, se recoge en [validación conectada](dashboard-connected-validation.md). Sus resultados actualizan los pendientes de conexiones de este documento.
+
 La fase móvil aprobada está publicada en krakenpfm.ch desde el código `e9174ae7923e1948e83cf7a42edf475f671b5b88`. El artefacto precompilado se verificó antes de promocionarlo y después se comprobaron diez rutas públicas y los 89 recursos del frontend por huella SHA-256. La API privada devuelve 401 sin sesión; las configuraciones públicas identifican chat de producción y reservas live disponibles. Esto acredita la publicación y protección anónima, no un recorrido autenticado con proveedores reales.
 
 ## Cambio en este cierre
