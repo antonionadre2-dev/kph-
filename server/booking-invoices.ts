@@ -10,7 +10,7 @@ import { bookingAppointmentStart } from './customer-notifications.ts';
 import { languageForBackgroundEmail } from '../integrations/email-collection/language.mjs';
 import { serviceName } from '../src/booking/serviceNames.ts';
 import { bookingLineLabel } from '../src/booking/uiCopy.ts';
-import { captureBookingInvoiceBankSnapshot, validateBookingBankConfiguration, validateBookingInvoiceBankSnapshot } from './booking-bank-config.ts';
+import { captureBookingInvoiceBankSnapshot, validateBookingBankConfiguration, validateBookingInvoiceBankSnapshot, bookingBankTransferReference } from './booking-bank-config.ts';
 
 const locales: Locale[] = ['de', 'en', 'es', 'pt', 'it', 'fr'];
 const maxCents = 100_000_000;
@@ -194,7 +194,7 @@ export function createBookingInvoicesService({ store, bookingService, mode, cloc
       const exactStatus = row.mode === 'live' ? 'paid' : 'test_paid';
       const method = manual?.method || 'bank_transfer';
       if (!['bank_transfer', 'cash', 'twint_direct'].includes(method) || method === 'bank_transfer' && !bank || !object(manual) || !validId(manual.id) || manual.invoiceId !== invoice.id || manual.amountCents !== invoice.totalCents
-        || method === 'bank_transfer' && manual.reference !== bank?.paymentReference || !dateOnly(manual.paidAt) || !iso(manual.recordedAt) || !validId(manual.recordedBy)
+        || method === 'bank_transfer' && manual.reference !== (bank?bookingBankTransferReference(bank):undefined) || !dateOnly(manual.paidAt) || !iso(manual.recordedAt) || !validId(manual.recordedBy)
         || manual.paidAt > new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Zurich', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(manual.recordedAt))
         || Date.parse(manual.recordedAt) > clock()
         || p.status !== exactStatus || p.amountPaidCents !== invoice.totalCents || p.refundedCents !== 0
@@ -314,6 +314,7 @@ export function createBookingInvoicesService({ store, bookingService, mode, cloc
       return { invoiceId: invoice.id, number: invoice.number, test: invoice.test, currency: 'CHF', totalCents: invoice.totalCents, dueAt: invoice.dueAt,
         bank: { holderName: snapshot.bank.name, ...(snapshot.bank.bankName ? { bankName: snapshot.bank.bankName } : {}), iban: snapshot.bank.iban },
         paymentReference: snapshot.paymentReference, paymentReferenceType: snapshot.paymentReferenceType,
+        ...(snapshot.version===2?{paymentMessage:snapshot.paymentMessage}:{}),
         source: snapshot.source, ibanChecksumValid: true, ownershipVerified: false };
     },
     getInternalDocumentSource: (id: string) => source(id),

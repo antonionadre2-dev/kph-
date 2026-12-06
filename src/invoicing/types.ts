@@ -26,12 +26,30 @@ export interface BookingInvoiceBankProfile {
   source: 'owner_supplied' | 'test_fixture';
   bank: BookingInvoiceBankAccount;
 }
-export interface BookingBankConfiguration {
+export interface BookingBankConfigurationV1 {
   version: 1;
   live?: BookingInvoiceBankProfile;
   test?: BookingInvoiceBankProfile;
 }
-export interface BookingInvoiceBankSnapshot extends BookingInvoiceBankProfile {
+/** Explicit opt-in for an ordinary CH/LI IBAN whose routing message is mandatory.
+ * This is not evidence that the receiving bank accepts or credits QR transfers. */
+export interface BookingInvoiceBankAccountV2 extends Omit<BookingInvoiceBankAccount, 'country'> {
+  country: 'CH' | 'LI' | 'LT';
+}
+export interface BookingInvoiceBankProfileV2 {
+  source: 'owner_supplied' | 'test_fixture';
+  bank: BookingInvoiceBankAccountV2;
+  paymentReferenceType: 'NON';
+  /** Exact bank instruction. Never trim, translate or append the invoice number. */
+  paymentMessage: string;
+}
+export interface BookingBankConfigurationV2 {
+  version: 2;
+  live?: BookingInvoiceBankProfileV2;
+  test?: BookingInvoiceBankProfileV2;
+}
+export type BookingBankConfiguration = BookingBankConfigurationV1 | BookingBankConfigurationV2;
+export interface BookingInvoiceBankSnapshotV1 extends BookingInvoiceBankProfile {
   version: 1;
   mode: 'live' | 'test';
   ibanChecksumValid: true;
@@ -40,6 +58,16 @@ export interface BookingInvoiceBankSnapshot extends BookingInvoiceBankProfile {
   paymentReference: string;
   paymentReferenceType: 'SCOR';
 }
+export interface BookingInvoiceBankSnapshotV2 extends BookingInvoiceBankProfileV2 {
+  version: 2;
+  mode: 'live' | 'test';
+  ibanChecksumValid: true;
+  ownershipVerified: false;
+  /** Invoice binding remains separate from the bank's shared routing message. */
+  invoiceNumber: string;
+  paymentReference: '';
+}
+export type BookingInvoiceBankSnapshot = BookingInvoiceBankSnapshotV1 | BookingInvoiceBankSnapshotV2;
 /** Available only through the authenticated invoice-specific payment endpoint. */
 export interface BookingInvoicePaymentDetails {
   invoiceId: string;
@@ -50,7 +78,9 @@ export interface BookingInvoicePaymentDetails {
   dueAt: string;
   bank: { holderName: string; bankName?: string; iban: string };
   paymentReference: string;
-  paymentReferenceType: 'SCOR';
+  paymentReferenceType: 'SCOR' | 'NON';
+  /** Present only for explicit NON instructions, including their exact message. */
+  paymentMessage?: string;
   source: 'owner_supplied' | 'test_fixture';
   ibanChecksumValid: true;
   ownershipVerified: false;
@@ -58,7 +88,7 @@ export interface BookingInvoicePaymentDetails {
   qrSvg?: string;
   paymentPartSvg?: string;
   slipLanguage?: 'DE' | 'EN' | 'FR' | 'IT' | 'RM';
-  validation?: { ibanChecksumValid: true; referenceChecksumValid: true; ownershipVerified: false; sixPortalChecked: false };
+  validation?: { ibanChecksumValid: true; referenceChecksumValid: true | null; ownershipVerified: false; sixPortalChecked: false };
   /** Set only by the host after its real administrative authorization checks. */
   canRecordBankPayment?: boolean;
 }
@@ -66,6 +96,8 @@ export interface BookingInvoicePaymentDetails {
 export type ManualPaymentMethod = 'bank_transfer' | 'cash' | 'twint_direct';
 export interface BookingInvoiceManualOptions {
   invoiceId: string; expectedRevision: number; amountCents: number; methods: ManualPaymentMethod[]; reference?: string;
+  /** NON carries the mandatory message in reference; it cannot identify an invoice. */
+  referenceType?: 'NON';
 }
 export interface BookingInvoiceCashSummary {
   version: 1; month: string; basis: 'issued_at'; currency: 'CHF'; mode: 'live' | 'test'; generatedAt: string;

@@ -20,7 +20,7 @@ For every invoice:
 - Anonymous invoice/PDF access returned 401. Unpaid receipt access returned 409. Missing TEST bank details returned 409. Checkout returned 503 and created no Gateway or transaction.
 - Canonical records remained tied to this run, its new home, approved UID, TEST mode and exact notes. No third-customer isolation proof is claimed.
 
-No TEST bank data was configured, so these documents deliberately have no payable QR. This does not diagnose a missing QR on an actual production invoice.
+No TEST bank data was configured, so these documents deliberately have no payable QR. A later bounded production diagnosis is recorded in `invoice-bank-message-review-2026-12-06.md`; these TEST fixtures alone did not diagnose production.
 
 ## Session fixture and final queue cleanup
 
@@ -53,4 +53,4 @@ Local evidence directory in the parent workspace: `outputs/dashboard-invoices-co
 
 ## Still pending
 
-A real provider TEST payment, authentic webhook delivery and paid-invoice receipt await the separate Payrexx account the owner will create. Production remains LIVE and the Make webhook is intact. A specific missing production QR remains unverified because usable production invoice credentials were unavailable. Do not infer it is fixed from the online-payment UI correction. No production invoice, bank snapshot or payment state was altered.
+A real provider TEST payment, authentic webhook delivery and paid-invoice receipt await the separate Payrexx account the owner will create. Production remains LIVE and the Make webhook is intact. A later read-only production sample found two old bank snapshots and one expired payment window; see the dedicated bank-message review. No production invoice, bank snapshot or payment state was altered.

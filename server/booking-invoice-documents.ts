@@ -7,7 +7,7 @@ import { INVOICE_STATUS, VAT_NOTICE, PAYMENT_METHOD } from '../integrations/invo
 import { SwissQRBill, SwissQRCode } from 'swissqrbill/svg';
 import type { Data as SwissQrData, Language as SwissQrLanguage } from 'swissqrbill/types';
 import { isSCORReferenceValid } from 'swissqrbill/utils';
-import { validateBookingInvoiceBankSnapshot } from './booking-bank-config.ts';
+import { validateBookingInvoiceBankSnapshot, bookingBankTestNotices } from './booking-bank-config.ts';
 import type { BookingInvoicePaymentDetails as InvoicePaymentDetails } from '../src/invoicing/types.ts';
 import { invoiceBrandLogo } from './booking-invoice-brand.ts';
 
@@ -141,7 +141,7 @@ const date = (value:string,locale:Locale) => printable(new Intl.DateTimeFormat(l
 export interface BookingInvoiceQrPaymentDetails extends InvoicePaymentDetails {
   qrAmountCents:number;
   qrSvg:string;paymentPartSvg:string;slipLanguage:SwissQrLanguage;
-  validation:{ibanChecksumValid:true;referenceChecksumValid:true;ownershipVerified:false;sixPortalChecked:false};
+  validation:{ibanChecksumValid:true;referenceChecksumValid:true|null;ownershipVerified:false;sixPortalChecked:false};
 }
 const slipLanguage=(locale:Locale):SwissQrLanguage=>({de:'DE',en:'EN',es:'EN',pt:'EN',it:'IT',fr:'FR'} as const)[locale];
 const qrNotice:Record<SwissQrLanguage,string>={DE:'NICHT ZUR ZAHLUNG VERWENDEN',EN:'DO NOT USE FOR PAYMENT',FR:'NE PAS UTILISER POUR LE PAIEMENT',IT:'NON UTILIZZARE PER IL PAGAMENTO',RM:'BETG DUVRAR PER IL PAJAMENT'};
@@ -159,24 +159,34 @@ function qrForSource(source:BookingInvoiceDocumentSource,locale:Locale){
   if(!source.bankSnapshot)return fail('INVOICE_BANK_NOT_CONFIGURED');
   const invoice=source.invoice,mode=invoice.test?'test':'live';
   const snapshot=validateBookingInvoiceBankSnapshot(source.bankSnapshot,invoice.number,mode);
-  const language=slipLanguage(locale);
-  if(!isSCORReferenceValid(snapshot.paymentReference))return fail('INVOICE_QR_INVALID_REFERENCE');
+  // A zero-amount TEST notification must retain an official SIX notice inside
+  // the encoded message. Its payment-part language follows that frozen notice.
+  const testLanguage=snapshot.version===2&&invoice.test?Object.entries(bookingBankTestNotices).find(([,notice])=>notice===snapshot.paymentMessage)?.[0] as SwissQrLanguage|undefined:undefined;
+  if(snapshot.version===2&&invoice.test&&!testLanguage)return fail('INVOICE_QR_INVALID_TEST_MESSAGE');
+  const language=testLanguage||slipLanguage(locale);
+  if(snapshot.paymentReferenceType==='SCOR'&&!isSCORReferenceValid(snapshot.paymentReference))return fail('INVOICE_QR_INVALID_REFERENCE');
   const data:SwissQrData={currency:'CHF',amount:invoice.test?0:invoice.totalCents/100,
     creditor:{...qrAddress(snapshot.bank),account:snapshot.bank.iban},debtor:qrAddress(invoice.customer),
-    reference:snapshot.paymentReference,message:invoice.test?qrNotice[language]:invoice.number};
+    // The official SDK treats an empty string as SCOR. NON requires the
+    // reference property to be absent; its payload reference field stays blank.
+    ...(snapshot.paymentReferenceType==='SCOR'?{reference:snapshot.paymentReference}:{}),
+    message:snapshot.version===2?snapshot.paymentMessage:invoice.test?qrNotice[language]:invoice.number};
   const slip=new SwissQRBill(data,{language,fontName:'Helvetica',outlines:true,scissors:false});
   const code=new SwissQRCode(data);
   // Independent serializer for decoder comparison. The library creates/validates
   // the actual symbol; this is not an alternative QR encoder.
   const address=(value:NonNullable<SwissQrData['debtor']>)=>['S',value.name,value.address,String(value.buildingNumber||''),String(value.zip),value.city,value.country];
   const payload=['SPC','0200','1',snapshot.bank.iban,...address(data.creditor),...Array(7).fill(''),data.amount!.toFixed(2),'CHF',...address(data.debtor!),
-    'SCOR',snapshot.paymentReference,data.message!,'EPD'].join('\n');
+    snapshot.paymentReferenceType,snapshot.paymentReference,data.message!,'EPD'].join('\n');
   return{snapshot,data,slip,code,language,payload};
 }
-function standaloneQrSvg(code:SwissQRCode):string{
+function standaloneQrSvg(code:SwissQRCode,testNotice=false):string{
   // SwissQRCode intentionally supplies only its 46 mm symbol. Give the private
   // screen image an opaque 5 mm quiet zone independently of page CSS/background.
   code.element.setAttribute('x','5mm');code.element.setAttribute('y','5mm');
+  // Keep the TEST marker outside the symbol and its full 5 mm quiet zone.
+  // It must never modify a mandatory routing message encoded in the symbol.
+  if(testNotice)return '<svg xmlns="http://www.w3.org/2000/svg" width="56mm" height="64mm"><rect width="56mm" height="64mm" fill="white"/>'+code.toString()+'<text x="28mm" y="61mm" font-family="sans-serif" font-size="2.8mm" text-anchor="middle" fill="black">TEST - NOT FOR PAYMENT</text></svg>';
   return '<svg xmlns="http://www.w3.org/2000/svg" width="56mm" height="56mm"><rect width="56mm" height="56mm" fill="white"/>'+code.toString()+'</svg>';
 }
 /** Must be called only after the existing invoice ownership check. Bank facts
@@ -187,9 +197,9 @@ export function bookingInvoicePaymentDetails(source:BookingInvoiceDocumentSource
   if(!['open','overdue'].includes(invoice.status)||invoice.paymentReviewCode||invoice.paymentProof||invoice.payment||invoice.refundedCents)return fail('INVOICE_BANK_PAYMENT_NOT_AVAILABLE');
   const qr=qrForSource(source,locale);
   return{invoiceId:invoice.id,number:invoice.number,test:invoice.test,currency:'CHF',totalCents:invoice.totalCents,dueAt:invoice.dueAt,qrAmountCents:invoice.test?0:invoice.totalCents,
-    paymentReference:qr.snapshot.paymentReference,paymentReferenceType:'SCOR',source:qr.snapshot.source,ibanChecksumValid:true,ownershipVerified:false,
-    bank:{holderName:qr.snapshot.bank.name,...(qr.snapshot.bank.bankName?{bankName:qr.snapshot.bank.bankName}:{}),iban:qr.snapshot.bank.iban},qrSvg:standaloneQrSvg(qr.code),paymentPartSvg:qr.slip.toString(),slipLanguage:qr.language,
-    validation:{ibanChecksumValid:true,referenceChecksumValid:true,ownershipVerified:false,sixPortalChecked:false}};
+    paymentReference:qr.snapshot.paymentReference,paymentReferenceType:qr.snapshot.paymentReferenceType,...(qr.snapshot.version===2?{paymentMessage:qr.snapshot.paymentMessage}:{}),source:qr.snapshot.source,ibanChecksumValid:true,ownershipVerified:false,
+    bank:{holderName:qr.snapshot.bank.name,...(qr.snapshot.bank.bankName?{bankName:qr.snapshot.bank.bankName}:{}),iban:qr.snapshot.bank.iban},qrSvg:standaloneQrSvg(qr.code,invoice.test&&qr.snapshot.version===2),paymentPartSvg:qr.slip.toString(),slipLanguage:qr.language,
+    validation:{ibanChecksumValid:true,referenceChecksumValid:qr.snapshot.paymentReferenceType==='SCOR'?true:null,ownershipVerified:false,sixPortalChecked:false}};
 }
 
 /** Translate only the official library's documented SVG shapes into jsPDF

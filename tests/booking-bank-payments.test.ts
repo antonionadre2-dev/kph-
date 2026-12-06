@@ -13,6 +13,8 @@ import type { DashboardActor } from '../server/dashboard-service.ts';
 import { createBookingService } from '../server/booking.ts';
 import { createFirestoreBookingStore } from '../server/booking-store.ts';
 import { createConfirmedTestBookingFixture } from '../reference/invoices-test-review/booking-fixture.ts';
+import {bookingBankTransferReference} from '../server/booking-bank-config.ts';
+import type {BookingBankConfiguration} from '../src/invoicing/types.ts';
 import { syntheticBookingBankConfiguration } from './helpers/booking-bank-fixture.ts';
 
 const initial = Date.parse('2026-11-29T10:00:00.000Z'), clone = <T>(value: T): T => structuredClone(value);
@@ -39,12 +41,12 @@ function database() {
   } };
   return { db, values, inTransaction: () => active };
 }
-async function fixture({ mode = 'live', bank = true, ready = true }: { mode?: 'live' | 'test'; bank?: boolean; ready?: boolean } = {}) {
+async function fixture({ mode = 'live', bank = true, ready = true, configuration }: { mode?: 'live' | 'test'; bank?: boolean; ready?: boolean; configuration?:BookingBankConfiguration } = {}) {
   const data = database(), store = createDashboardStore(data.db), bookingStore = createFirestoreBookingStore(data.db), invoiceStore = createFirestoreBookingInvoiceStore(data.db);
   let now = initial; const emails: any[] = [];
   const core = createBookingService({ store: bookingStore, mode, tokenSecret: 'isolated-bank-tests-only-token-secret-32chars', origin: 'https://kraken.example',
     clock: () => now, emailCollectionEnabled: true, sendEmail: async (message: any) => { assert.equal(data.inTransaction(), false); emails.push(message); return { id: 'synthetic-email-id' }; } });
-  const invoices = createBookingInvoicesService({ store: invoiceStore, bookingService: core, mode, clock: () => now, bankConfiguration: bank ? syntheticBookingBankConfiguration() : null });
+  const invoices = createBookingInvoicesService({ store: invoiceStore, bookingService: core, mode, clock: () => now, bankConfiguration: bank ? (configuration||syntheticBookingBankConfiguration()) : null });
   const documents = createBookingInvoiceDocuments({ archive: createFirestoreBookingInvoiceArchive(data.db), clock: () => now });
   const lifecycle = createBookingInvoiceLifecycle({ invoices, store: invoiceStore, documents }); core.setInvoiceIntegration(lifecycle);
   const made = await createConfirmedTestBookingFixture({ locale: 'es' });
@@ -55,7 +57,7 @@ async function fixture({ mode = 'live', bank = true, ready = true }: { mode?: 'l
     assert.equal(await invoices.markDocumentReady(invoice.id, invoice.test, pdf.documentId, pdf.sourceHash), true); }
   const bankPayments = createBookingBankPayments({ store, mode, bookingService: core, clock: () => now });
   const source = await invoices.getInternalDocumentSource(invoice.id);
-  const input = { expectedRevision: record.revision, amountCents: invoice.totalCents, reference: source.bankSnapshot?.paymentReference || 'RF00INVALID',
+  const input = { expectedRevision: record.revision, amountCents: invoice.totalCents, reference: source.bankSnapshot?bookingBankTransferReference(source.bankSnapshot):'RF00INVALID',
     paidDate: '2026-11-29', bankReceiptConfirmed: true, note: 'Confirmed against synthetic bank statement' };
   const current = () => clone(data.values.get(C.bookings + '/' + record.bookingId));
   const set = (value: any) => data.values.set(C.bookings + '/' + record.bookingId, clone(value));
@@ -175,4 +177,23 @@ test('cash and direct TWINT record only exact confirmed receipts, preserve the i
     await assert.rejects(f.bankPayments.record(admin,f.invoice.id,secondKey,{...input,expectedRevision:f.current().revision}));
     assert.equal(first.replay,false);
   }
+});
+
+
+test('NON routing messages require explicit owner receipt matching and remain distinct from the invoice identity',async()=>{
+ const bank={...syntheticBookingBankConfiguration().live!.bank,country:'LT' as const,postalCode:'00000',city:'Synthetic Vilnius'};
+ const message='SYNTHETIC RECIPIENT,  CH';
+ const f=await fixture({configuration:{version:2,live:{source:'owner_supplied',bank,paymentReferenceType:'NON',paymentMessage:message}}});
+ const options=await f.bankPayments.options(admin,f.invoice.id);assert.equal(options.referenceType,'NON');assert.equal(options.reference,message);
+ const paymentDetails=await f.invoices.getPaymentDetails(customer,f.invoice.id);assert.equal(paymentDetails.paymentReferenceType,'NON');assert.equal(paymentDetails.paymentReference,'');assert.equal(paymentDetails.paymentMessage,message);
+ const original=await f.documents.getOrCreate(await f.invoices.getInternalDocumentSource(f.invoice.id),'invoice');
+ for(const reference of[message+' '+f.invoice.number,message.replace('  ',' '),'RF55R20260001'])await assert.rejects(f.bankPayments.record(admin,f.invoice.id,key,{...f.input,reference}),{code:'INVOICE_BANK_PAYMENT_MISMATCH'});
+ await assert.rejects(f.bankPayments.record(customer,f.invoice.id,key,f.input),{code:'FORBIDDEN'});
+ await assert.rejects(f.bankPayments.record(admin,f.invoice.id,key,{...f.input,bankReceiptConfirmed:false}),{code:'BANK_RECEIPT_CONFIRMATION_REQUIRED'});
+ assert.equal(f.current().payment.amountPaidCents,0);
+ const paid=await f.bankPayments.record(admin,f.invoice.id,key,f.input);assert.equal(paid.replay,false);assert.equal((await f.bankPayments.record(admin,f.invoice.id,key,f.input)).replay,true);
+ const shown=await f.invoices.get(customer,f.invoice.id);assert.equal(shown.status,'paid');assert.equal(shown.paymentReviewCode,undefined);assert.equal(shown.payment!.method,'bank_transfer');
+ assert.equal(f.current().payment.manualBankPayment.reference,message);assert.equal((await f.store.list(C.mail)).filter(job=>job.kind==='receipt').length,1);
+ assert.deepEqual((await f.documents.getOrCreate(await f.invoices.getInternalDocumentSource(f.invoice.id),'invoice')).bytes,original.bytes);
+ assert.equal(f.emails.length,0,'receipt remains queued until the explicit transport stage');
 });

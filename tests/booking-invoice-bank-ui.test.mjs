@@ -78,10 +78,10 @@ test('customer view shows only authorized bank facts; admin receipt recording re
   assert.ok(!legacyFlag.includes(bankSnapshot.bank.iban));
 });
 
-test('inactive LIVE online methods hide the Payrexx action while authorized bank transfer and payable QR remain usable', () => {
+test('unavailable runtime online checkout hides its action while authorized bank transfer and QR remain usable', () => {
   const source = { documentVersion: 1, agreementHash: 'a'.repeat(64), issuerSnapshot: { companyName: 'LOCAL TEST ISSUER', owner: 'LOCAL TEST OWNER', address: 'Teststrasse 1, 8203 Schaffhausen', uid: 'CHE-TEST', email: 'fixture@example.invalid', phone: '+41 00 000 00 00', updatedAt: '2026-11-30' }, invoice, bankSnapshot };
   const checked = checkedBookingInvoicePaymentDetails(bookingInvoicePaymentDetails(source, 'es'), invoice);
-  const presentation = { ...invoicePaymentPresentation(checked), onlineAvailable: true };
+  const presentation = { ...invoicePaymentPresentation(checked), onlineAvailable: false };
   for (const locale of locales) {
     const html = render({ locale, paymentDetails: { [invoice.id]: presentation }, actions: { checkout: noop } });
     assert.ok(html.includes(bankSnapshot.bank.iban));
@@ -92,6 +92,8 @@ test('inactive LIVE online methods hide the Payrexx action while authorized bank
     assert.match(html, /data:image\/svg\+xml/);
     assert.ok(!html.includes(invoicePanelText(locale, 'onlinePayLive')));
     assert.doesNotMatch(html, /iv-button-primary|Payrexx TEST/);
+    const online=render({locale,paymentDetails:{[invoice.id]:{...presentation,onlineAvailable:true}},actions:{checkout:noop}});
+    assert.ok(online.includes(invoicePanelText(locale,'onlinePayLive')));assert.match(online,/class="iv-qr"/);
   }
 });
 
@@ -122,4 +124,27 @@ test('manual payment transport preserves method, exact cents, CAS and UUID and r
  const payload={expectedRevision:invoice.bookingRevision,amountCents:invoice.totalCents,method:'cash',paidDate:'2026-11-30',receiptConfirmed:true,note:'TEST received cash verified'};const key='71be4b32-b315-40ed-9eef-59381b81b195';
  assert.equal((await client.manualPayment(invoice.id,payload,key)).payment.method,'cash');assert.match(calls[0].url,/\/manual-payment$/);assert.deepEqual(JSON.parse(calls[0].init.body),payload);assert.equal(calls[0].init.headers['If-Match'],'"3"');assert.equal(calls[0].init.headers['Idempotency-Key'],key);
  for(const bad of [{...payload,receiptConfirmed:false},{...payload,method:'card'},{...payload,paidDate:'2026-02-30'}])await assert.rejects(client.manualPayment(invoice.id,bad,key));assert.equal(calls.length,1);
+});
+
+
+test('NON payment details preserve the exact mandatory message in all six interfaces without inventing a reference checksum',()=>{
+ const message='SYNTHETIC BENEFICIARY,  CH',non={...details,paymentReferenceType:'NON',paymentReference:'',paymentMessage:message};
+ assert.equal(checkedBookingInvoicePaymentDetails(non,invoice).paymentMessage,message);
+ for(const patch of[{paymentReference:'RF55R20260001'},{paymentMessage:''},{paymentMessage:'bad\nmessage'},{paymentMessage:'x'.repeat(141)}])assert.throws(()=>checkedBookingInvoicePaymentDetails({...non,...patch},invoice),{code:'INVALID_PAYMENT_DETAILS'});
+ const qr={...non,qrAmountCents:invoice.totalCents,qrSvg:'<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>',paymentPartSvg:'<svg xmlns="http://www.w3.org/2000/svg"><rect width="20" height="20"/></svg>',slipLanguage:'EN',validation:{ibanChecksumValid:true,referenceChecksumValid:null,ownershipVerified:false,sixPortalChecked:false}};
+ assert.equal(checkedBookingInvoicePaymentDetails(qr,invoice).validation.referenceChecksumValid,null);
+ assert.throws(()=>checkedBookingInvoicePaymentDetails({...qr,validation:{...qr.validation,referenceChecksumValid:true}},invoice),{code:'INVALID_PAYMENT_DETAILS'});
+ const presentation=invoicePaymentPresentation(non);assert.equal(presentation.bank.reference,message);assert.equal(presentation.bank.referenceType,'NON');
+ for(const locale of locales){const html=render({locale,paymentDetails:{[invoice.id]:presentation}});assert.ok(html.includes(invoicePanelText(locale,'bankMessageLabel')));assert.ok(html.includes(message));assert.match(html,/white-space:pre-wrap/);assert.ok(html.includes(invoicePanelText(locale,'bankMessageExact')));
+ const dialog=renderToStaticMarkup(React.createElement(ManualPaymentDialog,{invoice,environment:'account',methods:['bank_transfer'],reference:message,referenceType:'NON',locale,busy:false,error:false,onClose(){},onFallbackFocus(){},onSubmit:noop}));assert.ok(dialog.includes(invoicePanelText(locale,'bankMessageMatchHint')));assert.ok(dialog.includes(invoicePanelText(locale,'bankMessageReceiptChecked')));assert.match(dialog,/type="submit"[^>]+disabled=""/);}
+});
+
+test('NON manual options and exact messages are validated, while the browser-only reference kind never reaches the server',async()=>{
+ const message='SYNTHETIC BENEFICIARY,  CH',options={invoiceId:invoice.id,expectedRevision:invoice.bookingRevision,amountCents:invoice.totalCents,methods:['bank_transfer'],reference:message,referenceType:'NON'};
+ const calls=[],received={...invoice,status:'paid',canCheckout:false,receiptReady:true,payment:{id:'manual-bank-receipt',method:'bank_transfer',source:'owner_manual',amountCents:invoice.totalCents,paidAt:'2026-11-30'}};
+ const client=createBookingInvoiceClient({...base,prepareMutation:async()=>{},fetcher:async(url,init)=>{calls.push({url:String(url),init});return Response.json({data:String(url).endsWith('/manual-payment-options')?options:received});}});
+ assert.equal((await client.manualOptions(invoice)).reference,message);
+ const input={expectedRevision:invoice.bookingRevision,amountCents:invoice.totalCents,method:'bank_transfer',reference:message,referenceType:'NON',paidDate:'2026-11-30',receiptConfirmed:true,note:'TEST checked bank credit and invoice'};
+ await client.manualPayment(invoice.id,input,'71be4b32-b315-40ed-9eef-59381b81b195');const posted=JSON.parse(calls.at(-1).init.body);assert.equal(posted.reference,message);assert.equal('referenceType'in posted,false);
+ await assert.rejects(client.manualPayment(invoice.id,{...input,referenceType:undefined},'71be4b32-b315-40ed-9eef-59381b81b195'),{code:'INVALID_BANK_PAYMENT'});
 });

@@ -1,10 +1,11 @@
+import {isExactBankMessage} from './bank-message';
 import type { BookingInvoice, BookingInvoicePaymentDetails, BookingInvoiceManualOptions, BookingInvoiceCashSummary, ManualPaymentMethod } from './types';
 import type { Locale } from '../../integrations/invoices-test/shared/invoice';
 
 export type BookingInvoiceIdentity = { uid: string; getIdToken(): Promise<string> };
 export class BookingInvoiceClientError extends Error { constructor(public code: string, public status = 0) { super(code); } }
 export type BookingInvoiceBankPaymentInput = { expectedRevision: number; amountCents: number; reference: string; paidDate: string; bankReceiptConfirmed: true; note: string };
-export type BookingInvoiceManualPaymentInput = { expectedRevision: number; amountCents: number; paidDate: string; method: ManualPaymentMethod; receiptConfirmed: true; note: string; reference?: string };
+export type BookingInvoiceManualPaymentInput = { expectedRevision: number; amountCents: number; paidDate: string; method: ManualPaymentMethod; receiptConfirmed: true; note: string; reference?: string; referenceType?:'NON' };
 const locales = ['de', 'en', 'es', 'pt', 'it', 'fr'];
 const statuses = ['open', 'overdue', 'paid', 'void', 'partially_refunded', 'refunded'];
 const text = (value: unknown, empty = false) => typeof value === 'string' && value.length <= 4000 && (empty || value.trim().length > 0);
@@ -21,19 +22,19 @@ export function checkedBookingInvoicePaymentDetails(value: unknown, invoice: Boo
   if (!details || typeof details !== 'object' || details.invoiceId !== invoice.id || details.number !== invoice.number || details.test !== invoice.test
     || details.currency !== 'CHF' || details.totalCents !== invoice.totalCents || details.dueAt !== invoice.dueAt
     || !['open', 'overdue'].includes(invoice.status) || invoice.payment || invoice.paymentProof || invoice.paymentReviewCode
-    || details.paymentReferenceType !== 'SCOR' || details.ibanChecksumValid !== true || details.ownershipVerified !== false
+    || !['SCOR','NON'].includes(details.paymentReferenceType) || details.ibanChecksumValid !== true || details.ownershipVerified !== false
     || details.source !== (invoice.test ? 'test_fixture' : 'owner_supplied') || !details.bank || !text(details.bank.holderName)
     || details.bank.bankName !== undefined && !text(details.bank.bankName)) invalid();
   const iban = details.bank.iban, reference = details.paymentReference;
   if (typeof iban !== 'string' || !/^(?:CH|LI)\d{2}[A-Z0-9]{17}$/.test(iban) || mod97(iban.slice(4) + iban.slice(0, 4)) !== 1
-    || typeof reference !== 'string' || !/^RF\d{2}[A-Z0-9]{1,21}$/.test(reference) || mod97(reference.slice(4) + reference.slice(0, 4)) !== 1) invalid();
+    || (details.paymentReferenceType==='SCOR' ? typeof reference!=='string'||!/^RF\d{2}[A-Z0-9]{1,21}$/.test(reference)||mod97(reference.slice(4)+reference.slice(0,4))!==1||details.paymentMessage!==undefined : reference!==''||!isExactBankMessage(details.paymentMessage))) invalid();
   if (details.canRecordBankPayment !== undefined && typeof details.canRecordBankPayment !== 'boolean') invalid();
   const svgSafe = (svg: unknown) => typeof svg === 'string' && svg.length > 0 && svg.length <= 1_000_000 && /<svg(?:\s|>)/i.test(svg)
     && !/<(?:script|foreignObject|iframe|object|embed|image)\b|\son[a-z]+\s*=|(?:href|src)\s*=\s*["']\s*(?!#)|url\(\s*["']?(?!#)/i.test(svg);
   if (details.qrSvg !== undefined || details.paymentPartSvg !== undefined || details.qrAmountCents !== undefined) {
     if (!svgSafe(details.qrSvg) || !svgSafe(details.paymentPartSvg) || details.qrAmountCents !== (invoice.test ? 0 : invoice.totalCents)
       || !['DE', 'EN', 'FR', 'IT', 'RM'].includes(details.slipLanguage || '') || details.validation?.ibanChecksumValid !== true
-      || details.validation?.referenceChecksumValid !== true || details.validation?.ownershipVerified !== false || details.validation?.sixPortalChecked !== false) invalid();
+      || details.validation?.referenceChecksumValid !== (details.paymentReferenceType==='NON'?null:true) || details.validation?.ownershipVerified !== false || details.validation?.sixPortalChecked !== false) invalid();
   }
   return details;
 }
@@ -118,12 +119,13 @@ export function createBookingInvoiceClient({ uid, identity, origin, prepareMutat
     async cashExport(month: string): Promise<Blob> { return request('/cash-export?month='+encodeURIComponent(cashMonth(month)),{csv:true}); },
     async manualOptions(invoice: BookingInvoice): Promise<BookingInvoiceManualOptions> {
       const v=(await request(idPath(invoice.id)+'/manual-payment-options')).data as BookingInvoiceManualOptions;
-      if(!v||v.invoiceId!==invoice.id||v.expectedRevision!==invoice.bookingRevision||v.amountCents!==invoice.totalCents||!Array.isArray(v.methods)||!v.methods.length||new Set(v.methods).size!==v.methods.length||v.methods.some(method=>!['bank_transfer','cash','twint_direct'].includes(method))||v.methods.includes('bank_transfer')&&(typeof v.reference!=='string'||!/^RF\d{2}[A-Z0-9]{1,21}$/.test(v.reference)||mod97(v.reference.slice(4)+v.reference.slice(0,4))!==1))throw new BookingInvoiceClientError('INVALID_MANUAL_PAYMENT_OPTIONS',502); return v;
+      if(!v||v.invoiceId!==invoice.id||v.expectedRevision!==invoice.bookingRevision||v.amountCents!==invoice.totalCents||!Array.isArray(v.methods)||!v.methods.length||new Set(v.methods).size!==v.methods.length||v.methods.some(method=>!['bank_transfer','cash','twint_direct'].includes(method))||v.referenceType!==undefined&&v.referenceType!=='NON'||v.methods.includes('bank_transfer')&&(v.referenceType==='NON'?!isExactBankMessage(v.reference):typeof v.reference!=='string'||!/^RF\d{2}[A-Z0-9]{1,21}$/.test(v.reference)||mod97(v.reference.slice(4)+v.reference.slice(0,4))!==1))throw new BookingInvoiceClientError('INVALID_MANUAL_PAYMENT_OPTIONS',502); return v;
     },
     async manualPayment(id:string,input:BookingInvoiceManualPaymentInput,key:string):Promise<BookingInvoice>{
-      if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<1||!cents(input.amountCents)||input.amountCents<=0||!['bank_transfer','cash','twint_direct'].includes(input.method)||input.receiptConfirmed!==true||!/^\d{4}-\d{2}-\d{2}$/.test(input.paidDate)||!date(input.paidDate)||new Date(input.paidDate).toISOString().slice(0,10)!==input.paidDate||typeof input.note!=='string'||input.note.trim().length<3||input.note.length>1000||input.method==='bank_transfer'&&(typeof input.reference!=='string'||!/^RF\d{2}[A-Z0-9]{1,21}$/.test(input.reference)||mod97(input.reference.slice(4)+input.reference.slice(0,4))!==1))throw new BookingInvoiceClientError('INVALID_BANK_PAYMENT',400);
+      if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<1||!cents(input.amountCents)||input.amountCents<=0||!['bank_transfer','cash','twint_direct'].includes(input.method)||input.receiptConfirmed!==true||!/^\d{4}-\d{2}-\d{2}$/.test(input.paidDate)||!date(input.paidDate)||new Date(input.paidDate).toISOString().slice(0,10)!==input.paidDate||typeof input.note!=='string'||input.note.trim().length<3||input.note.length>1000||input.referenceType!==undefined&&input.referenceType!=='NON'||input.method==='bank_transfer'&&(input.referenceType==='NON'?!isExactBankMessage(input.reference):typeof input.reference!=='string'||!/^RF\d{2}[A-Z0-9]{1,21}$/.test(input.reference)||mod97(input.reference.slice(4)+input.reference.slice(0,4))!==1))throw new BookingInvoiceClientError('INVALID_BANK_PAYMENT',400);
       if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(key))throw new BookingInvoiceClientError('INVALID_IDEMPOTENCY_KEY',400);
-      return checkedBookingInvoice((await request(idPath(id)+'/manual-payment',{body:input,key,revision:input.expectedRevision})).data);
+      const {referenceType,...body}=input; // Presentation flag is never trusted by the server or posted.
+      return checkedBookingInvoice((await request(idPath(id)+'/manual-payment',{body,key,revision:input.expectedRevision})).data);
     },
     async list(): Promise<BookingInvoice[]> { const result = await request(''); if (!Array.isArray(result?.data)) throw new BookingInvoiceClientError('INVALID_INVOICE_DATA', 502); return result.data.map(checkedBookingInvoice); },
     async get(id: string): Promise<BookingInvoice> { return checkedBookingInvoice((await request(idPath(id))).data); },
