@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import {runAccountMaintenance} from './account-maintenance.ts';
 import {createBookingReference} from './booking-reference.ts';
 import {normalizeLocalityLabel} from '../src/booking/postcodeLocation.ts';
-import {verifiedPayrexxMethods, paymentMethodsVerifiedAt} from '../src/config/payment-methods.ts';
+import {getPublicPayrexxPaymentPolicy} from './payrexx-commercial-policy.ts';
 import type { Request, Response, RequestHandler } from 'express';
 import { calculatePrice, defaultSelection, PRICING_VERSION } from '../src/booking/pricing.ts';
 import { BOOKING_TERMS_VERSION, checkoutTermsMatch } from '../src/booking/terms.ts';
@@ -783,7 +783,7 @@ export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.
           const signature=crypto.createHmac('sha256',runtime.secret).update(value).digest('base64url');
           res.cookie('kraken_capture',`${value}.${signature}`,{httpOnly:true,sameSite:'strict',secure:runtime.origin.startsWith('https://'),path:'/',maxAge:3600000});
         }
-        return res.json({available:Boolean(runtime.service),paymentReady:runtime.paymentReady,emailReady:runtime.emailReady,invoicesReady:Boolean(runtime.invoices),mode:runtime.mode,termsVersion:BOOKING_TERMS_VERSION,termsDocuments:currentTermsDocuments(),paymentModel:'full_prepayment',paymentMethods:paymentMethodsVerifiedAt?verifiedPayrexxMethods:[],paymentMethodsVerifiedAt,scheduledRemindersReady:runtime.service?await runtime.service.remindersReady():false});
+        return res.json({available:Boolean(runtime.service),paymentReady:runtime.paymentReady,emailReady:runtime.emailReady,invoicesReady:Boolean(runtime.invoices),mode:runtime.mode,termsVersion:BOOKING_TERMS_VERSION,termsDocuments:currentTermsDocuments(),paymentModel:'full_prepayment',onlineCheckoutOffered:runtime.paymentReady&&getPublicPayrexxPaymentPolicy().onlineCheckoutOffered,paymentBrands:runtime.paymentReady?getPublicPayrexxPaymentPolicy().brands:[],scheduledRemindersReady:runtime.service?await runtime.service.remindersReady():false});
       }
       if(req.path.startsWith('/api/recovery/')||req.path==='/api/bookings/activity'||req.path==='/recovery/unsubscribe') {
         const headers=new Headers();for(const [key,value]of Object.entries(req.headers))if(typeof value==='string')headers.set(key,value);

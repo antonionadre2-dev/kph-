@@ -27,12 +27,12 @@ test('customer invoice filters and empty state are clear without exposing the ow
  assert.equal(invoiceMatchesFilter('overdue','open',false),false);
 });
 
-test('real invoice view offers no new online checkout for the verified inactive LIVE catalog in six languages',()=>{
+test('real invoice view offers online checkout from the authoritative payment capability in six languages',()=>{
  for(const locale of ['de','en','es','pt','it','fr']){
   const html=render(live,{locale,paymentDetails:{[live.id]:{onlineAvailable:true,bankDetailsVerified:false}},actions:{checkout:noop,download:noop}});
   const visible=html.replace(/<[^>]*>/g,' ');
-  assert.doesNotMatch(visible,/\bTEST\b/);assert.ok(!visible.includes(invoicePanelText(locale,'onlinePayLive')));
-  assert.doesNotMatch(html,/iv-button-primary/);
+  assert.doesNotMatch(visible,/\bTEST\b/);assert.ok(visible.includes(invoicePanelText(locale,'onlinePayLive')));
+  assert.match(html,/iv-button-primary/);
   assert.ok(!visible.includes(invoicePanelText(locale,'notConfigured')));assert.ok(!visible.includes(invoicePanelText(locale,'qr')));assert.doesNotMatch(html,/IBAN|data:image/);
  }
 });
@@ -88,5 +88,12 @@ test('cash note follows the authoritative server mode in all six languages witho
   assert.ok(html.includes(phase1InvoiceText(locale,'testTotals')));assert.ok(!html.includes(invoicePanelText(locale,'realTotals')));
   const liveHtml=render(synthetic,{actor:owner,invoices:[synthetic],cashSummary:{...cashSummary,mode:'live'},locale,initialInvoiceId:undefined});
   assert.ok(liveHtml.includes(invoicePanelText(locale,'realTotals')));assert.ok(!liveHtml.includes(phase1InvoiceText(locale,'testTotals')));
+ }
+});
+
+test('missing runtime online availability never invents a payment action',()=>{
+ for(const details of [{}, {onlineAvailable:false}]){
+  const html=render(live,{paymentDetails:{[live.id]:details},actions:{checkout:noop}});
+  assert.ok(!html.includes(invoicePanelText('es','onlinePayLive')));
  }
 });

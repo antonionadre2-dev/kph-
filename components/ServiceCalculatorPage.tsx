@@ -1,3 +1,4 @@
+import PaymentBrands from './PaymentBrands';
 import "../src/styles/route-utilities.css";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, Check, CheckCircle2, ChevronDown, ClipboardList, CreditCard, Info, LoaderCircle, Mail, MapPin, Minus, Pencil, Phone, Plus, ShieldCheck } from 'lucide-react';
@@ -61,7 +62,7 @@ interface Customer {
 }
 interface RecoveryAccess { id: string; accessToken: string }
 interface BookingConfig {
-  available: boolean; paymentReady: boolean; emailReady: boolean; mode: 'test' | 'live' | 'unconfigured';
+  available: boolean; paymentReady: boolean; onlineCheckoutOffered?:boolean; paymentBrands?:{id:string;label:string}[]; emailReady: boolean; mode: 'test' | 'live' | 'unconfigured';
   termsVersion: string; paymentModel?: 'full_prepayment'; termsDocuments?: Record<string,TermsMetadata>;
 }
 interface BookingView {
@@ -265,7 +266,7 @@ export function MovingCalculatorFields({ selection, onChange, text, language, mo
   </div>;
 }
 
-function PriceSummary({ quote, text, language, money, hasSelection = false, billing }: { quote: PriceQuote | null; text: Text; language: string; money: (cents: number) => string; hasSelection?: boolean; billing?:PriceSummaryBilling }) {
+function PriceSummary({ quote, text, language, money, hasSelection = false, billing, paymentPolicy }: { paymentPolicy?:BookingConfig | null; quote: PriceQuote | null; text: Text; language: string; money: (cents: number) => string; hasSelection?: boolean; billing?:PriceSummaryBilling }) {
   const [breakdownOpen, setBreakdownOpen] = useState(false);
   const manual = Boolean(quote?.manualReviewReasons.length || quote?.totalCents === null);
   const estimated = quote?.priceType === 'estimate';
@@ -283,7 +284,8 @@ function PriceSummary({ quote, text, language, money, hasSelection = false, bill
     </CalculatorPriceSurface>
     {period.scope === 'month' && period.visits && typeof period.perVisitCents === 'number' && <p className="kr-calc-price-note">{text('monthlyPriceBasis',{visits:period.visits,price:money(period.perVisitCents)})}</p>}
     {quote && <p className="kr-calc-final-price">{pricingUiText(language, 'finalPrice')}</p>}
-    {quote && <p className="kr-calc-payment-method-note">{paymentMethodsSentence(language)}</p>}
+    {quote && <p className="kr-calc-payment-method-note">{paymentMethodsSentence(language, paymentPolicy || undefined)}</p>}
+    {quote && <PaymentBrands policy={paymentPolicy}/>}
     {!quote && <p className="kr-calc-empty"><ClipboardList aria-hidden="true" />{text(hasSelection ? 'checkRequired' : 'selectToStart')}</p>}
     {quote && <p className="kr-calc-price-note"><Info aria-hidden="true" />{from ? pricingUiText(language, 'fromHint') : estimated ? pricingUiText(language, 'estimateHint') : text(manual ? 'manualPrice' : 'fixedForScope')}</p>}
     {!!quote?.lines.length && <details className="kr-calc-summary-details" open={breakdownOpen} onToggle={event => setBreakdownOpen(event.currentTarget.open)}><summary>{text(breakdownOpen ? 'hideBreakdown' : 'showBreakdown')}<ChevronDown aria-hidden="true" /></summary><ul className="kr-calc-lines" aria-label={text('selectedExtras')}>
@@ -496,7 +498,7 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
   }, [preview, recoveryAccess, selection, wizardStep, booking, bookingAccess, guidePreferences]);
   const manualReview = Boolean(quote && (quote.totalCents === null || quote.manualReviewReasons.length));
   const { checkoutHasExpired, holdHasExpired, canOpenCheckout: technicallyCanOpenCheckout, nextUpdateAt } = paymentUiState(booking, paymentClock);
-  const canOpenCheckout = technicallyCanOpenCheckout && (preview || onlineCheckoutOffered(config?.mode));
+  const canOpenCheckout = technicallyCanOpenCheckout && (preview || onlineCheckoutOffered(config || undefined));
 
   useEffect(() => {
     const now = Date.now();
@@ -1171,7 +1173,7 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
             {guide()}
             <button type="button" className="kr-calc-secondary kr-calc-new-request" onClick={reset}>{text('newRequest')}</button>
           </div>
-          <aside className="kr-calc-summary kr-calc-card"><h2>{text('summary')}</h2><PriceSummary quote={booking.quote} text={text} language={locale} money={money} billing={monthly ? {mode:'monthly',totalCents:booking.payment.totalDueCents,visits:booking.payment.billingPeriod?.visits} : undefined} /><button type="button" className="kr-calc-secondary kr-calc-inline-kai" aria-haspopup="dialog" aria-controls="kai-assistant" onClick={event => requestKaiOpen(booking.quote.service === 'endOfTenancy' ? 'end' : booking.quote.service === 'construction' ? null : booking.selection?.service === 'regular' && booking.selection.cleaningKind === 'deep' ? 'deep' : booking.quote.service, event.currentTarget)}>{text('askKai')}</button><BookingTermsSummary language={locale} booking={booking} selection={booking.selection} quote={booking.quote} compact /></aside>
+          <aside className="kr-calc-summary kr-calc-card"><h2>{text('summary')}</h2><PriceSummary quote={booking.quote} text={text} language={locale} money={money} paymentPolicy={config} billing={monthly ? {mode:'monthly',totalCents:booking.payment.totalDueCents,visits:booking.payment.billingPeriod?.visits} : undefined} /><button type="button" className="kr-calc-secondary kr-calc-inline-kai" aria-haspopup="dialog" aria-controls="kai-assistant" onClick={event => requestKaiOpen(booking.quote.service === 'endOfTenancy' ? 'end' : booking.quote.service === 'construction' ? null : booking.selection?.service === 'regular' && booking.selection.cleaningKind === 'deep' ? 'deep' : booking.quote.service, event.currentTarget)}>{text('askKai')}</button><BookingTermsSummary language={locale} booking={booking} selection={booking.selection} quote={booking.quote} compact /></aside>
         </div>
       </section> : !bookingAccess && !bookingEntryPending && !returnMissing && !recoveryLoading && <>
         {/* Bubble after the control saves its value; capture can restore the old controlled value before onChange reads it. */}
@@ -1250,7 +1252,7 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
           <div className="kr-calc-aside-stack">
             <aside className="kr-calc-summary kr-calc-card" aria-labelledby="kr-calc-summary-title"><h2 id="kr-calc-summary-title">{text('summary')}</h2>
               {choice && <div className="kr-calc-summary-selection"><KrakenServiceIcon name={choice || 'regular'} size={36} /><span>{text(choice)}</span></div>}
-              <PriceSummary quote={quote} text={text} language={locale} money={money} hasSelection={Boolean(selection)} billing={isMonthlySelection(selection) ? {mode:'monthly'} : undefined} />
+              <PriceSummary quote={quote} text={text} language={locale} money={money} paymentPolicy={config} hasSelection={Boolean(selection)} billing={isMonthlySelection(selection) ? {mode:'monthly'} : undefined} />
               <CustomerReviews language={locale} />
               {selection?.service === 'regular' && selection.cleaningKind !== 'deep' && selection.frequency !== 'once' && <p className="kr-calc-payment-method-note">{text('monthlyPaymentNote')}</p>}
               <button type="button" className="kr-calc-secondary kr-calc-inline-kai" aria-haspopup="dialog" aria-controls="kai-assistant" onClick={event => requestKaiOpen(choice === 'endOfTenancy' ? 'end' : choice === 'construction' ? null : choice, event.currentTarget)}>{text('askKai')}</button>
