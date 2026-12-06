@@ -1,5 +1,7 @@
 # Validación conectada TEST · 6 de diciembre de 2026
 
+La siguiente mejora de lectura y sus mediciones se documentan en [lectura del dashboard](dashboard-read-latency-review.md). Esa revisión actualiza la preview TEST; los resultados de fotos y correo de esta página corresponden al despliegue anterior indicado a continuación.
+
 La preview estable `https://kpfm-chat-test-20261203.vercel.app` se actualizó desde `6cac138fe945b596e2cbc0f4892a07e2da8723fb`. Se verificaron siete rutas y 89 recursos antes y después de asignar el dominio TEST. El producto corresponde a la fase móvil aprobada; el cambio de esta rama solo adapta el ensayo de navegador a los controles actuales y documenta los resultados. No se publicó otra versión en producción.
 
 ## Acceso, mensajes y fotos
