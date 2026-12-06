@@ -99,7 +99,7 @@
 .kr-account .admin-client-card small { display: block; margin-top: 6px; font-size: .83rem; color: #63788b; overflow-wrap: anywhere; }
 .kr-account .customer-avatar { display: inline-flex; flex: 0 0 45px; width: 45px; height: 45px; align-items: center; justify-content: center; border-radius: 50%; background: #c7f5e8; font-weight: 600; }
 .kr-account .admin-client-property { display: flex; gap: 14px; align-items: center; padding: 14px; background: #eff7fa; border-radius: 12px; }
-.kr-account .admin-client-property small { display: block; margin-top: 4px; color: #61768b; }
+.kr-account .admin-client-property small { display: block; margin-top: 4px; color: #53677a; }
 .kr-account .admin-client-order { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid #d9e5ed; border-radius: 12px; background: #fff; padding: 13px; color: inherit; cursor: pointer; text-align: left; }
 .kr-account .agenda-group { padding: 24px!important; }
 .kr-account .agenda-group > h3 { text-transform: none; font-size: 1rem; margin: 0 0 20px; }
@@ -108,11 +108,11 @@
 .kr-account .agenda-hour { font-size: .9rem; font-variant-numeric: tabular-nums; }
 .kr-account .agenda-description { flex: 1; }
 .kr-account .agenda-description strong { display: block; font-size: .9rem; }
-.kr-account .agenda-description small { display: block; margin-top: 5px; color: #61778b; font-size: .79rem; }
+.kr-account .agenda-description small { display: block; margin-top: 5px; color: #53677a; font-size: .79rem; }
 .kr-account .admin-thread-card { display: flex; gap: 15px; align-items: center; padding: 22px!important; text-align: left; color: inherit; cursor: pointer; }
 .kr-account .admin-thread-card > span:nth-child(2) { flex: 1; min-width: 0; }
 .kr-account .admin-thread-card strong { display: block; font-size: .91rem; }
-.kr-account .admin-thread-card small { display: block; color: #60758a; margin-top: 7px; font-size: .81rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 45ch; }
+.kr-account .admin-thread-card small { display: block; color: #53677a; margin-top: 7px; font-size: .81rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 45ch; }
 .kr-account .admin-thread-card.selected { background: #e8f9f2; }
 .kr-account .admin-settings-card { display: flex; gap: 22px; padding: 28px!important; }
 .kr-account .admin-settings-card .icon-tile { flex-shrink: 0; }
