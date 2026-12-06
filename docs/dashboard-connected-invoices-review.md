@@ -32,6 +32,14 @@ The guard was corrected and independently tested. A bounded cleanup checked the 
 
 Twelve offline guard/wrapper tests passed after this repair. The application payment review separately passed 207 relevant tests and TypeScript.
 
+## Real browser views
+
+The final connected view proof passed with two independent Chrome sessions: customer ES at 375 × 812 and owner DE at 1280 × 900. Seven screenshots cover list, invoice detail, total and owner cash overview. Both sessions displayed the same TEST invoice and amount, with no horizontal overflow, blocked requests or browser exceptions. The only API error in each was the expected 409 for unconfigured TEST bank details. No financial action or PDF download was triggered by the browser proof.
+
+The customer welcome was dismissed through the actual UI with the narrowly allowed onboarding PATCH; its original preference presence/value was restored afterwards, preserving phone and all unrelated fields and advancing the revision monotonically. No physical-device claim is made. Two earlier harness attempts were retained: one blocked an Auth CORS preflight too strictly; one needed explicit German navigation. Neither required a product change.
+
+Final browser report: `invoice-view-proof-3748d7ba-ae4b-4949-b554-650828011b5d.json`. Screenshots include `customer-es-375-invoice-detail.png`, `owner-de-1280-cash.png` and `owner-de-1280-invoice-detail.png` in the evidence directory below.
+
 ## Evidence
 
 Local evidence directory in the parent workspace: `outputs/dashboard-invoices-connected-2026-12-06/`.
