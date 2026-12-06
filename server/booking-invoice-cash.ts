@@ -58,7 +58,7 @@ export function createBookingInvoiceCash({ invoices, store, mode, clock = Date.n
     async export(actor: DashboardActor, input: { month: string }) {
       const { summary, rows } = await read(actor, input);
       const lines: unknown[][] = [['invoice', 'customer', 'issued_at', 'due_at', 'status', 'currency', 'total_chf', 'received_net_chf', 'refunded_chf', 'method', 'payment_date', 'recorded_by']];
-      for (const row of rows) lines.push([row.number, row.customer.name, row.issuedAt, row.dueAt, row.status, 'CHF', (row.totalCents / 100).toFixed(2), (((row.payment?.amountCents ?? row.paymentProof?.amountCents ?? 0) - row.refundedCents) / 100).toFixed(2), (row.refundedCents / 100).toFixed(2), row.payment?.method || (row.paymentProof ? 'payrexx' : ''), row.payment?.paidAt || row.paymentProof?.verifiedAt || '', row.payment?.recordedBy || '']);
+      for (const row of rows) lines.push([row.number, row.customer.name, row.issuedAt, row.dueAt, row.status, 'CHF', (row.totalCents / 100).toFixed(2), (((row.payment?.amountCents ?? row.paymentProof?.amountCents ?? 0) - row.refundedCents) / 100).toFixed(2), (row.refundedCents / 100).toFixed(2), row.payment?.method || row.paymentProof?.method || (row.paymentProof ? 'payrexx' : ''), row.payment?.paidAt || row.paymentProof?.verifiedAt || '', row.payment?.recordedBy || '']);
       lines.push(['TOTAL', '', summary.month, '', '', 'CHF', '', (summary.totals.receivedCents / 100).toFixed(2), (summary.totals.refundedCents / 100).toFixed(2), '', '', '']);
       const content = '\uFEFF' + lines.map(line => line.map(cashCsvCell).join(',')).join('\r\n') + '\r\n';
       return { filename: `kraken-cash-${summary.mode}-${summary.month}.csv`, content, csvHash: createHash('sha256').update(content).digest('hex') };

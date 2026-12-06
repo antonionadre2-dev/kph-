@@ -70,3 +70,11 @@ test('checkout is bound to current booking revision, mode, amount and the existi
  assert.equal(checkedInvoiceCheckoutUrl(invoice,result,capabilities.allowedCheckoutOrigins),result.url);
  for(const changed of [{...result,isTest:true},{...result,url:'https://attacker.invalid/'},{...result,url:'https://user:secret@krakenpfm.payrexx.com/'},{...result,url:'javascript:alert(1)'}])assert.throws(()=>checkedInvoiceCheckoutUrl(invoice,changed,capabilities.allowedCheckoutOrigins),BookingInvoiceClientError);
 });
+
+test('verified provider method is optional for historical invoices and rejects unknown DTO values',()=>{
+ const proof={transactionId:'42',amountCents:invoice.totalCents,verifiedAt:null};
+ const paid={...invoice,status:'paid',canCheckout:false,paymentProof:proof};
+ assert.equal(checkedBookingInvoice(paid).paymentProof?.method,undefined);
+ assert.equal(checkedBookingInvoice({...paid,paymentProof:{...proof,method:'twint'}}).paymentProof?.method,'twint');
+ assert.throws(()=>checkedBookingInvoice({...paid,paymentProof:{...proof,method:'invoice'}}),{code:'INVALID_INVOICE_DATA'});
+});

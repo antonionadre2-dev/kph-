@@ -38,6 +38,22 @@ test('new guest references are unambiguous and locality separators never enter a
  const view=f.service.view(legacy);assert.equal(view.reference,'K-2026-_TGJ-DPT');assert.equal(view.customer.city,'Zürich');assert.equal(legacy.customer.city,'- Zürich','Displaying the old record does not mutate saved data');
 });
 
+test('only settled verified provider methods are persisted and stale waiting responses cannot replace them',async()=>{
+ let verification:any={status:'pending',transactionId:'42',paymentMethod:'visa'};
+ const f=fixture({verify:async()=>verification}),b=await f.create();await f.confirm(b);await f.checkout(b);
+ await f.service.reconcile(b.bookingId);assert.equal(f.get(b).payment.paymentMethod,undefined);
+ verification={status:'test_paid',transactionId:'42',paymentMethod:'twint'};
+ await f.service.reconcile(b.bookingId);assert.equal(f.get(b).payment.paymentMethod,'twint');
+ verification={status:'pending',transactionId:'42',paymentMethod:'mastercard'};
+ await f.service.reconcile(b.bookingId);assert.equal(f.get(b).payment.paymentMethod,'twint');assert.equal(f.get(b).payment.status,'test_paid');
+});
+
+test('unknown provider method never becomes an invented payment method',async()=>{
+ const f=fixture({verify:async()=>({status:'test_paid',transactionId:'42',paymentMethod:'invented-provider-value'})}),b=await f.create();
+ await f.confirm(b);await f.checkout(b);await f.service.reconcile(b.bookingId);
+ assert.equal(f.get(b).payment.status,'test_paid');assert.equal(f.get(b).payment.paymentMethod,undefined);
+});
+
 test('Zurich three-calendar-day deadline respects DST, start minus48h and same-day immediate payment',async()=>{
   assert.equal(fullPaymentDeadline(Date.parse('2027-03-26T20:00:00Z'),Date.parse('2027-04-10T08:00:00Z'),'kraken-agb-2026-11-28-v3'),Date.parse('2027-03-29T19:00:00Z'));
   assert.equal(fullPaymentDeadline(Date.parse('2027-10-29T20:00:00Z'),Date.parse('2027-11-10T09:00:00Z'),'kraken-agb-2026-11-28-v3'),Date.parse('2027-11-01T21:00:00Z'));

@@ -13,6 +13,45 @@ const paymentPurposes:Record<string,{full:string;extra:string}>={
 };
 
 export interface PayrexxConfig { instance:string; secret:string; mode:'live'|'test'; origin:string; }
+/** Populated only from a persisted invoice, never from checkout request JSON. */
+export interface PayrexxInvoiceContext {
+  invoiceNumber:string;
+  invoiceVersion:number;
+  serviceLabel:string;
+  serviceDate:string;
+  returnPath:string;
+  customer?: { forename?:string; surname?:string; email?:string };
+}
+export type VerifiedPayrexxPaymentMethod = 'twint'|'visa'|'mastercard'|'american-express'|'post-finance-pay'|'apple-pay'|'google-pay'|'samsung-pay'|'klarna';
+const paymentMethods=new Set<VerifiedPayrexxPaymentMethod>(['twint','visa','mastercard','american-express','post-finance-pay','apple-pay','google-pay','samsung-pay','klarna']);
+const walletMethods=new Set(['apple-pay','google-pay','samsung-pay']);
+function verifiedMethod(transaction:any):VerifiedPayrexxPaymentMethod|undefined {
+  // Payrexx's authenticated transaction response is authoritative. Never infer a
+  // brand from the selected logo, the browser return URL or a webhook claim.
+  const wallet=transaction.payment?.wallet,brand=transaction.payment?.brand;
+  if(typeof wallet==='string'&&walletMethods.has(wallet))return wallet as VerifiedPayrexxPaymentMethod;
+  if(wallet!==undefined&&wallet!==null)return undefined;
+  return typeof brand==='string'&&paymentMethods.has(brand as VerifiedPayrexxPaymentMethod)?brand as VerifiedPayrexxPaymentMethod:undefined;
+}
+function invoicePresentation(config:PayrexxConfig,booking:any,language:string,invoice:PayrexxInvoiceContext) {
+  if(!/^(?:TEST-)?R-\d{4}-\d{4,12}$/.test(invoice.invoiceNumber)||!Number.isSafeInteger(invoice.invoiceVersion)||invoice.invoiceVersion<1
+    ||invoice.invoiceNumber.startsWith('TEST-')!==(config.mode==='test')||booking.mode!==undefined&&booking.mode!==config.mode
+    ||booking.checkout?.reference!==invoice.invoiceNumber||typeof invoice.serviceLabel!=='string'||!invoice.serviceLabel.trim()||invoice.serviceLabel.length>160
+    ||/[\r\n\u0000-\u001f]/.test(invoice.serviceLabel)||!/^\d{2}\.\d{2}\.\d{4}$/.test(invoice.serviceDate))throw new BookingError('INVALID_INVOICE_CONTEXT',409);
+  let back:URL;
+  try{back=new URL(invoice.returnPath,config.origin);}catch{throw new BookingError('INVALID_INVOICE_RETURN',409);}
+  // No external redirects, URL credentials, arbitrary pages, query parameters or
+  // fragments in the server-created invoice capability path.
+  if(back.origin!==new URL(config.origin).origin||back.username||back.password||back.search||back.hash
+    ||!new RegExp(`^/${language}/zahlung/[A-Za-z0-9._~-]{16,2048}$`).test(back.pathname))throw new BookingError('INVALID_INVOICE_RETURN',409);
+  const returns=Object.fromEntries(['success','failed','cancelled'].map(state=>{const url=new URL(back);url.searchParams.set('payment',state);return[state,url.href];}));
+  const customer=invoice.customer||{},fields:Record<string,{value:string}>={};
+  for(const key of ['forename','surname'] as const){const value=customer[key];if(value===undefined)continue;if(typeof value!=='string'||!value.trim()||value.length>120||/[\r\n\u0000-\u001f]/.test(value))throw new BookingError('INVALID_INVOICE_CONTEXT',409);fields[key]={value:value.trim()};}
+  if(customer.email!==undefined){if(typeof customer.email!=='string'||customer.email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email))throw new BookingError('INVALID_INVOICE_CONTEXT',409);fields.email={value:customer.email};}
+  return {referenceId:invoice.invoiceNumber,sku:`${invoice.invoiceNumber}:v${invoice.invoiceVersion}`,
+    purpose:`Rechnung ${invoice.invoiceNumber} · ${invoice.serviceLabel.trim()} · ${invoice.serviceDate}`,
+    successRedirectUrl:returns.success,failedRedirectUrl:returns.failed,cancelRedirectUrl:returns.cancelled,...(Object.keys(fields).length?{fields}:{})};
+}
 /** The reference/amount/mode below come from the persisted booking, never the browser. */
 export function createPayrexxAdapter(config:PayrexxConfig, fetcher:typeof fetch=fetch) {
   if(!/^[a-z0-9-]{1,80}$/i.test(config.instance))throw new BookingError('PAYMENT_NOT_CONFIGURED',503);
@@ -40,12 +79,13 @@ export function createPayrexxAdapter(config:PayrexxConfig, fetcher:typeof fetch=
     return {row,original,refunded};
   }
   return {
-    async create(booking:any, token:string, minutes:number, checkoutLanguage:unknown=booking.language) {
+    async create(booking:any, token:string, minutes:number, checkoutLanguage:unknown=booking.language, invoice?:PayrexxInvoiceContext) {
       let presentationLanguage:string;
       try{presentationLanguage=normalizeEmailLanguage(checkoutLanguage);}catch{throw new BookingError('INVALID_LANGUAGE');}
       const back=`${config.origin}/quote?booking=${booking.bookingId}&lang=${presentationLanguage}#access=${token}`;
       const purpose=usesFullPrepayment(booking)?paymentPurposes[presentationLanguage][booking.payment.paymentKind==='extra'?'extra':'full']:'15%';
-      const gateway=await request('POST','Gateway/',{amount:booking.payment.amountDueNowCents,currency:'CHF',vatRate:0,referenceId:booking.checkout.reference,purpose:`Kraken PFM · ${booking.reference} · ${purpose}`,language:presentationLanguage,validity:minutes,successRedirectUrl:back,failedRedirectUrl:back,cancelRedirectUrl:back,...getPayrexxGatewayFilters()});
+      const invoiceFields=invoice?invoicePresentation(config,booking,presentationLanguage,invoice):{};
+      const gateway=await request('POST','Gateway/',{amount:booking.payment.amountDueNowCents,currency:'CHF',vatRate:0,referenceId:booking.checkout.reference,purpose:`Kraken PFM · ${booking.reference} · ${purpose}`,language:presentationLanguage,validity:minutes,successRedirectUrl:back,failedRedirectUrl:back,cancelRedirectUrl:back,...invoiceFields,...getPayrexxGatewayFilters()});
       let url:URL;
       try{url=new URL(gateway.link);}catch{throw new BookingError('INVALID_CHECKOUT_URL',503);}
       // Never send a customer to a URL supplied by a browser or unexpected provider host.
@@ -80,7 +120,8 @@ export function createPayrexxAdapter(config:PayrexxConfig, fetcher:typeof fetch=
       if(!Number.isSafeInteger(originalAmount) || originalAmount!==booking.payment.amountDueNowCents || currency!=='CHF' || transaction.mode!==expectedMode || (instance && instance!==config.instance))throw new BookingError('PAYMENT_MISMATCH',409);
       if(usesFullPrepayment(booking)&&row.invoice.refundedAmount!==undefined&&(!Number.isSafeInteger(row.invoice.refundedAmount)||row.invoice.refundedAmount<0||row.invoice.refundedAmount>booking.payment.amountDueNowCents))throw new BookingError('PAYMENT_MISMATCH',409);
       const status=transaction.status==='confirmed'?(config.mode==='live'?'paid':'test_paid'):({waiting:'pending',cancelled:'cancelled',declined:'failed',error:'failed',expired:'expired',refunded:'refunded','partially-refunded':'partially_refunded',chargeback:'chargeback',disputed:'disputed',refund_pending:'reconciliation_required'} as Record<string,string>)[transaction.status] || 'pending';
-      return {status,transactionId:usesFullPrepayment(booking)&&terminal&&booking.payment.transactionId?booking.payment.transactionId:String(transaction.id),...(usesFullPrepayment(booking)&&Number.isSafeInteger(row.invoice.refundedAmount)?{refundedCents:row.invoice.refundedAmount}:{})};
+      const paymentMethod=verifiedMethod(transaction);
+      return {status,transactionId:usesFullPrepayment(booking)&&terminal&&booking.payment.transactionId?booking.payment.transactionId:String(transaction.id),...(paymentMethod?{paymentMethod}:{}),...(usesFullPrepayment(booking)&&Number.isSafeInteger(row.invoice.refundedAmount)?{refundedCents:row.invoice.refundedAmount}:{})};
     },
     /** Payrexx documents POST Transaction/{id}/refund with an explicit cent amount. Never retry an unknown POST. */
     async refund(booking:any,amountCents:number) {

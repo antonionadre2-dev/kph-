@@ -21,6 +21,14 @@ test('CSV is server generated, formula escaped and contains the same monthly coh
  const {service}=fixture(),value=await service.export(owner,{month:'2026-12'});assert.match(value.filename,/^kraken-cash-live-2026-12.csv$/);assert.match(value.csvHash,/^[a-f0-9]{64}$/);assert.ok(value.content.startsWith('\uFEFF'));assert.ok(value.content.includes('"\'=2+2"'));assert.ok(!value.content.includes('R-2026-0004'));assert.ok(!value.content.includes('R-2026-0006'));assert.ok(value.content.includes('"160.00","40.00"'));assert.ok(value.content.includes('"Antonio"'));
  for(const cell of ['=SUM(A1)',' +1','-2','@A1','\t=2','\r=3'])assert.ok(cashCsvCell(cell).startsWith('"\''));assert.equal(cashCsvCell('a"b'),'"a""b"');
 });
+
+test('CSV uses a verified Payrexx method and keeps the historical unknown fallback',async()=>{
+ const f=fixture(),row=f.rows.find(value=>value.number==='R-2026-0003')!;
+ assert.ok((await f.service.export(owner,{month:'2026-12'})).content.includes('"payrexx"'));
+ row.paymentProof.method='twint';
+ const value=await f.service.export(owner,{month:'2026-12'});
+ assert.ok(value.content.includes('"twint"'));assert.ok(!value.content.includes('"payrexx"'));
+});
 test('operational TEST identity cannot enter live cash after contact changes; archiving preserves real money',async()=>{
  const f=fixture();
  const paid=f.records.get('R-2026-0001-booking');

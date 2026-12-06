@@ -1,4 +1,5 @@
 import type { Invoice } from '../../integrations/invoices-test/shared/invoice';
+import type { VerifiedPayrexxMethod } from './payrexx-method';
 
 /** Financial state remains owned by the existing booking/payment service. */
 export interface BookingInvoice extends Invoice {
@@ -7,7 +8,7 @@ export interface BookingInvoice extends Invoice {
   documentReady?: boolean;
   receiptReady?: boolean;
   /** Verification time is not an invented transaction date or payment method. */
-  paymentProof?: { transactionId: string; amountCents: number; verifiedAt: string | null };
+  paymentProof?: { transactionId: string; amountCents: number; verifiedAt: string | null; method?: VerifiedPayrexxMethod };
 }
 
 /** Private server configuration/snapshots. Never return these in invoice lists. */

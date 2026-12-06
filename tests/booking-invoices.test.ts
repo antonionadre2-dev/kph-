@@ -150,6 +150,15 @@ test('paid-at-issuance freezes honest verification facts and never invents trans
   assert.equal(later.invoice.payment, undefined);
 });
 
+test('verified Payrexx method is projected without rewriting the issued invoice or inventing historical evidence',async()=>{
+ const f=await fixture(),invoice=await f.service.issue(admin,f.current().bookingId,f.current().revision),paid=f.current();
+ Object.assign(paid.payment,{status:'paid',transactionId:'42',amountPaidCents:invoice.totalCents,outstandingCents:0,paymentMethod:'twint'});f.set(paid);
+ assert.equal((await f.service.get(alice,invoice.id)).paymentProof?.method,'twint');
+ assert.equal(f.values.get(C.live.invoices+'/'+invoice.id).invoice.paymentProof,undefined);
+ paid.payment.paymentMethod='unknown';f.set(paid);
+ assert.equal((await f.service.get(alice,invoice.id)).paymentProof?.method,undefined);
+});
+
 test('pending proposals, changed amounts, disputes and ambiguous provider work cannot appear paid or start another checkout', async () => {
   const f = await fixture(), invoice = await f.service.issue(admin, f.record.bookingId, f.record.revision), base = f.current();
   for (const mutate of [

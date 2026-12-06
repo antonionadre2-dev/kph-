@@ -55,6 +55,11 @@ test('paid invoices display only actual verification facts and authorized receip
  assert.ok(!render({...paid,receiptReady:false},{actions:{download:noop}}).includes(invoicePanelText('es','receipt')));
 });
 
+test('the invoice displays the verified provider method in every locale',()=>{
+ const paid={...live,status:'paid',canCheckout:false,receiptReady:true,paymentProof:{transactionId:'42',amountCents:live.totalCents,verifiedAt:null,method:'twint'}};
+ for(const locale of ['de','en','es','pt','it','fr'])assert.match(render(paid,{locale}),/TWINT/);
+});
+
 test('a real account distinguishes genuine TEST documents and only enables the optional invoice route with capability',()=>{
  const testInvoice={...live,test:true,number:'TEST-R-2026-0001'};
  assert.match(render(testInvoice),/TEST/);

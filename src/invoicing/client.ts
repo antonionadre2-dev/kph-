@@ -1,4 +1,5 @@
 import {isExactBankMessage} from './bank-message';
+import {isVerifiedPayrexxMethod} from './payrexx-method';
 import type { BookingInvoice, BookingInvoicePaymentDetails, BookingInvoiceManualOptions, BookingInvoiceCashSummary, ManualPaymentMethod } from './types';
 import type { Locale } from '../../integrations/invoices-test/shared/invoice';
 
@@ -60,7 +61,8 @@ export function checkedBookingInvoice(value: unknown): BookingInvoice {
     || !['twint', 'card', 'bank_transfer', 'qr_bill', 'cash', 'twint_direct'].includes(invoice.payment.method) || !['payrexx_signed', 'owner_manual'].includes(invoice.payment.source))) invalid();
   if (invoice.payment && (['cash','twint_direct'].includes(invoice.payment.method) && invoice.payment.source !== 'owner_manual' || invoice.payment.recordedBy !== undefined && (!text(invoice.payment.recordedBy) || invoice.payment.recordedBy.length > 160) || invoice.payment.recordedAt !== undefined && !date(invoice.payment.recordedAt))) invalid();
   if (invoice.paymentProof && (!text(invoice.paymentProof.transactionId) || !cents(invoice.paymentProof.amountCents) || invoice.paymentProof.amountCents <= 0
-    || invoice.paymentProof.verifiedAt !== null && !date(invoice.paymentProof.verifiedAt))) invalid();
+    || invoice.paymentProof.verifiedAt !== null && !date(invoice.paymentProof.verifiedAt)
+    || invoice.paymentProof.method !== undefined && !isVerifiedPayrexxMethod(invoice.paymentProof.method))) invalid();
   if (['paid', 'partially_refunded', 'refunded'].includes(invoice.status) && !invoice.payment && !invoice.paymentProof) invalid();
   if (invoice.status === 'refunded' && invoice.refundedCents !== invoice.totalCents) invalid();
   if (invoice.canCheckout && (invoice.payment || invoice.paymentProof || invoice.paymentReviewCode || !['open', 'overdue'].includes(invoice.status))) invalid();

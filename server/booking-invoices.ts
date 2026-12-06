@@ -9,6 +9,7 @@ import { getImpressumDocument } from '../src/legal/impressum-document.ts';
 import { bookingAppointmentStart } from './customer-notifications.ts';
 import { languageForBackgroundEmail } from '../integrations/email-collection/language.mjs';
 import { serviceName } from '../src/booking/serviceNames.ts';
+import {isVerifiedPayrexxMethod} from '../src/invoicing/payrexx-method.ts';
 import { bookingLineLabel } from '../src/booking/uiCopy.ts';
 import { captureBookingInvoiceBankSnapshot, validateBookingBankConfiguration, validateBookingInvoiceBankSnapshot, bookingBankTransferReference } from './booking-bank-config.ts';
 
@@ -217,6 +218,7 @@ export function createBookingInvoicesService({ store, bookingService, mode, cloc
       invoice.refundedCents = refunded;
       invoice.status = refunded === invoice.totalCents ? 'refunded' : refunded > 0 ? 'partially_refunded' : 'paid';
       invoice.paymentProof = { transactionId: String(p.transactionId), amountCents: invoice.totalCents,
+        ...(isVerifiedPayrexxMethod(p.paymentMethod) ? {method: p.paymentMethod} : {}),
         verifiedAt: positive(record.lastVerifiedAt) && Number.isFinite(new Date(record.lastVerifiedAt).getTime()) ? new Date(record.lastVerifiedAt).toISOString() : null };
       invoice.receiptReady = true;
     } else if (settled || (p?.amountPaidCents || 0) > 0 || (p?.refundedCents || 0) > 0 || ['paid', 'test_paid'].includes(p?.status)) {
