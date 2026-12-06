@@ -14,7 +14,11 @@ La revisión usa axe-core 4.14.1 instalado fuera de las dependencias de la aplic
 
 Antes se seleccionaron 280 escenas únicas con 377 observaciones de fallo directo; son apariciones repetidas de los mismos estilos, no 377 defectos distintos. Los intentos parciales y la pasada preliminar que reemplazaba opciones predeterminadas del auditor se conservan separados. La selección conserva la procedencia de cada escena y sus huellas CSS.
 
-Las primeras 180 escenas posteriores —104 principales y 76 de facturas— completaron la revisión sin fallos directos de color. La comparación final de estados adicionales se registra después del cierre de la matriz.
+La selección posterior coincide exactamente con las 280 escenas iniciales: **377 → 0 detecciones automáticas directas**, con 8.757 comprobaciones aprobadas por axe. La selección se forma con 104 escenas principales, 76 de facturas y los estados adicionales; cuatro saltos de un recorrido combinado del wizard se sustituyen por la pasada reparada completa de 32 estados, conservando ambas procedencias. No hubo solicitudes externas, excepciones de JavaScript ni fallos de calibración en las observaciones seleccionadas.
+
+El auditor mantiene 5.740 observaciones incompletas. El ensayo complementario de pintura alcanza 4,5:1 en 5.298 de sus rectángulos elegibles; 58 observaciones quedan exentas y 384 permanecen para revisión manual. No son 384 fallos distintos demostrados. Los placeholders se revisan además por separado: 114 observaciones, 46 con umbral de pintura alcanzado, 62 manuales y seis exentas. Se registran 72 apariciones de controles inactivos sin contabilizarlas como aprobados. Estos números no sustituyen la revisión de oclusión y dispositivos físicos.
+
+El foco se comprobó en cliente y propietario, con anillo verde oscuro de tres píxeles. El Tab de cliente terminó en un enlace diferente al control de la captura inicial: acredita el tratamiento compartido de foco, no una comparación geométrica del mismo elemento. Las huellas de las seis hojas utilizadas en AFTER coinciden con el código compilado para TEST.
 
 Las 29 pruebas existentes de interfaz seleccionadas y TypeScript global pasan. La validación AST de las seis hojas confirma el alcance cosmético descrito. No se añaden dependencias al producto.
 
@@ -28,7 +32,13 @@ El oráculo local del instrumento pasa once controles: texto negro válido, gris
 
 ## Publicación y pendientes
 
-La integración se prepara únicamente para TEST y revisión visual. Las pruebas de escritorio/móvil son Chrome con tamaños emulados; no se presentan como pruebas físicas de iPhone/Android, Firefox o Safari. Los límites del objetivo global 9/10 siguen vigentes.
+La integración se publica únicamente en TEST para revisión visual, desde `ea819cc83eff211ca848069e64170fcad266316d`, despliegue `dpl_GwjrorMAQ9B6hmr1QkiDpDdBGYFD`. Las pruebas de escritorio/móvil son Chrome con tamaños emulados; no se presentan como pruebas físicas de iPhone/Android, Firefox o Safari. Los límites del objetivo global 9/10 siguen vigentes.
+
+Preview estable: `https://kpfm-chat-test-20261203.vercel.app`. Se verificaron ocho rutas y los 90 recursos del frontend por SHA-256 tanto en el candidato como en el alias. Las API privadas rechazan el acceso anónimo con 401; la fixture local no se publica y su ruta devuelve 410 con `noindex`. El ensayo esperaba inicialmente 404 y se corrigió tras comprobar esa política existente, sin cambiar el servidor. La compilación verifica 581 archivos estáticos y 211 HTML del runtime; la función contiene sus dependencias y supera importación y salud local. Rollback TEST: `dpl_DHGkcMMhZZCTb7fJgAemQfTNwBKw`.
+
+Cuatro capturas adicionales sin máscara, revisadas una a una, acreditan el aspecto final de cliente DE/ES en móvil y propietario ES en móvil/escritorio. Esperan fuentes, imágenes, dos fotogramas y 150 ms; sus CSS coinciden con AFTER. `verified-screenshots.json` conserva dimensiones, hashes y procedencia.
+
+`krakenpfm.ch` se consultó en lectura y conserva el recurso de entrada `/assets/index-BIbxl-2k.js`. No se desplegó ni reconfiguró producción. No se probó un pago real ni se cambiaron las conexiones pendientes.
 
 Revolut, el pago completo Payrexx TEST y Firestore remoto permanecen pendientes por decisión del usuario; ver `dashboard-pending-2026-12-06.md`. No se cambian reglas, índices, región, permisos, cuotas o facturación ni se modifican encargos reales.
 
