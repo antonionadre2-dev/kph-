@@ -1,6 +1,7 @@
 import { BookingError } from './booking-store.ts';
 import { normalizeEmailLanguage } from '../integrations/email-collection/language.mjs';
 import { usesFullPrepayment } from '../src/booking/fullPrepayment.ts';
+import { getPayrexxGatewayFilters } from './payrexx-commercial-policy.ts';
 
 const paymentPurposes:Record<string,{full:string;extra:string}>={
   de:{full:'Gesamter Betrag',extra:'Zusätzlicher Aufwand'},
@@ -44,7 +45,7 @@ export function createPayrexxAdapter(config:PayrexxConfig, fetcher:typeof fetch=
       try{presentationLanguage=normalizeEmailLanguage(checkoutLanguage);}catch{throw new BookingError('INVALID_LANGUAGE');}
       const back=`${config.origin}/quote?booking=${booking.bookingId}&lang=${presentationLanguage}#access=${token}`;
       const purpose=usesFullPrepayment(booking)?paymentPurposes[presentationLanguage][booking.payment.paymentKind==='extra'?'extra':'full']:'15%';
-      const gateway=await request('POST','Gateway/',{amount:booking.payment.amountDueNowCents,currency:'CHF',vatRate:0,referenceId:booking.checkout.reference,purpose:`Kraken PFM · ${booking.reference} · ${purpose}`,language:presentationLanguage,validity:minutes,successRedirectUrl:back,failedRedirectUrl:back,cancelRedirectUrl:back});
+      const gateway=await request('POST','Gateway/',{amount:booking.payment.amountDueNowCents,currency:'CHF',vatRate:0,referenceId:booking.checkout.reference,purpose:`Kraken PFM · ${booking.reference} · ${purpose}`,language:presentationLanguage,validity:minutes,successRedirectUrl:back,failedRedirectUrl:back,cancelRedirectUrl:back,...getPayrexxGatewayFilters()});
       let url:URL;
       try{url=new URL(gateway.link);}catch{throw new BookingError('INVALID_CHECKOUT_URL',503);}
       // Never send a customer to a URL supplied by a browser or unexpected provider host.

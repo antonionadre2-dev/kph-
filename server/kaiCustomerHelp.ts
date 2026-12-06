@@ -1,6 +1,7 @@
 import {normalizeHomeLanguage, type HomeLanguage} from '../components/home/homeTranslations.ts';
 import {businessHoursSentence} from '../src/config/business-hours.mjs';
-import {paymentMethodsSentence, paymentMethodsVerifiedAt, verifiedPayrexxMethods} from '../src/config/payment-methods.ts';
+import {paymentMethodsSentence} from '../src/config/payment-methods.ts';
+import {getPayrexxGatewayFilters} from './payrexx-commercial-policy.ts';
 import {getTermsPolicy} from '../src/legal/terms-policy.ts';
 import {publicHref} from '../src/routing/site-paths.ts';
 import {KAI_CONTACT} from '../src/kai/facts.ts';
@@ -46,14 +47,6 @@ const contact:Row=[
   'Puede contactar con Kraken por teléfono en', 'Pode contactar a Kraken pelo telefone',
   'Può contattare Kraken al numero', 'Vous pouvez joindre Kraken par téléphone au',
 ];
-const unknownTwint:Row=[
-  'Ob TWINT derzeit verfügbar ist, kann ich noch nicht bestätigen.',
-  'I cannot yet confirm whether TWINT is currently available.',
-  'Todavía no puedo confirmar si TWINT está disponible actualmente.',
-  'Ainda não posso confirmar se o TWINT está atualmente disponível.',
-  'Non posso ancora confermare se TWINT sia attualmente disponibile.',
-  'Je ne peux pas encore confirmer si TWINT est actuellement disponible.',
-];
 const activeTwint:Row=['TWINT ist als aktive Zahlungsart bestätigt.','TWINT is confirmed as an active payment method.','TWINT está confirmado como método de pago activo.','O TWINT está confirmado como método de pagamento ativo.','TWINT è confermato come metodo di pagamento attivo.','TWINT est confirmé comme moyen de paiement actif.'];
 const inactiveTwint:Row=['TWINT ist derzeit nicht in der bestätigten Liste aktiver Zahlungsarten.','TWINT is not currently in the verified list of active payment methods.','TWINT no figura actualmente en la lista verificada de métodos de pago activos.','O TWINT não consta atualmente da lista verificada de métodos de pagamento ativos.','TWINT non figura attualmente nell’elenco verificato dei metodi attivi.','TWINT ne figure actuellement pas dans la liste vérifiée des moyens de paiement actifs.'];
 const duration:Row=[
@@ -78,7 +71,7 @@ export function customerHelpAnswer(topic:Topic,language:unknown,draft:KaiDraft):
     return{message:known+pick(duration,locale)+' '+url('/quote')};
   }
   if(topic==='twint'){
-    const answer=!paymentMethodsVerifiedAt?unknownTwint:verifiedPayrexxMethods.some(method=>method.toLowerCase()==='twint')?activeTwint:inactiveTwint;
+    const answer=getPayrexxGatewayFilters().pm.includes('twint')?activeTwint:inactiveTwint;
     return{message:pick(answer,locale)+' '+paymentMethodsSentence(locale)};
   }
   return{message:kaiPolicySummary('payment',locale)+' '+paymentMethodsSentence(locale)};

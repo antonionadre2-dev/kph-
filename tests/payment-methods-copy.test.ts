@@ -1,20 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {onlineCheckoutOffered,paymentMethodsSentence,paymentMethodsVerifiedAt,verifiedPayrexxMethods} from '../src/config/payment-methods.ts';
-
-test('new customer checkout stays closed for the verified empty LIVE catalog while isolated TEST remains available',()=>{
- assert.equal(paymentMethodsVerifiedAt,'2026-12-02');
- assert.deepEqual(verifiedPayrexxMethods,[]);
- assert.equal(onlineCheckoutOffered('live'),false);
- assert.equal(onlineCheckoutOffered('test'),true);
- for(const mode of [undefined,'unconfigured','unknown','LIVE'])assert.equal(onlineCheckoutOffered(mode),false);
+import {onlineCheckoutOffered,paymentMethodsSentence} from '../src/config/payment-methods.ts';
+test('checkout requires an explicit runtime offer and technical readiness, with no browser provider catalog',()=>{
+ assert.equal(onlineCheckoutOffered({onlineCheckoutOffered:true,paymentReady:true}),true);
+ for(const policy of [undefined,{}, {onlineCheckoutOffered:false,paymentReady:true},{onlineCheckoutOffered:true,paymentReady:false},{paymentReady:true},{onlineCheckoutOffered:true}])assert.equal(onlineCheckoutOffered(policy),false);
 });
-
-test('payment wording uses only the verified catalog and preserves bank/QR alternatives in six languages',()=>{
+test('payment wording preserves bank/QR alternatives and only claims online access from a current capability',()=>{
  for(const language of ['de','en','es','pt','it','fr']){
   const sentence=paymentMethodsSentence(language);assert.ok(sentence.length>40);assert.match(sentence,/QR/);
-  for(const method of verifiedPayrexxMethods)if(paymentMethodsVerifiedAt)assert.ok(sentence.includes(method));
-  if(!verifiedPayrexxMethods.length)assert.doesNotMatch(sentence,/TWINT|Visa|Mastercard|Apple Pay|Google Pay/);
+  assert.doesNotMatch(sentence,/TWINT|Visa|Mastercard|Apple Pay|Google Pay|Klarna|American Express/);
+  assert.notEqual(paymentMethodsSentence(language,{onlineCheckoutOffered:true,paymentReady:true}),sentence);
+  assert.equal(paymentMethodsSentence(language,{onlineCheckoutOffered:true,paymentReady:false}),sentence);
  }
  assert.equal(paymentMethodsSentence('unknown'),paymentMethodsSentence('de'));
  assert.equal(paymentMethodsSentence('de-CH'),paymentMethodsSentence('de'));

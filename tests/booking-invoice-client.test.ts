@@ -9,7 +9,7 @@ const translations=Object.fromEntries(['de','en','es','pt','it','fr'].map(locale
 const address={name:'Local customer',street:'Local street',houseNumber:'1',postalCode:'8203',city:'Schaffhausen',country:'CH'};
 const invoice:BookingInvoice={id:'invoice-1',number:'R-2026-0001',bookingId:'booking-1',customerId:'customer-1',locale:'es',customer:address,serviceAddress:address,serviceName:translations,serviceDate:'2026-12-04T09:00:00+01:00',issuedAt:'2026-11-29T10:00:00Z',dueAt:'2026-12-02T09:00:00+01:00',currency:'CHF',lines:[{description:translations,quantity:1,unitCents:45000,totalCents:45000}],totalCents:45000,status:'open',refundedCents:0,test:false,bookingRevision:3,canCheckout:true,documentReady:true,receiptReady:false};
 const booking={id:invoice.bookingId,customerId:invoice.customerId,revision:3,isTest:false,status:'confirmed',paymentStatus:'awaiting_payment',refundStatus:'none',confirmedPrice:{totalCents:45000,currency:'CHF'},price:{totalCents:45000,currency:'CHF'},confirmedStart:'2026-12-04T09:00:00+01:00',requiresCustomerAcceptance:false,paidCents:0,refundedCents:0} as Booking;
-const capabilities={payments:true,paymentReady:true,allowedCheckoutOrigins:['https://krakenpfm.payrexx.com']};
+const capabilities={payments:true,paymentReady:true,onlineCheckoutOffered:true,allowedCheckoutOrigins:['https://krakenpfm.payrexx.com']};
 const identity={uid:'customer-1',async getIdToken(){return 'fixture-token-only';}};
 const base={uid:identity.uid,identity:()=>identity,origin:'https://krakenpfm.ch'};
 
@@ -57,11 +57,13 @@ test('DTO validation distinguishes TEST and LIVE without inventing method/date a
 });
 
 test('checkout is bound to current booking revision, mode, amount and the existing provider allowlist',()=>{
- assert.equal(invoiceCanUseBookingCheckout(invoice,booking,capabilities),false,'Technically ready LIVE checkout is not offered without a verified active method');
+ assert.equal(invoiceCanUseBookingCheckout(invoice,booking,capabilities),true,'Current server capability offers LIVE checkout');
  const testInvoice={...invoice,test:true,number:'TEST-R-2026-0001'},testBooking={...booking,isTest:true};
  assert.equal(invoiceCanUseBookingCheckout(testInvoice,testBooking,capabilities),true);
  for(const changed of [{...testBooking,revision:4},{...testBooking,isTest:false},{...testBooking,paidCents:45000,paymentStatus:'paid'},{...testBooking,confirmedPrice:{...testBooking.confirmedPrice,totalCents:1}},{...testBooking,requiresCustomerAcceptance:true}] as Booking[])assert.equal(invoiceCanUseBookingCheckout(testInvoice,changed,capabilities),false);
  assert.equal(invoiceCanUseBookingCheckout(testInvoice,testBooking,{...capabilities,paymentReady:false}),false);
+ assert.equal(invoiceCanUseBookingCheckout(testInvoice,testBooking,{...capabilities,onlineCheckoutOffered:false}),false);
+ assert.equal(invoiceCanUseBookingCheckout(testInvoice,testBooking,{...capabilities,onlineCheckoutOffered:undefined}),false);
  assert.equal(invoiceCanUseBookingCheckout(testInvoice,testBooking,{...capabilities,payments:false}),false);
  assert.equal(invoiceCanUseBookingCheckout(invoice,booking,{...capabilities,payments:false}),false);
  const result={url:'https://krakenpfm.payrexx.com/?payment=fixture',isTest:false,message:'ready'};

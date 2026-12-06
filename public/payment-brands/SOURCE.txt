@@ -1,0 +1,3 @@
+Official Payrexx payment-logos, CC0.
+https://github.com/payrexx/payment-logos/tree/2653e6f66f1613920b6855105ba68fef094dd75b
+Six original card-icons SVGs, unmodified.
