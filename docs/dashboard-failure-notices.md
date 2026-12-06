@@ -1,8 +1,8 @@
-# Avisos de fallo del área — revisión horaria en TEST
+# Avisos de fallo del área — control horario y publicación
 
 ## Problema y cambio preparado
 
-La versión anterior reservaba un aviso por hora en el registro compartido, pero reutilizaba `stable-v1` para todos los envíos del mismo origen y modo. La deduplicación de 24 horas del proveedor impedía aceptar un segundo aviso al cumplirse la hora. El cambio se prepara y comprueba en TEST; no modifica la conexión, el destinatario ni la activación del correo de producción.
+La versión anterior reservaba un aviso por hora en el registro compartido, pero reutilizaba `stable-v1` para todos los envíos del mismo origen y modo. La deduplicación de 24 horas del proveedor impedía aceptar un segundo aviso al cumplirse la hora. El cambio se preparó y comprobó primero en TEST. La publicación posterior en producción se describe al final; conserva la conexión y el destinatario ya configurados.
 
 El registro sigue reuniendo tres fallos de lectura dentro de cinco minutos. Cuando corresponde avisar, la misma transacción reserva `lastNoticeAt` y un UUID opaco `lastNoticeId`. La respuesta al monitor incluye ese ID y su instante `claimedAt`. Una reserva nueva solo puede existir al menos 60 minutos después de la anterior: no se usan divisiones del reloj que permitan otro envío al pasar de 12:59 a 13:01.
 
@@ -22,7 +22,7 @@ Un timeout, un resultado sin ID o un fallo del remitente conserva el límite hor
 
 Se conserva `lastNoticeAt` de los registros anteriores aunque no tengan ID. Un valor futuro válido no se reinicia para conseguir un envío nuevo; un estado corrupto falla de forma conservadora. Los campos se guardan en el mismo documento privado de `kraken_dashboard_health`; no se añaden colecciones, índices, reglas, permisos, región, cuotas ni facturación.
 
-Mientras coexistan versiones que todavía envíen con el fallback `stable-v1`, no se afirma un límite global entre ambos protocolos durante una caída del registro. La versión antigua puede enviar sin reserva compartida durante esa caída y sus envíos sin registro no quedan registrados. Antes de activar esta revisión en producción deben revisarse esa coexistencia y las versiones que puedan seguir atendiendo peticiones. La publicación del contraste conserva la lógica anterior; esta corrección horaria permanece separada en TEST.
+Mientras coexistan versiones que todavía envíen con el fallback `stable-v1`, no se afirma un límite global entre ambos protocolos durante una caída del registro. La versión antigua puede enviar sin reserva compartida durante esa caída y sus envíos sin registro no quedan registrados. La coexistencia y las versiones que puedan seguir atendiendo peticiones se revisan antes de dar por cerrada la publicación. La primera publicación del contraste conservó la lógica anterior; la publicación posterior del monitor está documentada al final.
 
 La integración genérica sigue exigiendo `DASHBOARD_FAILURE_ALERTS_ENABLED`, remitente configurado y destinatario permitido. En la revisión posterior, TEST dispone de una conexión separada descrita abajo. El handler sigue observando únicamente lecturas autenticadas que fallen durante la carga; los límites normales de mutaciones no generan estos avisos.
 
@@ -31,7 +31,7 @@ La integración genérica sigue exigiendo `DASHBOARD_FAILURE_ALERTS_ENABLED`, re
 Catorce pruebas pasan con el almacén en memoria y un remitente simulado con ventana de idempotencia de 24 horas:
 
 - Tres fallos y una reserva por hora; otro aviso puede aceptarse antes de terminar el día, con contenido idéntico salvo su clave nueva.
-- Reintento de la misma envoltura sin nueva aceptación del proveedor simulado; 30 procesos concurrentes producen una reserva y un envío.
+- Reintento de la misma envoltura sin nueva aceptación del proveedor simulado; 30 instancias concurrentes del monitor producen una reserva y un envío.
 - Límite móvil exacto de una hora, incluido el salto 12:59 → 13:01, y caducidad de las observaciones al cumplirse cinco minutos.
 - Caída, procesos fríos y recuperación del registro sin duplicar un aviso anterior; no hay envíos ni cola inventada durante el fallback.
 - Compatibilidad con `lastNoticeAt` anterior, valores futuros, estados corruptos, claims malformados y reloj inválido o suspendido.
@@ -63,4 +63,23 @@ Una segunda instancia del monitor dentro de otro proceso Node de comprobación r
 
 Las 34 pruebas seleccionadas y TypeScript global pasan. El build contiene las mismas 90 piezas del frontend que la versión TEST anterior. El candidato y el alias superaron ocho rutas y los 90 hashes. Además, el acceso real de propietario y cliente TEST verificó sesión, dashboard y chat sin crear encargos ni enviar correos adicionales. La consulta de logs de ejecución no estuvo disponible y no se presenta como comprobación positiva de esos registros. La revisión de producción confirmó el recurso de entrada anterior y las configuraciones públicas de reservas y chat: no se publicó esta lógica en `krakenpfm.ch`.
 
-Evidencias de esta fase: `outputs/dashboard-alert-delivery-test-2026-12-06/`, incluidos `tests.log`, `typecheck.log`, `real-mail/connected-test-mail-state.json`, `real-mail/provider-readback.json`, `real-mail/reconciliation.json`, `delivery-build-proof.json`, `delivery-candidate-proof.json`, `delivery-alias-proof.json`, `authenticated-runtime-proof.json`, `production-unchanged-proof.json` y `release-state.json`. Rollback TEST: `dpl_8b3MsApQTNCrWmx2zJJ3Xe9wNVhL`; para desactivar la conexión sin volver de versión basta retirar o apagar la bandera dedicada en Preview. La revisión y activación de producción siguen pendientes.
+Evidencias de esta fase: `outputs/dashboard-alert-delivery-test-2026-12-06/`, incluidos `tests.log`, `typecheck.log`, `real-mail/connected-test-mail-state.json`, `real-mail/provider-readback.json`, `real-mail/reconciliation.json`, `delivery-build-proof.json`, `delivery-candidate-proof.json`, `delivery-alias-proof.json`, `authenticated-runtime-proof.json`, `production-unchanged-proof.json` y `release-state.json`. Rollback TEST: `dpl_8b3MsApQTNCrWmx2zJJ3Xe9wNVhL`; para desactivar la conexión sin volver de versión basta retirar o apagar la bandera dedicada en Preview. En ese punto la revisión y activación de producción seguían pendientes; se completan en la publicación posterior descrita a continuación.
+
+
+## Publicación de producción · 6 de diciembre
+
+La versión pública incorpora únicamente el monitor horario y su conexión al wrapper que comprueba supresiones, desde `3c418e3c4b053d55d40a056ad33cce557fa46053` en la rama aislada `codex/dashboard-alerts-production-2026-12-06`. Su base es `19ce7ec8e54ce751f83737a48160c180d15fdcd6`, la versión pública exacta anterior. El diff tiene dos módulos de servidor y la prueba del protocolo; no incluye el transporte TEST, las mejoras intermedias de Payrexx ni el modelo bancario pendiente.
+
+`DASHBOARD_FAILURE_ALERTS_ENABLED=true` ya existía en Production, con destinatario `antonionadre2@gmail.com` y remitente del dominio Kraken. Se consultaron únicamente esos tres ajustes de correo no secretos y los metadatos de las variables. No se extrajeron claves API ni se sustituyó ninguna variable de producción. El proveedor LIVE existente ya admite los identificadores UUID v7 de Resend. No hace falta un cron nuevo: el hook observa las lecturas autenticadas del dashboard cuando fallan durante la carga.
+
+Despliegue publicado: `dpl_3vzLXASSU2c2Fbyxeet38kYZUPPv`, en `https://krakenpfm.ch`. Se creó y revisó como candidato de producción sin mover el dominio; después se promovió a los dominios públicos. El candidato superó once rutas y 26 recursos seleccionados, y el dominio público superó once rutas y los 89 recursos del frontend por SHA-256. El build exige que los 89 recursos y 211 HTML coincidan íntegramente con la versión pública anterior. Las proyecciones de configuración de reservas y chat conservan los mismos valores. Las API privadas siguen respondiendo 401 sin sesión.
+
+Las catorce pruebas del protocolo y TypeScript global pasan en la fuente aislada. Diez pruebas adicionales comprueban las guardas del ayudante de compilación. La función contiene sus dependencias y supera la importación y salud local sin credenciales ni peticiones a proveedores. Se comprobó que el código compilado contiene `hourly-v2` y que ya no contiene `stable-v1`. Permanecen los dos cron previos y la misma configuración de región. El funcionamiento de entrega se probó en el entorno TEST descrito arriba; no se provocaron errores deliberados ni se mandaron avisos de ensayo desde producción.
+
+El proyecto ya tenía protección Vercel `all_except_custom_domains`. Sus únicos dominios personalizados son `krakenpfm.ch` y `www.krakenpfm.ch`; este último redirige al primero. Se confirmó por API que el dominio principal apunta al nuevo despliegue. La URL directa de la versión anterior exige autenticación y se conserva para rollback. El timeout observado con `vercel inspect --json` de esa versión es de 300 segundos; el cierre de la comprobación espera ese plazo más quince segundos y vuelve a verificar dominio, redirección, salud y protección antigua. El resultado queda en `cutover-final-proof.json`. Esta revisión controla el tráfico público habitual; no se invocaron los endpoints privados del rollback mediante acceso privilegiado.
+
+El monitor conserva las reservas antiguas. Un resultado incierto mantiene la reserva; si el registro compartido no está disponible no existe envío ni cola garantizada. Los datos de clientes no aparecen en estos avisos. No se cambiaron reglas, índices, IAM, cuotas o facturación de Firestore, ni datos bancarios, precios o pagos.
+
+Evidencias: `outputs/dashboard-alerts-production-2026-12-06/`, incluidos `approved-source-scope.json`, `selected-public-mail-settings.json`, `current-production-alias.json`, `protection-and-domain-proof.json`, `old-function-duration.json`, `build-production-proof.json`, `compiled-monitor-proof.json`, `production-candidate-proof.json`, `production-live-proof.json`, `cutover-start-proof.json`, `cutover-final-proof.json` y `release-state.json`. Los ajustes seleccionados se guardan con permisos privados. Rollback: `dpl_Fm8rPniyooKNpiPStGMByhsK8Yuv`. Restaurarlo también restauraría el protocolo anterior; no debe darse por vigente el control horario nuevo tras una reversión.
+
+Referencias operativas: [protección de despliegues de Vercel](https://vercel.com/docs/deployment-protection/methods-to-protect-deployments/vercel-authentication) y [duración e invocaciones pendientes de las funciones](https://vercel.com/docs/functions/configuring-functions/duration).
