@@ -18,6 +18,8 @@ The production configuration endpoint was read on 6 December: mode LIVE, payment
 
 ## Existing webhooks
 
+Historical files reviewed: `outputs/payrexx-review-2026-11-26/VERIFICACION.md`, `outputs/payrexx-review-2026-11-27/account-check.json`, and `outputs/payment-terms-alignment-2026-11-27/webhook-verification.json` in the parent workspace. The latter records the duplicate removed, with the current site webhook, other integration and credentials unchanged. These establish the documented cases; they do not recreate every individual historical attempt.
+
 Historical evidence distinguishes the duplicate webhook's `401 INVALID_SIGNATURE` from the current webhook's `404 UNKNOWN_REFERENCE` for a fictitious/empty reference. The first is an authentication failure; the second is the intended refusal to assign an unknown payment to a booking. No new real provider transaction has been proved in this review. The endpoint retains raw-body HMAC verification, provider-side reconciliation and idempotence. Returning from Payrexx or receiving arbitrary JSON never marks an invoice paid.
 
 The Payrexx→Make webhook was not changed or called. Make's sendLead consumers remain in legacy components, outside the current React route tree. That does not establish whether Payrexx's independent external Make scenario is used; keep its configuration intact.
@@ -27,7 +29,7 @@ The Payrexx→Make webhook was not changed or called. Make's sendLead consumers 
 - 207 relevant automated tests passed, including catalogue projection, Gateway filters, existing reconciliation/refunds, API configuration, six-language invoice payment actions, missing-bank UI independence, QR eligibility and calculator copy.
 - TypeScript validation passed with a 2 GB memory limit. An initial 768 MB check exhausted its memory; it was not a product failure.
 - No production deployment, charge, manual payment, invoice reissue, account-mode switch, webhook edit or Firestore configuration change in this work.
-- A genuine provider TEST transaction and a green delivery/paid invoice remain pending. Use a separate Payrexx account/instance, verified and configured with its provider in TEST, its own API key and a TEST webhook. Keep `krakenpfm` in LIVE. Local fixtures are not evidence of a real Payrexx payment.
+- A genuine provider TEST transaction and a green delivery/paid invoice remain pending. The owner confirmed on 6 December that no separate TEST account exists yet and will create it. Use a separate Payrexx account/instance, verified and configured with its provider in TEST, its own API key and a TEST webhook. Keep `krakenpfm` in LIVE. Local fixtures are not evidence of a real Payrexx payment.
 
 ## Primary references
 
