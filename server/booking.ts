@@ -688,13 +688,27 @@ export function createBookingService({store,tokenSecret,origin,mode='unconfigure
             else if(fullFinancial||emailCollectionEnabled||job.kind==='payment_ready'||job.accessProvider==='firebase') {
               if(!job.notification)throw Object.assign(new Error('EMAIL_SNAPSHOT_REVIEW_REQUIRED'),{definitelyNotSent:true});
               let links=job.kind==='customer_access'?job.authorisedLinks:job.kind==='extra_payment_ready'?{primary:record.payment.extraPayment.link,secondary:bookingEmailLinks(record,job.notification,origin,token(record.bookingId)).primary}:bookingEmailLinks(record,job.notification,origin,token(record.bookingId));
+              const locale=languageForBackgroundEmail(job.notification.languageSnapshot) as TermsLanguage;
               if(job.accessProvider==='firebase') {
                 if(!createCustomerAccessLink||job.notification.templateId!=='magic_link'||job.notification.renderData.accessType!=='firebase_email_link')throw Object.assign(new Error('EMAIL_PREPARATION_FAILED'),{definitelyNotSent:true});
-                const locale=languageForBackgroundEmail(job.notification.languageSnapshot);
                 const primary=await createCustomerAccessLink(recipient,locale);
                 links={primary,secondary:new URL(`/kontakt?lang=${locale}`,origin).href};
               }
-              message=prepareCustomerEnvelope(await preparePaymentNotification(record,job),links,origin);
+              const firstConfirmation=job.kind==='notification'&&job.notification.templateId==='booking_confirmed'
+                &&record.email?.payment_ready!=='sent';
+              const termsDocument=(job.kind==='payment_ready'||firstConfirmation)&&job.notification.recipientEmail===record.customer.email
+                ?renderBookingTermsDocument(record,locale):null;
+              const notification=await preparePaymentNotification(record,job);
+              // Keep legal text in the persisted snapshot and in emails without an attached copy.
+              const emailNotification=termsDocument?{
+                ...notification,renderData:{...notification.renderData,termsSummary:undefined},
+              }:notification;
+              message=prepareCustomerEnvelope(emailNotification,links,origin);
+              if(termsDocument){
+                message={...appendBookingTermsAttachmentNotice(message,locale),bookingTermsAttachment:{
+                  filename:termsDocument.filename,content:termsDocument.content.toString('base64'),
+                }};
+              }
               // Keep the old stable job/provider key across a renderer rollout.
               message={...message,idempotencyKey:`kraken-booking:${job.id}`};
             } else {
@@ -704,19 +718,6 @@ export function createBookingService({store,tokenSecret,origin,mode='unconfigure
             if(invoiceIntegration&&['payment_ready','receipt'].includes(job.kind)){
               const invoiceAttachmentLocale=normalizeEmailLanguage(message.language===undefined?record.language:message.language);
               message={...message,invoiceAttachmentLocale,invoiceAttachments:await invoiceIntegration.describe(record,job,message.to,invoiceAttachmentLocale)};
-            }
-            const firstConfirmation=job.kind==='notification'&&job.notification?.templateId==='booking_confirmed'
-              &&record.email?.payment_ready!=='sent';
-            if((job.kind==='payment_ready'||firstConfirmation)&&message.to===record.customer.email){
-              try{
-                const language=normalizeEmailLanguage(message.language??record.language) as TermsLanguage;
-                const document=renderBookingTermsDocument(record,language);
-                if(document){
-                  message={...appendBookingTermsAttachmentNotice(message,language),bookingTermsAttachment:{
-                    filename:document.filename,content:document.content.toString('base64'),
-                  }};
-                }
-              }catch{console.warn('[booking:email-dispatch]',{phase:'terms_attachment_unavailable'});}
             }
             if(typeof store.prepareMail==='function')message=await store.prepareMail(job.id,message,clock(),job.expiresAt);
             else if(fullFinancial||emailCollectionEnabled||job.accessProvider==='firebase')throw Object.assign(new Error('EMAIL_PREPARATION_STORE_REQUIRED'),{definitelyNotSent:true});

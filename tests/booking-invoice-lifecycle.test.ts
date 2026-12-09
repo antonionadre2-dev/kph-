@@ -115,6 +115,8 @@ test('runDue sends the unchanged Unicode confirmation once without PDF claims or
  await service.runDue({jobId,limit:1});assert.equal(sent.length,1);
  assert.ok(sent[0].html.includes('王'));assert.equal(sent[0].attachments?.length||0,0);
  assert.doesNotMatch(sent[0].html,/PDF adjunto|factura adjunta|attached PDF/i);
+ assert.match(sent[0].html,/Condiciones de su encargo/);
+ assert.match(sent[0].text,/Condiciones de su encargo/);
  assert.ok(sent[0].html.includes('kraken.example.test'));
  assert.deepEqual(mail.get(jobId).prepared.invoiceAttachments,[]);
  assert.equal('attachments' in mail.get(jobId).prepared,false);assert.equal(JSON.stringify(mail.get(jobId).prepared).includes('%PDF'),false);

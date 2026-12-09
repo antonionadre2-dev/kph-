@@ -463,6 +463,17 @@ test('all six communication snapshots bind invoice, order terms and receipt PDFs
     assert.ok(pdf.includes(`/Lang (${selected})`) || pdf.includes(`/Lang (${selected}-CH)`));
     assert.ok(Buffer.from(first.body.attachments[0].content,'base64').toString('latin1').includes(invoiceTitles[selected]));
     const firstJob=await bookingStore.getMail(jobId);assert.equal(firstJob.prepared.invoiceAttachmentLocale,selected);
+    const summary=firstJob.notification.renderData.termsSummary;
+    assert.ok(summary.sections.length);
+    assert.ok(!first.body.html.includes(`>${summary.title}</h2>`));
+    assert.ok(!first.body.text.split('\n').includes(summary.title));
+    assert.ok(!first.body.text.includes(summary.sections[0].text));
+    for(const body of [first.body.text,first.body.html]){
+      assert.ok(!body.includes('/terms#agb-'));
+      assert.ok(body.includes('PDF'));
+      assert.ok(body.includes(raw.reference));
+    }
+    assert.match(first.body.html,/href="https:\/\/invoice-language\.example\.invalid\/quote\?booking=/);
     assert.equal(firstJob.prepared.invoiceAttachments[0].locale,selected);assert.equal('attachments' in firstJob.prepared,false);
     assert.deepEqual(firstJob.prepared.bookingTermsAttachment,terms);
     await core.changeEmailLanguage(raw.bookingId,core.token(raw.bookingId),{language:nextLanguage});
