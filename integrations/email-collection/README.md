@@ -1,6 +1,6 @@
 # Kraken customer email collection
 
-Server-only copy of the supplied version1.2.0 collection:30templates, six catalogs and one distinct illustration for each template. Public images and the original logo are under `public/kraken-emails/assets/`; PNG bytes are preserved exactly from the supplied ZIP. The original reference sources remain in `reference/kraken-emails/`.
+Server-only copy of the supplied version1.2.0 collection:30templates, six catalogs and one distinct illustration for each template. Public images and the original logo are under `public/kraken-emails/assets/`; PNG bytes are preserved exactly from the supplied ZIP. The original reference sources remain in `reference/kraken-emails/`. Outgoing mail loads all collection artwork from `https://krakenpfm.ch/kraken-emails/assets/` so clients can open it independently of the booking environment.
 
 `prepareCollectionEnvelope(notificationSnapshot, authorisedLinks, origin)` calls `prepareServerEmail()` in production mode with the persisted language, revision and recipient. It has no database or transport. Its caller must load a trusted outbox row, create and authorize links close to the first attempt, persist the resulting envelope, preserve it on retries, and enforce event/recipient deduplication. Template event strings are validation, not evidence that an event happened.
 

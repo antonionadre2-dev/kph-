@@ -24,6 +24,7 @@ test('owner notice contains original request facts, nulls, locale and authentica
  for(const locale of ['es','de'] as const){
   const envelope=ownerRequestEnvelope(record,job,{...policy,locale},'https://kraken.example','sender@example.test');
   assert.equal(envelope.to,'owner@example.test');assert.equal(envelope.language,locale);assert.match(envelope.html,/<meta charset="utf-8">/);
+  assert.match(envelope.html, /<img src="https:\/\/krakenpfm\.ch\/kraken-emails\/assets\/kraken-logo\.png"/);
   assert.match(envelope.text,/TEST-KD-10001/);assert.match(envelope.text,locale==='es'?/2,5/:/2.5/);assert.match(envelope.text,/65 m²/);assert.match(envelope.text,/FR/);
   assert.match(envelope.text,locale==='es'?/No indicado/:/Nicht angegeben/);
   assert.match(envelope.text,new RegExp(`/${locale}/admin\\?tab=orders&bookingId=test-new-request`));

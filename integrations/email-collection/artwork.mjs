@@ -1,3 +1,5 @@
+export const EMAIL_ASSET_BASE_URL = 'https://krakenpfm.ch/kraken-emails/assets';
+
 /** One distinct illustration for each event, shared across translations.
  * These images are decorative: status, amounts and next steps remain live HTML.
  * Generated image prompts and asset provenance live in docs/art-*-prompts.json.
