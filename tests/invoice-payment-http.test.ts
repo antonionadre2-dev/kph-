@@ -93,10 +93,13 @@ test('guest link minting requires the existing booking proof; revocation, tamper
  const f=await fixture();try{
    assert.equal((await f.post('/link',{bookingId:'TEST-booking',language:'es'})).status,404);
    const link=await f.post('/link',{bookingId:'TEST-booking',language:'es'},{'X-Kraken-Booking-Access':'existing-booking-proof'});assert.equal(link.status,200);assert.match((await link.json()).data.path,/^\/es\/zahlung\/[a-f0-9]+$/);
+   const locatorPrefix=f.locator.slice(0,-2);
+   const lastByte=Number.parseInt(f.locator.slice(-2),16);
+   const changedLocator=(mask: number)=>'/'+locatorPrefix+(lastByte^mask).toString(16).padStart(2,'0');
    const beforeRateCalls=f.rateCalls();
-   assert.equal((await f.get('/'+f.locator.slice(0,-2)+'00')).status,404);
+   assert.equal((await f.get(changedLocator(1))).status,404);
    assert.equal(f.rateCalls(),beforeRateCalls,'Invalid locators must not create any Firestore rate counters');
-   const beforeAuth=f.authReads();assert.equal((await f.get('/'+f.locator.slice(0,-2)+'ff',f.headers())).status,404);assert.equal(f.authReads(),beforeAuth,'Invalid locator must not read Auth/deletion data');
+   const beforeAuth=f.authReads();assert.equal((await f.get(changedLocator(2),f.headers())).status,404);assert.equal(f.authReads(),beforeAuth,'Invalid locator must not read Auth/deletion data');
    f.setRate(false);const limited=await f.get();assert.equal(limited.status,429);assert.equal(limited.headers.get('retry-after'),'60');f.setRate(true);
    f.record.tokenRevoked=true;assert.equal((await f.get()).status,404);
  }finally{await f.close();}

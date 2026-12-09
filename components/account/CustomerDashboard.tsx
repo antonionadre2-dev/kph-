@@ -32,6 +32,7 @@ import {PrivateChatPhotos} from './chat/PrivateChatPhotos';
 import PropertyPhotos from './PropertyPhotos';
 import type {ChatPhotoReference} from '../../src/chat/types';
 import { onlineCheckoutOffered } from '../../src/config/payment-methods';
+import { availabilityBookingCopy } from './availability-booking-copy';
 const SERVICES: ServiceId[] = ['windows', 'regular', 'deep', 'moveout', 'construction', 'moving'];
 const EMPTY_SCOPE: Scope = { extras: [], notes: '' };
 function errorMessage(error: unknown, t: CustomerTranslator): string { return customerError(error, t); }
@@ -694,7 +695,8 @@ export function BookingDetail({ booking, messages, capabilities, gateway, keys, 
             await onRefresh();
         }
         catch (issue) {
-            setError(errorMessage(issue, t));
+            setError(issue instanceof GatewayError && issue.code === 'AVAILABILITY_DAY_BLOCKED'
+                ? availabilityBookingCopy(language).dateUnavailable : errorMessage(issue, t));
         }
         finally {
             setBusy(null);

@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { CAPACITY_CLAIMS, releasedCapacity } from './booking-capacity.ts';
+import { AVAILABILITY_DAY_COLLECTION, CAPACITY_CLAIMS, releasedCapacity } from './booking-capacity.ts';
 import { prepaymentExpiryDecision } from './booking-prepayment-expiry.ts';
 import type { Firestore } from 'firebase-admin/firestore';
 import { mailRetryBlock } from './booking-mail-safety.ts';
@@ -132,7 +132,13 @@ export function createFirestoreBookingStore(db:Firestore) {
         if(!current)throw new BookingError('BOOKING_NOT_FOUND',404);
         const next=transform(current);
         if(checkCapacity&&next!==current&&['test','live'].includes(next.mode)){
-          const claim=(await tx.get(db.collection(CAPACITY_CLAIMS).doc(next.mode+'_'+next.scheduling.date))).data();
+          const dayId=next.mode+'_'+next.scheduling.date;
+          const [day,capacity]=await Promise.all([
+            tx.get(db.collection(AVAILABILITY_DAY_COLLECTION).doc(dayId)),
+            tx.get(db.collection(CAPACITY_CLAIMS).doc(dayId)),
+          ]);
+          if(day.data()?.blocked===true)throw new BookingError('AVAILABILITY_DAY_BLOCKED',409);
+          const claim=capacity.data();
           if(claim&&claim.bookingId!==id&&!releasedCapacity((await tx.get(bookings.doc(claim.bookingId))).data())){
             throw new BookingError('AVAILABILITY_BOOKING_CONFLICT',409);
           }

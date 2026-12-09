@@ -4,7 +4,6 @@ import {
   isCalendarDate, zurichDateTime,
   type DayWindow, type Zone,
 } from '../src/availability/rules.ts';
-import { parseShiftDates } from './availability-google.ts';
 import { DashboardError, only, text } from './dashboard-domain.ts';
 import { END_OF_TENANCY_TIERS } from '../src/booking/pricing.ts';
 import {
@@ -109,21 +108,25 @@ function providerError(cause: unknown): never {
 export function createAvailabilityAdmin({
   calendar, repository, secret, mode, clock = Date.now,
 }: {
-  calendar: ShiftCalendar; repository: AvailabilityRepository; secret: string;
+  calendar?: ShiftCalendar; repository: AvailabilityRepository; secret?: string;
   mode: 'live' | 'test'; clock?: () => number;
 }) {
-  if (secret.length < 32) throw new Error('AVAILABILITY_INVALID_SECRET');
+  if (calendar && (!secret || secret.length < 32)) throw new Error('AVAILABILITY_INVALID_SECRET');
 
   async function shifts(from: string, to: string): Promise<Set<string>> {
+    if (!calendar) return new Set();
     try {
       // Up to four prior nights can change the rest rule on the first day shown.
       return new Set(await calendar.listShiftDates(addCalendarDays(from, -4), to));
     } catch (cause) { return providerError(cause); }
   }
-  function checkedImport(month: unknown, input: unknown) {
+  async function checkedImport(month: unknown, input: unknown) {
     monthDates(month);
     if (typeof input !== 'string' || input.length > 2500) return invalid('AVAILABILITY_SHIFT_IMPORT_INVALID');
-    try { return [...new Set(parseShiftDates(month as string, input))].sort(); }
+    try {
+      const { parseShiftDates } = await import('./availability-google.ts');
+      return [...new Set(parseShiftDates(month as string, input))].sort();
+    }
     catch (cause) { return providerError(cause); }
   }
   async function conflictsFor(dates: string[], baseline?: Set<string>) {
@@ -143,6 +146,7 @@ export function createAvailabilityAdmin({
       .sort((a, b) => a.date.localeCompare(b.date) || a.reference.localeCompare(b.reference));
   }
   function sign(actor: string, dates: string[], expires: number) {
+    if (!secret) return invalid('AVAILABILITY_IMPORT_UNAVAILABLE', 409);
     return createHmac('sha256', secret)
       .update(JSON.stringify(['availability-import-v1', mode, actor, dates, expires]))
       .digest('base64url');
@@ -193,8 +197,7 @@ export function createAvailabilityAdmin({
       for (const date of dates) {
         const day = saved.get(date);
         if (day?.blocked || busyDates.has(date)) continue;
-        // Count approved postcode windows only. An empty Google day is not a
-        // promise that Kraken has opened a slot for this customer's address.
+        // Only the owner's published slots can be offered for this address.
         for (const slot of day?.slots ?? []) {
           if (slot.closed || !slot.postalCodes.includes(query.postalCode)) continue;
           const window = getDayWindow(date, slot.zone, nightDates);
@@ -219,7 +222,7 @@ export function createAvailabilityAdmin({
         repository.confirmed(dates[0], dates[dates.length - 1]),
       ]);
       const busyDates = new Set(confirmed.map(row => row.date));
-      return { month: query.month, zone, days: dates.map(date => {
+      return { month: query.month, zone, source: calendar ? 'google' as const : 'manual' as const, days: dates.map(date => {
         const day = saved.get(date) ?? emptyDay();
         return {
           ...getDayWindow(date, zone, nightDates), blocked: day.blocked,
@@ -283,6 +286,11 @@ export function createAvailabilityAdmin({
         case 'set_day_blocked': {
           only(input, ['action', 'date', 'blocked']);
           const date = asDate(input.date), blocked = asBoolean(input.blocked);
+          if (!calendar) {
+            await repository.update(date, actorUid, current =>
+              current.blocked === blocked ? current : { ...current, blocked });
+            break;
+          }
           const slots = blocked ? null : (await repository.days([date])).get(date)?.slots ?? [];
           if (slots) {
             // Reopening a whole day cannot implicitly reopen obsolete capacity.
@@ -297,8 +305,9 @@ export function createAvailabilityAdmin({
           break;
         }
         case 'preview_import': {
+          if (!calendar) return invalid('AVAILABILITY_IMPORT_UNAVAILABLE', 409);
           only(input, ['action', 'month', 'text']);
-          const dates = checkedImport(input.month, input.text);
+          const dates = await checkedImport(input.month, input.text);
           if (!dates.length) return invalid('AVAILABILITY_SHIFT_IMPORT_INVALID');
           const expires = clock() + 15 * 60_000;
           return {
@@ -307,8 +316,9 @@ export function createAvailabilityAdmin({
           };
         }
         case 'confirm_import': {
+          if (!calendar) return invalid('AVAILABILITY_IMPORT_UNAVAILABLE', 409);
           only(input, ['action', 'month', 'text', 'confirmation']);
-          const dates = checkedImport(input.month, input.text);
+          const dates = await checkedImport(input.month, input.text);
           if (!dates.length) return invalid('AVAILABILITY_SHIFT_IMPORT_INVALID');
           approveImport(actorUid, dates, input.confirmation);
           const baseline = await shifts(dates[0], addCalendarDays(dates[dates.length - 1], 4));

@@ -47,6 +47,11 @@ test('same-day confirmations contend for one capacity claim and cancelled review
     tail=promise.catch(()=>{});
     return promise;
   }
+  const dayRow=data.get(AVAILABILITY_DAY_COLLECTION+'/'+key);
+  data.set(AVAILABILITY_DAY_COLLECTION+'/'+key,{...dayRow,blocked:true});
+  await assert.rejects(reserve('blocked'),{code:'AVAILABILITY_CHANGED'});
+  assert.equal(data.has(CAPACITY_CLAIMS+'/'+key),false);
+  data.set(AVAILABILITY_DAY_COLLECTION+'/'+key,dayRow);
   assert.deepEqual((await Promise.allSettled([reserve('first'),reserve('second')])).map(r=>r.status), ['fulfilled','rejected']);
   assert.equal(data.get(CAPACITY_CLAIMS+'/'+key).bookingId,'first');
   const row=data.get('kraken_bookings/first');

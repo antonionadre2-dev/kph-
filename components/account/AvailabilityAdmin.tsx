@@ -1,86 +1,384 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
-import { CalendarDays, ChevronLeft, ChevronRight, LoaderCircle, RefreshCw } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, LoaderCircle, Lock, LockOpen, RefreshCw } from 'lucide-react';
 import { END_OF_TENANCY_TIERS } from '../../src/booking/pricing';
 import { auth } from '../../src/auth/firebase-client';
-import { AvailabilityAdminError, createAvailabilityAdminClient, type AvailabilityAdminClient, type AvailabilityConflict, type AvailabilityImportPreview, type AvailabilityImportResult, type AvailabilityMonth, type AvailabilityZone } from '../../src/availability/admin-contract';
+import {
+  AvailabilityAdminError, createAvailabilityAdminClient,
+  type AvailabilityAdminClient, type AvailabilityDay, type AvailabilityMonth,
+  type AvailabilityMutation, type AvailabilityZone,
+} from '../../src/availability/admin-contract';
 import './availability-admin.css';
 
 const moveout = {
-  de: { label: 'Wohnungsabgabe bis', none: 'Nur intern', unit: 'Zimmer', invalid: 'Für die Umzugsreinigung sind an freien Tagen 4–8 Stunden, vor einem Nachtdienst 4–6 Stunden zulässig.' },
-  es: { label: 'Entrega de vivienda hasta', none: 'Solo uso interno', unit: 'habitaciones', invalid: 'Para la limpieza de entrega se admiten 4–8 horas en días libres y 4–6 horas antes de un turno nocturno.' },
+  de: { label: 'Wohnungsabgabe bis', none: 'Nur intern', unit: 'Zimmer', invalid: 'Für die Umzugsreinigung sind 4–8 Stunden zulässig.' },
+  es: { label: 'Limpieza de fin de alquiler hasta', none: 'Solo uso interno', unit: 'habitaciones', invalid: 'Para la limpieza de fin de alquiler se admiten 4–8 horas.' },
 };
 const copy = {
-  de: { title:'Verfügbarkeit planen', intro:'Zeitfenster veröffentlichen, Tage sperren und Diensttage zuerst prüfen.', month:'Monat', zone:'Einsatzgebiet', refresh:'Aktualisieren', previous:'Vorheriger Monat', next:'Nächster Monat', loading:'Verfügbarkeit wird geladen…', error:'Verfügbarkeit nicht geladen. Veröffentlichen bleibt gesperrt.', noConfig:'Kein gültiges Arbeitsfenster konfiguriert. Es kann nichts veröffentlicht werden.', empty:'Für diesen Monat liegen keine konfigurierten Tage vor.', window:'Arbeitsfenster', type:'Tagestyp', blocked:'Tag gesperrt', inactive:'Nicht verfügbar', ready:'Verfügbar', open:'Offen', closed:'Geschlossen', unusable:'Wegen geänderter Verfügbarkeit nicht nutzbar', slots:'Veröffentlichte Zeitfenster', noSlots:'Noch keine Zeitfenster für diesen Tag.', close:'Schliessen', reopen:'Wieder öffnen', block:'Tag sperren', unblock:'Tag wieder öffnen', allZones:'Die Tagessperre gilt für alle Einsatzgebiete. Bestehende Aufträge werden nicht geändert.', publish:'Zeitfenster veröffentlichen', start:'Beginn', end:'Ende', postal:'Postleitzahlen', postalHint:'Vierstellige PLZ, durch Komma oder Leerzeichen getrennt.', scope:'Leistungsumfang', scopeHint:'Welche Leistungen passen in dieses Zeitfenster?', invalid:'Prüfen Sie Beginn, Ende, vierstellige PLZ und Leistungsumfang. Das Zeitfenster muss im Arbeitsfenster liegen.', saved:'Änderung gespeichert.', pending:'Wird gespeichert…', importTitle:'Diensttage importieren', importIntro:'Ein Datum pro Zeile, im Format JJJJ-MM-TT. Die Vorschau ändert noch nichts.', importText:'Diensttage', preview:'Vorschau prüfen', shifts:'Erkannte Dienste', conflicts:'Konflikte mit Aufträgen', noConflicts:'Keine Auftragskonflikte in dieser Vorschau.', noShifts:'Keine Dienste erkannt.', consent:'Ich habe die Dienste und Konflikte geprüft und bestätige diesen Import.', confirm:'Import verbindlich bestätigen', created:'Neu angelegt', existing:'Bereits vorhanden', importDone:'Import verarbeitet.', tz:'Alle Zeiten: Europe/Zurich.', outside:'Dieses Zeitfenster liegt ausserhalb des Arbeitsfensters.', rest:'Die notwendige Ruhezeit wird unterschritten.', dayBlocked:'Dieser Tag ist gesperrt.', slotConflict:'Dieses Zeitfenster überschneidet sich mit einer bestehenden Freigabe.', bookingConflict:'Ein bestehender Auftrag steht im Konflikt. Prüfen Sie die Vorschau erneut.', stale:'Die Vorschau ist nicht mehr aktuell. Erstellen Sie eine neue Vorschau.', shiftInvalid:'Die Diensttage konnten nicht gelesen werden. Prüfen Sie die Datumsangaben.', google:'Der Arbeitskalender ist nicht verfügbar. Es kann nichts veröffentlicht werden.', generic:'Die Änderung wurde nicht bestätigt. Prüfen Sie den aktuellen Stand vor einem erneuten Versuch.', session:'Ihre Sitzung hat sich geändert. Melden Sie sich erneut an.', reason:'Grund', select:'Tag auswählen', notPublished:'Ein offenes Zeitfenster kann durch eine Tagessperre oder einen Kalenderkonflikt trotzdem nicht buchbar sein.' },
-  es: { title:'Planificar disponibilidad', intro:'Publique franjas, bloquee días y revise los turnos antes de importarlos.', month:'Mes', zone:'Zona de servicio', refresh:'Actualizar', previous:'Mes anterior', next:'Mes siguiente', loading:'Cargando disponibilidad…', error:'No se cargó la disponibilidad. La publicación permanece deshabilitada.', noConfig:'No hay una ventana de trabajo válida configurada. No se puede publicar.', empty:'No hay días configurados para este mes.', window:'Ventana de trabajo', type:'Tipo de día', blocked:'Día bloqueado', inactive:'No disponible', ready:'Disponible', open:'Abierta', closed:'Cerrada', unusable:'No utilizable por un cambio en la disponibilidad', slots:'Franjas publicadas', noSlots:'Todavía no hay franjas para este día.', close:'Cerrar', reopen:'Reabrir', block:'Bloquear día', unblock:'Reabrir día', allZones:'El bloqueo del día afecta a todas las zonas. No modifica los encargos existentes.', publish:'Publicar franja', start:'Inicio', end:'Fin', postal:'Códigos postales', postalHint:'Códigos de cuatro cifras, separados por comas o espacios.', scope:'Alcance del servicio', scopeHint:'¿Qué servicios caben en esta franja?', invalid:'Revise inicio, fin, códigos postales de cuatro cifras y alcance. La franja debe estar dentro de la ventana de trabajo.', saved:'Cambio guardado.', pending:'Guardando…', importTitle:'Importar turnos de trabajo', importIntro:'Una fecha por línea, con formato AAAA-MM-DD. La vista previa todavía no modifica nada.', importText:'Días de turno', preview:'Revisar vista previa', shifts:'Turnos detectados', conflicts:'Conflictos con encargos', noConflicts:'No hay conflictos con encargos en esta vista previa.', noShifts:'No se detectaron turnos.', consent:'He revisado los turnos y conflictos y confirmo esta importación.', confirm:'Confirmar importación', created:'Creados', existing:'Ya existentes', importDone:'Importación procesada.', tz:'Todas las horas: Europe/Zurich.', outside:'La franja queda fuera de la ventana de trabajo.', rest:'No se respeta el descanso necesario.', dayBlocked:'Este día está bloqueado.', slotConflict:'La franja se solapa con una disponibilidad existente.', bookingConflict:'Hay un conflicto con un encargo existente. Revise otra vez la vista previa.', stale:'La vista previa ha caducado. Genere una nueva.', shiftInvalid:'No se pudieron interpretar los turnos. Revise las fechas.', google:'El calendario de trabajo no está disponible. No se puede publicar.', generic:'El cambio no se ha confirmado. Revise el estado actual antes de intentarlo de nuevo.', session:'La sesión ha cambiado. Vuelva a iniciar sesión.', reason:'Motivo', select:'Seleccionar día', notPublished:'Una franja abierta puede seguir sin estar disponible por un bloqueo del día o un conflicto de calendario.' },
+  de: {
+    title: "Verfügbarkeit",
+    intro: "Wählen Sie einen Tag, um ihn für neue Aufträge zu sperren oder wieder zu öffnen.",
+    month: "Monat",
+    zone: "Einsatzgebiet",
+    refresh: "Aktualisieren",
+    previous: "Vorheriger Monat",
+    next: "Nächster Monat",
+    loading: "Verfügbarkeit wird geladen…",
+    error: "Verfügbarkeit nicht geladen. Veröffentlichen bleibt gesperrt.",
+    noConfig: "Kein gültiges Arbeitsfenster konfiguriert. Es kann nichts veröffentlicht werden.",
+    empty: "Für diesen Monat sind keine Tage vorhanden.",
+    window: "Arbeitsfenster",
+    blocked: "Tag gesperrt",
+    ready: "Zeitfenster offen",
+    open: "Offen",
+    closed: "Geschlossen",
+    unusable: "Wegen geänderter Verfügbarkeit nicht nutzbar",
+    slots: "Veröffentlichte Zeitfenster",
+    noSlots: "Keine freien Zeitfenster",
+    close: "Schliessen",
+    reopen: "Wieder öffnen",
+    block: "Tag sperren",
+    unblock: "Tag entsperren",
+    allZones: "Die Tagessperre gilt für alle Einsatzgebiete. Bestehende Aufträge werden nicht geändert.",
+    publish: "Zeitfenster veröffentlichen",
+    start: "Beginn",
+    end: "Ende",
+    postal: "Postleitzahlen",
+    postalHint: "Vierstellige PLZ, durch Komma oder Leerzeichen getrennt.",
+    scope: "Leistungsumfang",
+    scopeHint: "Welche Leistungen passen in dieses Zeitfenster?",
+    invalid: "Prüfen Sie Beginn, Ende, vierstellige PLZ und Leistungsumfang. Das Zeitfenster muss im Arbeitsfenster liegen.",
+    saved: "Änderung gespeichert.",
+    pending: "Wird gespeichert…",
+    tz: "Alle Zeiten: Europe/Zurich.",
+    outside: "Dieses Zeitfenster liegt ausserhalb des Arbeitsfensters.",
+    rest: "Diese Zeit liegt ausserhalb der verfügbaren Arbeitszeiten.",
+    dayBlocked: "Dieser Tag ist gesperrt.",
+    slotConflict: "Dieses Zeitfenster überschneidet sich mit einer bestehenden Freigabe.",
+    bookingConflict: "Für den Tag besteht bereits ein bestätigter Auftrag.",
+    generic: "Die Änderung wurde nicht bestätigt. Prüfen Sie den aktuellen Stand vor einem erneuten Versuch.",
+    session: "Ihre Sitzung hat sich geändert. Melden Sie sich erneut an.",
+    select: "Tag auswählen",
+    booked: "Auftrag bestätigt",
+    manual: "Veröffentlichte Zeitfenster bleiben beim Entsperren erhalten.",
+  },
+  es: {
+    title: "Disponibilidad",
+    intro: "Seleccione un día para bloquearlo o volver a abrirlo a nuevos encargos.",
+    month: "Mes",
+    zone: "Zona de servicio",
+    refresh: "Actualizar",
+    previous: "Mes anterior",
+    next: "Mes siguiente",
+    loading: "Cargando disponibilidad…",
+    error: "No se cargó la disponibilidad. La publicación permanece deshabilitada.",
+    noConfig: "No hay una ventana de trabajo válida configurada. No se puede publicar.",
+    empty: "No hay días disponibles para consultar en este mes.",
+    window: "Ventana de trabajo",
+    blocked: "Día bloqueado",
+    ready: "Franja abierta",
+    open: "Abierta",
+    closed: "Cerrada",
+    unusable: "No utilizable por un cambio en la disponibilidad",
+    slots: "Franjas publicadas",
+    noSlots: "Sin franjas libres",
+    close: "Cerrar",
+    reopen: "Reabrir",
+    block: "Bloquear día",
+    unblock: "Desbloquear día",
+    allZones: "El bloqueo del día afecta a todas las zonas. No modifica los encargos existentes.",
+    publish: "Publicar franja",
+    start: "Inicio",
+    end: "Fin",
+    postal: "Códigos postales",
+    postalHint: "Códigos de cuatro cifras, separados por comas o espacios.",
+    scope: "Alcance del servicio",
+    scopeHint: "¿Qué servicios caben en esta franja?",
+    invalid: "Revise inicio, fin, códigos postales de cuatro cifras y alcance. La franja debe estar dentro de la ventana de trabajo.",
+    saved: "Cambio guardado.",
+    pending: "Guardando…",
+    tz: "Todas las horas: Europe/Zurich.",
+    outside: "La franja queda fuera de la ventana de trabajo.",
+    rest: "Esta franja queda fuera del horario disponible.",
+    dayBlocked: "Este día está bloqueado.",
+    slotConflict: "La franja se solapa con una disponibilidad existente.",
+    bookingConflict: "Ya hay una cita confirmada para este día.",
+    generic: "El cambio no se ha confirmado. Revise el estado actual antes de intentarlo de nuevo.",
+    session: "La sesión ha cambiado. Vuelva a iniciar sesión.",
+    select: "Seleccionar día",
+    booked: "Cita confirmada",
+    manual: "Al desbloquear se conservan las franjas publicadas.",
+  },
 };
-type Copy = typeof copy.de;
-function failure(error:unknown,t:Copy):string {
-  const code=error instanceof AvailabilityAdminError?error.code:'';
-  if(code.startsWith('AVAILABILITY_GOOGLE_'))return t.google;
-  return ({AVAILABILITY_OUTSIDE_WINDOW:t.outside,AVAILABILITY_REST_LIMIT:t.rest,AVAILABILITY_DAY_BLOCKED:t.dayBlocked,AVAILABILITY_SLOT_CONFLICT:t.slotConflict,AVAILABILITY_BOOKING_CONFLICT:t.bookingConflict,AVAILABILITY_IMPORT_STALE:t.stale,AVAILABILITY_SHIFT_IMPORT_INVALID:t.shiftInvalid,SESSION_CHANGED:t.session,SESSION_REQUIRED:t.session} as Record<string,string>)[code]||t.generic;
-}
-function zurichMonth(){return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Zurich',year:'numeric',month:'2-digit'}).format(new Date());}
-function dayType(value:string|null){return ({postNight:'A',freeDayWithShift:'B',freeDay:'C'} as Record<string,string>)[value||'']||value||'—';}
-function shiftMonth(month:string,difference:number){const[y,m]=month.split('-').map(Number);return new Date(Date.UTC(y,m-1+difference,15)).toISOString().slice(0,7);}
-function clock(value:string){return new Intl.DateTimeFormat('de-CH',{timeZone:'Europe/Zurich',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(value));}
-const postalCodes=(text:string)=>[...new Set(text.trim().split(/[\s,;]+/).filter(Boolean))];
 
-export default function AvailabilityAdmin({uid,language,client:suppliedClient}:{key?:string;uid:string;language:string;client?:AvailabilityAdminClient}){
-  const locale=language==='es'?'es':'de',t=copy[locale],prefix=useId();
-  const client=useMemo(()=>suppliedClient||(typeof window==='undefined'?null:createAvailabilityAdminClient({uid,identity:()=>auth.currentUser,origin:window.location.origin})),[suppliedClient,uid]);
-  const[month,setMonth]=useState(zurichMonth),[zone,setZone]=useState<AvailabilityZone>('ZH'),[calendar,setCalendar]=useState<AvailabilityMonth|null>(null);
-  const[selected,setSelected]=useState(''),[loading,setLoading]=useState(true),[loadError,setLoadError]=useState(false),[reload,setReload]=useState(0);
-  const[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[responseConflicts,setResponseConflicts]=useState<AvailabilityConflict[]>([]);
-  const[start,setStart]=useState(''),[end,setEnd]=useState(''),[postal,setPostal]=useState(''),[scope,setScope]=useState(''),[moveoutTier,setMoveoutTier]=useState('');
-  const[text,setText]=useState(''),[preview,setPreview]=useState<AvailabilityImportPreview|null>(null),[accepted,setAccepted]=useState(false),[imported,setImported]=useState<AvailabilityImportResult|null>(null);
-  const pending=useRef(false),generation=useRef(0),alive=useRef(true);
-  useEffect(()=>{alive.current=true;return()=>{alive.current=false;generation.current++;};},[]);
-  useEffect(()=>{
-    const ticket=++generation.current,controller=new AbortController();setCalendar(null);setLoading(true);setLoadError(false);
-    if(!client){setLoading(false);setLoadError(true);return;}
-    void client.calendar(month,zone,controller.signal).then(result=>{if(alive.current&&ticket===generation.current){setCalendar(result);setSelected(old=>result.days.some(d=>d.date===old)?old:result.days.find(d=>d.startsAt&&Date.parse(d.startsAt)>Date.now()&&!d.blocked&&!d.booked&&!d.unavailableReason)?.date||result.days[0]?.date||'');}}).catch(()=>{if(alive.current&&ticket===generation.current)setLoadError(true);}).finally(()=>{if(alive.current&&ticket===generation.current)setLoading(false);});
-    return()=>controller.abort();
-  },[client,month,zone,reload]);
-  const trusted=calendar?.month===month&&calendar.zone===zone?calendar:null,day=trusted?.days.find(d=>d.date===selected);
-  const hasWindow=!!(day?.startsAt&&day.endsAt&&day.active!==false&&trusted?.configured!==false);
-  const canPublish=hasWindow&&Date.parse(day!.endsAt!)>Date.now()&&!day?.booked&&!day?.blocked&&!day?.unavailableReason&&!loading&&!loadError&&!busy;
-  useEffect(()=>{setStart(day?.startsAt?clock(day.startsAt):'');setEnd(day?.endsAt?clock(day.endsAt):'');},[day?.date,day?.startsAt,day?.endsAt]);
-  function resetImport(){setPreview(null);setAccepted(false);setImported(null);}
-  function changeMonth(value:string){if(!/^\d{4}-(?:0[1-9]|1[0-2])$/.test(value)||pending.current)return;setMonth(value);resetImport();setError('');setNotice('');setResponseConflicts([]);}
-  function dayLabel(date:string){return new Intl.DateTimeFormat(locale,{timeZone:'Europe/Zurich',weekday:'short',day:'numeric',month:'short'}).format(new Date(date+'T12:00:00Z'));}
-  async function run(action:()=>Promise<unknown>,success:string,invalidate=true){
-    if(pending.current||!client)return;const ticket=generation.current;pending.current=true;setBusy(true);setError('');setNotice('');setResponseConflicts([]);
-    try{await action();if(alive.current&&ticket===generation.current){setNotice(success);if(invalidate)setReload(n=>n+1);}}
-    catch(cause){if(alive.current&&ticket===generation.current){setError(cause instanceof AvailabilityAdminError&&cause.code==='AVAILABILITY_MOVEOUT_WINDOW'?moveout[language==='es'?'es':'de'].invalid:failure(cause,t));setResponseConflicts(cause instanceof AvailabilityAdminError?cause.conflicts:[]);if(cause instanceof AvailabilityAdminError&&cause.code==='AVAILABILITY_IMPORT_STALE')resetImport();}}
-    finally{pending.current=false;if(alive.current)setBusy(false);}
+type Copy = typeof copy.de;
+const timeZone = 'Europe/Zurich';
+const dateInZurich = () => new Intl.DateTimeFormat('sv-SE', {
+  timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+}).format(new Date());
+const zurichClock = new Intl.DateTimeFormat('de-CH', {
+  timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+const clock = (value: string) => zurichClock.format(new Date(value));
+
+function shiftMonth(month: string, difference: number) {
+  const [year, index] = month.split('-').map(Number);
+  return new Date(Date.UTC(year, index - 1 + difference, 15)).toISOString().slice(0, 7);
+}
+
+function dayStatus(day: AvailabilityDay) {
+  if (day.blocked) return 'blocked';
+  if (day.booked) return 'booked';
+  if (day.slots.some(slot => !slot.closed && slot.usable !== false)) return 'ready';
+  return 'noSlots';
+}
+
+function failure(error: unknown, t: Copy, invalidDuration: string): string {
+  const code = error instanceof AvailabilityAdminError ? error.code : '';
+  return ({
+    AVAILABILITY_OUTSIDE_WINDOW: t.outside,
+    AVAILABILITY_REST_LIMIT: t.rest,
+    AVAILABILITY_DAY_BLOCKED: t.dayBlocked,
+    AVAILABILITY_SLOT_CONFLICT: t.slotConflict,
+    AVAILABILITY_BOOKING_CONFLICT: t.bookingConflict,
+    AVAILABILITY_MOVEOUT_WINDOW: invalidDuration,
+    SESSION_CHANGED: t.session,
+    SESSION_REQUIRED: t.session,
+  } as Record<string, string>)[code] || t.generic;
+}
+
+export default function AvailabilityAdmin({ uid, language, client: suppliedClient }: {
+  key?: string;
+  uid: string;
+  language: string;
+  client?: AvailabilityAdminClient;
+}) {
+  const locale = language === 'es' ? 'es' : 'de-CH';
+  const t = language === 'es' ? copy.es : copy.de;
+  const tierCopy = language === 'es' ? moveout.es : moveout.de;
+  const prefix = useId();
+  const client = useMemo(() => suppliedClient || (typeof window === 'undefined' ? null
+    : createAvailabilityAdminClient({ uid, identity: () => auth.currentUser, origin: window.location.origin })), [suppliedClient, uid]);
+  const [month, setMonth] = useState(() => dateInZurich().slice(0, 7));
+  const [selected, setSelected] = useState(dateInZurich);
+  const [zone, setZone] = useState<AvailabilityZone>('ZH');
+  const [calendar, setCalendar] = useState<AvailabilityMonth | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [reload, setReload] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [start, setStart] = useState('');
+  const [end, setEnd] = useState('');
+  const [postal, setPostal] = useState('');
+  const [scope, setScope] = useState('');
+  const [moveoutTier, setMoveoutTier] = useState('');
+  const pending = useRef(false);
+  const generation = useRef(0);
+
+  useEffect(() => {
+    const ticket = ++generation.current;
+    const controller = new AbortController();
+    setLoading(true);
+    setLoadError(false);
+    if (!client) {
+      setLoading(false);
+      setLoadError(true);
+      return;
+    }
+
+    void client.calendar(month, zone, controller.signal).then(result => {
+      if (controller.signal.aborted || ticket !== generation.current) return;
+      setCalendar(result);
+      setSelected(old => result.days.some(day => day.date === old) ? old : result.days[0]?.date || '');
+    }).catch(() => {
+      if (!controller.signal.aborted && ticket === generation.current) setLoadError(true);
+    }).finally(() => {
+      if (!controller.signal.aborted && ticket === generation.current) setLoading(false);
+    });
+    return () => controller.abort();
+  }, [client, month, zone, reload]);
+
+  useEffect(() => () => { generation.current++; }, []);
+
+  const trusted = calendar?.month === month && calendar.zone === zone ? calendar : null;
+  const day = trusted?.days.find(item => item.date === selected);
+  const hasWindow = Boolean(day?.startsAt && day.endsAt && day.active !== false && trusted?.configured !== false);
+  const canEdit = !!trusted && !loading && !loadError && !busy;
+  const canPublish = canEdit && hasWindow && !!day?.endsAt && Date.parse(day.endsAt) > Date.now()
+    && !day.booked && !day.blocked && !day.unavailableReason;
+  const today = dateInZurich();
+  const fullDate = new Intl.DateTimeFormat(locale, { dateStyle: 'full', timeZone: 'UTC' });
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' });
+  const labelDate = (date: string) => fullDate.format(new Date(date));
+  const monthStart = new Date(month + '-01');
+  const firstWeekday = (monthStart.getUTCDay() + 6) % 7;
+
+  useEffect(() => {
+    setStart(day?.startsAt ? clock(day.startsAt) : '');
+    setEnd(day?.endsAt ? clock(day.endsAt) : '');
+  }, [day?.date, day?.startsAt, day?.endsAt]);
+
+  function changeMonth(value: string) {
+    if (!/^20\d{2}-(?:0[1-9]|1[0-2])$/.test(value) || pending.current) return;
+    setMonth(value);
+    setError('');
+    setNotice('');
   }
-  function publish(event:FormEvent){event.preventDefault();if(!day||!canPublish||!client)return;const codes=postalCodes(postal);
-    if(!/^\d{2}:\d{2}$/.test(start)||!/^\d{2}:\d{2}$/.test(end)||start>=end||start<clock(day.startsAt!)||end>clock(day.endsAt!)||!codes.length||codes.length>40||codes.some(c=>!/^[1-9]\d{3}$/.test(c))||!scope.trim()){setError(t.invalid);return;}
-    void run(()=>client.mutate({action:'publish',date:day.date,zone,start,end,postalCodes:codes,scope:scope.trim(),...(moveoutTier?{moveoutTierRooms:Number(moveoutTier)}:{})}),t.saved);
+
+  async function save(mutation: AvailabilityMutation) {
+    if (pending.current || !client || !canEdit) return;
+    const ticket = generation.current;
+    pending.current = true;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      await client.mutate(mutation);
+      if (ticket !== generation.current) return;
+      setNotice(t.saved);
+      setLoading(true);
+      setReload(value => value + 1);
+    } catch (cause) {
+      if (ticket === generation.current) setError(failure(cause, t, tierCopy.invalid));
+    } finally {
+      pending.current = false;
+      if (ticket === generation.current) setBusy(false);
+    }
   }
-  async function previewImport(event:FormEvent){event.preventDefault();if(!text.trim()||!client)return;resetImport();const ticket=generation.current;await run(async()=>{const result=await client.previewImport(month,text);if(alive.current&&ticket===generation.current){setPreview(result);setAccepted(false);}},'',false);}
-  async function confirmImport(){if(!client||!preview||!accepted)return;const confirmation=preview.confirmation,ticket=generation.current;await run(async()=>{const result=await client.confirmImport(month,text,confirmation);if(alive.current&&ticket===generation.current){setImported(result);setPreview(null);setAccepted(false);}},t.importDone);}
-  const conflictList=(values:AvailabilityConflict[])=><ul className="availability-conflicts">{values.map((c,index)=><li key={c.date+c.reference+index}><time dateTime={c.date}>{dayLabel(c.date)}</time><strong>{c.reference}</strong></li>)}</ul>;
-  const tierCopy = moveout[language==='es'?'es':'de'];
-  return <section className="availability-admin" aria-labelledby={prefix+'-title'} aria-busy={loading||busy}>
-    <header className="availability-heading"><div><h2 id={prefix+'-title'}><CalendarDays size={22} aria-hidden="true"/>{t.title}</h2><p>{t.intro}</p></div><small>{t.tz}</small></header>
-    <div className="availability-toolbar"><label htmlFor={prefix+'-month'}>{t.month}<input id={prefix+'-month'} type="month" value={month} disabled={busy} onChange={e=>changeMonth(e.target.value)}/></label><div className="availability-month-buttons"><button type="button" disabled={busy} aria-label={t.previous} onClick={()=>changeMonth(shiftMonth(month,-1))}><ChevronLeft size={19}/></button><button type="button" disabled={busy} aria-label={t.next} onClick={()=>changeMonth(shiftMonth(month,1))}><ChevronRight size={19}/></button></div><label htmlFor={prefix+'-zone'}>{t.zone}<select id={prefix+'-zone'} value={zone} disabled={busy} onChange={e=>{setZone(e.target.value as AvailabilityZone);setError('');setNotice('');}}><option value="ZH">Zürich · ZH</option><option value="WI">Winterthur · WI</option><option value="SH">Schaffhausen · SH</option></select></label><button className="availability-secondary" type="button" disabled={busy||loading} onClick={()=>setReload(n=>n+1)}><RefreshCw size={17} aria-hidden="true"/>{t.refresh}</button></div>
-    {loading&&<p className="availability-status" role="status"><LoaderCircle size={18} className="availability-spin" aria-hidden="true"/>{t.loading}</p>}{loadError&&<p className="availability-error" role="alert">{t.error}</p>}{error&&<p className="availability-error" role="alert">{error}</p>}{notice&&<p className="availability-notice" role="status">{notice}</p>}{!!responseConflicts.length&&<div><h3>{t.conflicts}</h3>{conflictList(responseConflicts)}</div>}
-    {trusted&&!loading&&<div className="availability-workspace"><div><div className="availability-grid" role="group" aria-label={t.select}>{trusted.days.map(d=><button type="button" key={d.date} disabled={busy} className={'availability-day'+(d.date===selected?' selected':'')+(d.blocked?' blocked':'')+(!d.startsAt||d.active===false||d.booked||d.unavailableReason?' unavailable':'')} aria-pressed={d.date===selected} onClick={()=>{setSelected(d.date);setError('');setNotice('');}}><span>{dayLabel(d.date)}</span><strong>{dayType(d.dayType)}</strong><small>{d.startsAt&&d.endsAt?clock(d.startsAt)+'–'+clock(d.endsAt):t.inactive}</small><small>{d.blocked?t.blocked:d.unavailableReason||d.booked||d.active===false?t.inactive:t.ready}</small></button>)}</div>{!trusted.days.length&&<p>{t.empty}</p>}</div>
-      <div className="availability-editor">{day?<><h3>{dayLabel(day.date)} · {t.type} {dayType(day.dayType)}</h3><p>{t.window}: <strong>{hasWindow?clock(day.startsAt!)+'–'+clock(day.endsAt!):'—'}</strong></p>{day.unavailableReason&&<p className="availability-warning">{t.reason}: {day.unavailableReason==='rest_limit'?t.rest:t.inactive}</p>}{day.booked&&<p className="availability-warning">{t.bookingConflict}</p>}{!hasWindow&&<p className="availability-warning">{t.noConfig}</p>}<button className="availability-secondary" type="button" disabled={busy||loadError} onClick={()=>void run(()=>client!.mutate({action:'set_day_blocked',date:day.date,blocked:!day.blocked}),t.saved)}>{day.blocked?t.unblock:t.block}</button><p className="availability-hint">{t.allZones}</p>
-        <form onSubmit={publish} className="availability-publish"><fieldset disabled={!canPublish}><legend>{t.publish}</legend><div className="availability-time-fields"><label htmlFor={prefix+'-start'}>{t.start}<input id={prefix+'-start'} type="time" value={start} required onChange={e=>setStart(e.target.value)}/></label><label htmlFor={prefix+'-end'}>{t.end}<input id={prefix+'-end'} type="time" value={end} required onChange={e=>setEnd(e.target.value)}/></label></div><label htmlFor={prefix+'-postal'}>{t.postal}<input id={prefix+'-postal'} value={postal} maxLength={1000} required onChange={e=>setPostal(e.target.value)} aria-describedby={prefix+'-postal-hint'}/></label><small id={prefix+'-postal-hint'}>{t.postalHint}</small><label htmlFor={prefix+'-scope'}>{t.scope}<textarea id={prefix+'-scope'} rows={3} value={scope} maxLength={240} required onChange={e=>setScope(e.target.value)} aria-describedby={prefix+'-scope-hint'}/></label><small id={prefix+'-scope-hint'}>{t.scopeHint}</small>
-          <label htmlFor={prefix+'-tier'}>{tierCopy.label}
-            <select id={prefix+'-tier'} value={moveoutTier} onChange={e=>setMoveoutTier(e.target.value)}>
-              <option value="">{tierCopy.none}</option>
-              {END_OF_TENANCY_TIERS.map(tier=><option key={tier.rooms} value={tier.rooms}>{new Intl.NumberFormat(locale).format(tier.rooms)} {tierCopy.unit} · {tier.maxAreaM2} m²</option>)}
-            </select>
-          </label><button className="availability-primary" type="submit">{busy?t.pending:t.publish}</button></fieldset></form></>:<p>{t.select}</p>}</div>
-      {day&&<section className="availability-slots"><h3>{t.slots}</h3><p className="availability-hint">{t.notPublished}</p>{day.slots.length?<ul>{day.slots.map(slot=><li key={slot.id}><div><strong>{clock(slot.startsAt)}–{clock(slot.endsAt)} · {slot.zone}</strong><span>{slot.scope}</span>
-        {slot.moveoutTierRooms!==undefined&&<small>{tierCopy.label} {new Intl.NumberFormat(locale).format(slot.moveoutTierRooms)} {tierCopy.unit}</small>}<small>{t.postal}: {slot.postalCodes.join(', ')}</small><span className={'availability-slot-status'+(slot.closed||slot.usable===false||day.blocked?' unavailable':'')}>{slot.closed?t.closed:t.open}{slot.usable===false?' · '+t.unusable:''}{day.blocked?' · '+t.blocked:''}</span></div><button type="button" className="availability-secondary" disabled={busy||slot.closed&&(day.blocked||day.booked||!hasWindow)} onClick={()=>void run(()=>client!.mutate({action:'set_slot_closed',date:day.date,id:slot.id,closed:!slot.closed}),t.saved)}>{slot.closed?t.reopen:t.close}</button></li>)}</ul>:<p>{t.noSlots}</p>}</section>}
+
+  function publish(event: FormEvent) {
+    event.preventDefault();
+    if (!day || !canPublish) return;
+    const codes = [...new Set<string>(postal.trim().split(/[\s,;]+/).filter(Boolean))];
+    if (!/^\d{2}:\d{2}$/.test(start) || !/^\d{2}:\d{2}$/.test(end) || start >= end
+      || start < clock(day.startsAt!) || end > clock(day.endsAt!) || !codes.length || codes.length > 40
+      || codes.some(code => !/^[1-9]\d{3}$/.test(code)) || !scope.trim()) {
+      setError(t.invalid);
+      return;
+    }
+    void save({
+      action: 'publish', date: day.date, zone, start, end, postalCodes: codes, scope: scope.trim(),
+      ...(moveoutTier ? { moveoutTierRooms: Number(moveoutTier) } : {}),
+    });
+  }
+
+  return <section className="availability-admin" aria-labelledby={prefix + '-title'}>
+    <header className="availability-heading">
+      <div><h2 id={prefix + '-title'}><CalendarDays size={22} aria-hidden="true" />{t.title}</h2><p>{t.intro}</p></div>
+      <small>{t.tz}</small>
+    </header>
+    <div className="availability-toolbar">
+      <label htmlFor={prefix + '-month'}>{t.month}
+        <input id={prefix + '-month'} type="month" min="2000-01" max="2099-12" value={month} disabled={busy} onChange={event => changeMonth(event.target.value)} />
+      </label>
+      <div className="availability-month-buttons">
+        <button type="button" disabled={busy || month === '2000-01'} aria-label={t.previous} onClick={() => changeMonth(shiftMonth(month, -1))}><ChevronLeft size={19} aria-hidden="true" /></button>
+        <button type="button" disabled={busy || month === '2099-12'} aria-label={t.next} onClick={() => changeMonth(shiftMonth(month, 1))}><ChevronRight size={19} aria-hidden="true" /></button>
+      </div>
+      <label htmlFor={prefix + '-zone'}>{t.zone}
+        <select id={prefix + '-zone'} value={zone} disabled={busy} onChange={event => {
+          setZone(event.target.value as AvailabilityZone);
+          setError('');
+          setNotice('');
+        }}>
+          <option value="ZH">Zürich · ZH</option><option value="WI">Winterthur · WI</option><option value="SH">Schaffhausen · SH</option>
+        </select>
+      </label>
+      <button className="availability-secondary" type="button" disabled={busy || loading} onClick={() => setReload(value => value + 1)}><RefreshCw size={17} aria-hidden="true" />{t.refresh}</button>
+    </div>
+    {loading && <p className="availability-status" role="status"><LoaderCircle size={18} className="availability-spin" aria-hidden="true" />{t.loading}</p>}
+    {loadError && <p className="availability-error" role="alert">{t.error}</p>}
+    {error && <p className="availability-error" role="alert">{error}</p>}
+    {notice && <p className="availability-notice" role="status">{notice}</p>}
+    {trusted && <div className="availability-workspace" aria-busy={loading || busy}>
+      <div className="availability-calendar">
+        <div className="availability-grid" role="group" aria-label={t.select}>
+          {Array.from({ length: 7 }, (_, index) => <span className="availability-weekday" key={index} aria-hidden="true">
+            {weekday.format(new Date(Date.UTC(2024, 0, index + 1)))}
+          </span>)}
+          {Array.from({ length: firstWeekday }, (_, index) => <span key={'empty-' + index} aria-hidden="true" />)}
+          {trusted.days.map(item => {
+            const status = dayStatus(item);
+            return <button type="button" key={item.date} disabled={busy}
+              className={'availability-day' + (item.date === selected ? ' selected' : '')}
+              aria-label={labelDate(item.date) + ', ' + t[status]}
+              aria-pressed={item.date === selected}
+              aria-current={item.date === today ? 'date' : undefined}
+              onClick={() => { setSelected(item.date); setError(''); setNotice(''); }}>
+              <time dateTime={item.date}>{Number(item.date.slice(-2))}</time>
+              <span className={'availability-dot ' + status} aria-hidden="true" />
+            </button>;
+          })}
+        </div>
+        <ul className="availability-legend">
+          {(['blocked', 'booked', 'ready', 'noSlots'] as const).map(status => <li key={status}>
+            <span className={'availability-dot ' + status} aria-hidden="true" />{t[status]}
+          </li>)}
+        </ul>
+        {!trusted.days.length && <p>{t.empty}</p>}
+      </div>
+      <div className="availability-editor">{day ? <>
+        <h3><time dateTime={day.date}>{labelDate(day.date)}</time></h3>
+        <p className="availability-selection-status"><span className={'availability-dot ' + dayStatus(day)} aria-hidden="true" />{t[dayStatus(day)]}</p>
+        <button className={day.blocked ? 'availability-primary' : 'availability-secondary'} type="button"
+          aria-disabled={!canEdit}
+          onClick={() => void save({ action: 'set_day_blocked', date: day.date, blocked: !day.blocked })}>
+          {day.blocked ? <LockOpen size={16} aria-hidden="true" /> : <Lock size={16} aria-hidden="true" />}
+          {day.blocked ? t.unblock : t.block}
+        </button>
+        <p className="availability-hint">{t.allZones} {t.manual}</p>
+        {day.blocked || <details className="availability-publish">
+          <summary>{t.publish}</summary>
+          {hasWindow && <p className="availability-hint">{t.window} <strong>{clock(day.startsAt!)}–{clock(day.endsAt!)}</strong></p>}
+          {day.booked && <p className="availability-warning">{t.bookingConflict}</p>}
+          {!hasWindow && <p className="availability-warning">{t.noConfig}</p>}
+          <form onSubmit={publish}>
+            <fieldset disabled={!canPublish} aria-label={t.publish}>
+              <div className="availability-time-fields">
+                <label htmlFor={prefix + '-start'}>{t.start}<input id={prefix + '-start'} type="time" value={start} required onChange={event => setStart(event.target.value)} /></label>
+                <label htmlFor={prefix + '-end'}>{t.end}<input id={prefix + '-end'} type="time" value={end} required onChange={event => setEnd(event.target.value)} /></label>
+              </div>
+              <label htmlFor={prefix + '-postal'}>{t.postal}
+                <input id={prefix + '-postal'} value={postal} maxLength={1000} required onChange={event => setPostal(event.target.value)} aria-describedby={prefix + '-postal-hint'} />
+              </label>
+              <small id={prefix + '-postal-hint'}>{t.postalHint}</small>
+              <label htmlFor={prefix + '-scope'}>{t.scope}
+                <textarea id={prefix + '-scope'} rows={3} value={scope} maxLength={240} required onChange={event => setScope(event.target.value)} aria-describedby={prefix + '-scope-hint'} />
+              </label>
+              <small id={prefix + '-scope-hint'}>{t.scopeHint}</small>
+              <label htmlFor={prefix + '-tier'}>{tierCopy.label}
+                <select id={prefix + '-tier'} value={moveoutTier} onChange={event => setMoveoutTier(event.target.value)}>
+                  <option value="">{tierCopy.none}</option>
+                  {END_OF_TENANCY_TIERS.map(tier => <option key={tier.rooms} value={tier.rooms}>
+                    {new Intl.NumberFormat(locale).format(tier.rooms)} {tierCopy.unit} · {tier.maxAreaM2} m²
+                  </option>)}
+                </select>
+              </label>
+              <button className="availability-primary" type="submit">{busy ? t.pending : t.publish}</button>
+            </fieldset>
+          </form>
+        </details>}
+      </> : <p>{t.select}</p>}</div>
+      {day && <section className="availability-slots" aria-label={t.slots}>
+        <h3>{t.slots}</h3>
+        {day.slots.length ? <ul>{day.slots.map(slot => <li key={slot.id}>
+          <div>
+            <strong>{clock(slot.startsAt)}–{clock(slot.endsAt)} · {slot.zone}</strong>
+            <span>{slot.scope}</span>
+            {slot.moveoutTierRooms !== undefined && <small>{tierCopy.label} {new Intl.NumberFormat(locale).format(slot.moveoutTierRooms)} {tierCopy.unit}</small>}
+            <small>{t.postal} · {slot.postalCodes.join(', ')}</small>
+            <span className={'availability-slot-status' + (slot.closed || slot.usable === false || day.blocked ? ' unavailable' : '')}>
+              {slot.closed ? t.closed : day.blocked ? t.blocked : slot.usable === false ? t.unusable : t.open}
+            </span>
+          </div>
+          <button type="button" className="availability-secondary"
+            disabled={!canEdit || slot.closed && (day.blocked || day.booked || !hasWindow || Date.parse(slot.startsAt) <= Date.now())}
+            onClick={() => void save({ action: 'set_slot_closed', date: day.date, id: slot.id, closed: !slot.closed })}>
+            {slot.closed ? t.reopen : t.close}
+          </button>
+        </li>)}</ul> : <p>{t.noSlots}</p>}
+      </section>}
     </div>}
-    <section className="availability-import" aria-labelledby={prefix+'-import-title'}><h3 id={prefix+'-import-title'}>{t.importTitle}</h3><p>{t.importIntro}</p><form onSubmit={previewImport}><label htmlFor={prefix+'-import'}>{t.importText}<textarea id={prefix+'-import'} rows={5} value={text} maxLength={20000} disabled={busy} required placeholder={month+'-10\n'+month+'-17'} onChange={e=>{setText(e.target.value);resetImport();setError('');}}/></label><button type="submit" className="availability-secondary" disabled={busy||!text.trim()||loading||loadError}>{t.preview}</button></form>
-      {preview&&<div className="availability-import-preview"><h4>{t.shifts} ({preview.shifts.length})</h4>{preview.shifts.length?<ul>{preview.shifts.map((s,index)=><li key={s.date+s.startsAt+index}><time dateTime={s.date}>{dayLabel(s.date)}</time><strong>{clock(s.startsAt)}–{clock(s.endsAt)}</strong></li>)}</ul>:<p>{t.noShifts}</p>}<h4>{t.conflicts} ({preview.conflicts.length})</h4>{preview.conflicts.length?conflictList(preview.conflicts):<p>{t.noConflicts}</p>}<label className="availability-consent"><input type="checkbox" checked={accepted} disabled={busy} onChange={e=>setAccepted(e.target.checked)}/><span>{t.consent}</span></label><button className="availability-primary" type="button" disabled={busy||!accepted||!preview.shifts.length||loadError||loading} onClick={()=>void confirmImport()}>{t.confirm}</button></div>}
-      {imported&&<div className="availability-import-result" role="status"><p>{t.importDone} <strong>{t.created}: {imported.created} · {t.existing}: {imported.existing}</strong></p>{!!imported.conflicts.length&&<><h4>{t.conflicts}</h4>{conflictList(imported.conflicts)}</>}</div>}
-    </section>
   </section>;
 }

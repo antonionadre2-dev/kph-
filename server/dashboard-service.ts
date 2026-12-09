@@ -29,11 +29,11 @@ import {isTestBookingRecord} from './booking-classification.ts';
 import {adminBookingPresentation,archivedBooking,buildAdminWorkday,canCompleteFixed} from './dashboard-workday.ts';
 import {ADMIN_CUSTOMER_NOTES,buildAdminCustomerGroups} from './dashboard-customers.ts';
 import type { createHandoverChecker } from './booking-handover.ts';
-import { assertDayWithoutHandover, claimHandoverCapacity, cancelledCapacity } from './booking-capacity.ts';
+import { assertAvailabilityDayUnblocked, assertDayWithoutHandover, claimHandoverCapacity, cancelledCapacity } from './booking-capacity.ts';
 import { handoverInstant, handoverRequest, type HandoverPlan } from '../src/booking/handover.ts';
 
 export interface DashboardActor{uid:string;email:string;name:string;verified:boolean;admin:boolean;locale?:string;onboardingRegistrationEligible?:boolean}
-export function createDashboardService({store,bookingService,bookingStore,origin,mode,paymentReady,emailReady,emailReplies,allowedCheckoutOrigins=[],validateAppointment,validatePropertyLocality,clock=Date.now,invoicesEnabled=false,invoicePaymentPageEnabled=false,onInvoiceConfirmed,checkHandover}:{store:DashboardStore;bookingService:any;bookingStore:any;origin:string;mode:string;paymentReady:boolean;emailReady:boolean;emailReplies:boolean;allowedCheckoutOrigins:string[];validateAppointment:any;validatePropertyLocality?:(postalCode:string,city:string)=>Promise<void>;clock?:()=>number;invoicesEnabled?:boolean;invoicePaymentPageEnabled?:boolean;onInvoiceConfirmed?:(id:string,revision:number)=>Promise<unknown>;checkHandover?:ReturnType<typeof createHandoverChecker>}){
+export function createDashboardService({store,bookingService,bookingStore,origin,mode,paymentReady,emailReady,emailReplies,allowedCheckoutOrigins=[],validateAppointment,validatePropertyLocality,clock=Date.now,invoicesEnabled=false,invoicePaymentPageEnabled=false,onInvoiceConfirmed,checkHandover,availabilityEnabled=false}:{store:DashboardStore;bookingService:any;bookingStore:any;origin:string;mode:string;paymentReady:boolean;emailReady:boolean;emailReplies:boolean;allowedCheckoutOrigins:string[];validateAppointment:any;validatePropertyLocality?:(postalCode:string,city:string)=>Promise<void>;clock?:()=>number;invoicesEnabled?:boolean;invoicePaymentPageEnabled?:boolean;onInvoiceConfirmed?:(id:string,revision:number)=>Promise<unknown>;checkHandover?:ReturnType<typeof createHandoverChecker>;availabilityEnabled?:boolean}){
  const checkoutMessage=(selected:string)=>({de:'Der Zahlungsstatus muss geprüft werden. Aktualisieren Sie den Auftrag; starten Sie keine weitere Zahlung.',en:'The payment status needs review. Refresh the order; do not start another payment.',es:'Hay que revisar el estado del pago. Actualice el encargo; no inicie otro pago.',fr:'Le paiement doit être vérifié. Actualisez la commande sans lancer un autre paiement.',it:'Il pagamento deve essere verificato. Aggiorni l’incarico senza avviare un altro pagamento.',pt:'É necessário verificar o pagamento. Atualize o serviço sem iniciar outro pagamento.'} as Record<string,string>)[selected]||'Payment status requires review.';
  const capabilities={allowedCheckoutOrigins,emailReady,paymentReady,onlineCheckoutOffered:paymentReady&&getPublicPayrexxPaymentPolicy().onlineCheckoutOffered,paymentBrands:paymentReady?getPublicPayrexxPaymentPolicy().brands.map(brand=>({...brand})):[],messages:true,emailReplies,payments:paymentReady,refunds:paymentReady,invoices:invoicesEnabled,invoicePaymentPage:invoicePaymentPageEnabled};
  const own=(row:any,actor:DashboardActor,field='ownerUid')=>{if(!row||(!actor.admin&&row[field]!==actor.uid))throw new DashboardError('NOT_FOUND',404);return row;};
@@ -315,6 +315,7 @@ export function createDashboardService({store,bookingService,bookingStore,origin
      if(r.handover&&(!verifiedHandover||changed))throw new DashboardError('HANDOVER_REVIEW_REQUIRED',409);
      if(r.confirmedAt&&!changed)throw new DashboardError('BOOKING_ALREADY_CONFIRMED',409);
      if(changed&&!r.ownerUid)throw new DashboardError('GUEST_ACCEPTANCE_REQUIRED',409);
+     if(availabilityEnabled&&!verifiedHandover)await assertAvailabilityDayUnblocked(tx,mode,start.date);
      const d=r.dashboard||{version:1,locale:r.language,service:original.service,propertySnapshot:original.propertySnapshot,scopeSnapshot:original.scopeSnapshot,price:original.price,requestedStart:original.requestedStart,isTest:original.isTest};
      const proposal={start:start.start,totalCents:total,billingPeriod:proposedPeriod,...(action.type==='propose_date'?{message:text(action.message,2000,1)}:{}),revision:r.revision+1,proposedBy:actor.uid,proposedAt:clock()};
      if(changed){
@@ -380,7 +381,11 @@ export function createDashboardService({store,bookingService,bookingStore,origin
   async accept(actor:DashboardActor,id:string,expected:number,key:string){
    return store.transact(actor.uid,`booking:${id}:accept`,key,{expected},async tx=>{const r=own(await tx.get(C.bookings,id),actor);if(r.ownerUid!==actor.uid)throw new DashboardError('NOT_FOUND',404);rev(r,expected);unpaid(r);if(!r.dashboard?.requiresCustomerAcceptance||!r.dashboard.proposal||!cents(r.dashboard.proposal.totalCents)||!r.dashboard.proposal.totalCents)throw new DashboardError('PROPOSAL_NOT_READY',409);
     if(r.handover)throw new DashboardError('HANDOVER_REVIEW_REQUIRED',409);
-    if(checkHandover)await assertDayWithoutHandover(tx,r,isoStart(r.dashboard.proposal.start,clock(),validateAppointment).date);
+    if(availabilityEnabled||checkHandover){
+     const {date}=isoStart(r.dashboard.proposal.start,clock(),validateAppointment);
+     if(availabilityEnabled)await assertAvailabilityDayUnblocked(tx,mode,date);
+     if(checkHandover)await assertDayWithoutHandover(tx,r,date);
+    }
     const next=confirm(tx,actor,r,r.dashboard.proposal);next.dashboard.acceptedBy=actor.uid;tx.set(C.bookings,id,next);audit(tx,actor,next,'accept_proposal');return{data:null,effect:{kind:'confirmed',bookingId:id,revision:next.revision}};});
   },
   async message(actor:DashboardActor,id:string,key:string,value:any){

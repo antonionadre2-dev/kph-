@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAvailabilityAdmin, type AvailabilityDayRecord, type AvailabilityRepository } from '../server/availability-admin.ts';
+import { createAvailabilityStore } from '../server/availability-store.ts';
+import { customerTestDatabase } from './helpers/dashboard-customer-runtime.ts';
 import { zurichDateTime } from '../src/availability/rules.ts';
 
 const date = '2026-12-15';
@@ -154,4 +156,59 @@ test('short evening shifts cannot be published as an 85 m² move-out slot', asyn
     at: zurichDateTime('2026-12-18','10:00'), postalCode:'8200', rooms:3.5,
     areaM2:85, bathrooms:1, extras:false,
   }), {slots:[], reason:'service_does_not_fit'});
+});
+
+test('manual day blocks persist across zones and restore only explicitly published eligible slots', async () => {
+  const { db, values } = customerTestDatabase();
+  let now = Date.parse('2026-12-09T09:00:00Z');
+  const makeService = () => createAvailabilityAdmin({ repository: createAvailabilityStore(db, 'test'), mode: 'test', clock: () => now });
+  const manual = makeService();
+  const date = '2026-12-16';
+  const write = (input: Record<string, unknown>) => manual.write('owner', input);
+  const blocked = (blocked: boolean) => write({ action: 'set_day_blocked', date, blocked });
+  const query = {
+    at: zurichDateTime('2026-12-18', '10:00'), postalCode: '8001',
+    rooms: 3.5, areaM2: 85, bathrooms: 1, extras: false,
+  };
+  const readDay = async (zone: string) => {
+    const result = await makeService().read({ month: '2026-12', zone });
+    assert.equal(result.source, 'manual');
+    return result.days.find(day => day.date === date)!;
+  };
+
+  await blocked(true);
+  assert.equal((await readDay('ZH')).blocked, true);
+  assert.equal((await readDay('SH')).blocked, true);
+  await blocked(false);
+  assert.deepEqual((await manual.handoverSlots(query)).slots, []);
+  assert.equal((await readDay('ZH')).startsAt, zurichDateTime(date, '08:00'));
+  await write({ ...slot, date, zone: 'ZH', start: '09:00', end: '15:00', postalCodes: ['8001'], moveoutTierRooms: 3.5 });
+  await write({ ...slot, date, start: '16:00', end: '18:00' });
+  const open = (await manual.handoverSlots(query)).slots;
+  assert.equal(open.length, 1);
+  const closed = (await readDay('SH')).slots[0];
+  await write({ action: 'set_slot_closed', date, id: closed.id, closed: true });
+
+  await blocked(true);
+  assert.equal((await readDay('ZH')).slots[0].usable, false);
+  assert.deepEqual((await manual.handoverSlots(query)).slots, []);
+  await blocked(false);
+  assert.deepEqual((await makeService().handoverSlots(query)).slots, open);
+  assert.deepEqual((await readDay('SH')).slots[0], { ...closed, closed: true, usable: false });
+  const live = createAvailabilityAdmin({ repository: createAvailabilityStore(db, 'live'), mode: 'live', clock: () => now });
+  assert.deepEqual((await live.handoverSlots(query)).slots, []);
+
+  const confirmed = { reference: 'K-TEST-EXISTING', mode: 'test', status: 'confirmed', scheduling: { date } };
+  values.set('kraken_bookings/existing', confirmed);
+  await blocked(true);
+  await blocked(false);
+  assert.equal((await readDay('ZH')).booked, true);
+  assert.deepEqual((await manual.handoverSlots(query)).slots, []);
+  assert.deepEqual(values.get('kraken_bookings/existing'), confirmed);
+  now = Date.parse('2026-12-17T09:00:00Z');
+  await blocked(true);
+  await blocked(false);
+  assert.equal((await readDay('ZH')).slots[0].usable, false);
+  await assert.rejects(write({ action: 'preview_import', month: '2026-12', text: '14' }),
+    { code: 'AVAILABILITY_IMPORT_UNAVAILABLE', status: 409 });
 });

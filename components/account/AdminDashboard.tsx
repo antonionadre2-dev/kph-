@@ -183,7 +183,10 @@ export default function AdminDashboard(props: PageProps) {
       setAction(null);
       notify(t("Operación registrada."));
       try { await refresh(); } catch { setError(t("La operación se registró, pero no se pudo actualizar la vista. Recarga antes de repetirla.")); }
-    } catch (err) { setError(errorMessage(err, t)); }
+    } catch (err) {
+      setError(err instanceof GatewayError && err.code === 'AVAILABILITY_DAY_BLOCKED'
+        ? availabilityCopy.dateUnavailable : errorMessage(err, t));
+    }
     finally { setBusy(false); }
   }
   async function sendMessage(event: FormEvent) {

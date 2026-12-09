@@ -35,9 +35,14 @@ export function customerTestDatabase(latencyMs=0){
     orderBy:(path:string,direction='asc')=>query(name,filters,bound,mask,path,direction==='desc'),
     get:()=>read({kind:'query',collection:name,filters:clone(filters),fields:mask,bound},()=>{
       let rows=[...values.keys()].filter(key=>key.startsWith(name+'/')).map(key=>snap(key));
-      rows=rows.filter(row=>filters.every(([path,op,value])=>op==='in'?value.includes(field(row.data(),path)):op==='=='?field(row.data(),path)===value:field(row.data(),path)<=value));
+      rows=rows.filter(row=>filters.every(([path,op,value])=>{
+        const actual=field(row.data(),path);
+        if(op==='in')return value.includes(actual);
+        if(op==='==')return actual===value;
+        return op==='>='?actual>=value:actual<=value;
+      }));
       if(order)rows.sort((a,b)=>{const x=field(a.data(),order),y=field(b.data(),order);return(typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y)))*(desc?-1:1);});
-      return{docs:rows.slice(0,bound).map(row=>snap(row.ref.key,mask)),empty:rows.length===0};
+      return{docs:rows.slice(0,bound).map(row=>snap(row.ref.key,mask)),empty:rows.length===0,size:Math.min(rows.length,bound)};
     }),
   });
   const db:any={collection:(name:string)=>query(name),getAll:(...refs:any[])=>getAll(refs),runTransaction:(work:any)=>{

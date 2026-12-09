@@ -1,5 +1,6 @@
 const copy = {
   de: {
+    dateUnavailable: 'Dieser Termin ist nicht mehr verfügbar. Wählen Sie einen anderen Tag.',
     review: 'Zeitfenster zur Prüfung', cancelled: 'Storniert · Zeitfenster gesperrt',
     unpaid: 'Zahlung und Erinnerung prüfen', pendingPayment: 'Zahlung abgleichen',
     release: 'Zeitfenster freigeben', releaseNote: 'Ich habe das stornierte Zeitfenster geprüft und möchte es wieder freigeben.',
@@ -8,6 +9,7 @@ const copy = {
     parking: 'Nur Bewohnerparkplätze. Zugang mit dem Kunden klären.', scope: 'Vereinbarter Umfang', expired: 'Zahlungsfrist abgelaufen',
   },
   en: {
+    dateUnavailable: 'This appointment date is no longer available. Please choose another day.',
     review: 'Slots to review', cancelled: 'Cancelled · slot closed',
     unpaid: 'Check payment and reminder', pendingPayment: 'Reconcile payment',
     release: 'Reopen slot', releaseNote: 'I reviewed the cancelled slot and want to reopen it.',
@@ -16,6 +18,7 @@ const copy = {
     parking: 'Residents-only parking. Arrange access with the customer.', scope: 'Agreed scope', expired: 'Payment deadline passed',
   },
   es: {
+    dateUnavailable: 'Esta fecha ya no está disponible. Elija otro día.',
     review: 'Franjas por revisar', cancelled: 'Cancelado · franja cerrada',
     unpaid: 'Revisar el pago y el recordatorio', pendingPayment: 'Conciliar el pago',
     release: 'Reabrir franja', releaseNote: 'He revisado la franja cancelada y quiero volver a abrirla.',
@@ -24,6 +27,7 @@ const copy = {
     parking: 'Aparcamiento exclusivo para residentes. Acordar el acceso con el cliente.', scope: 'Alcance acordado', expired: 'Plazo de pago vencido',
   },
   it: {
+    dateUnavailable: 'La data dell’appuntamento non è più disponibile. Scelga un altro giorno.',
     review: 'Fasce da verificare', cancelled: 'Annullato · fascia chiusa',
     unpaid: 'Verificare pagamento e promemoria', pendingPayment: 'Riconciliare il pagamento',
     release: 'Riaprire la fascia', releaseNote: 'Ho verificato la fascia annullata e voglio riaprirla.',
@@ -32,6 +36,7 @@ const copy = {
     parking: 'Parcheggio riservato ai residenti. Concordare l’accesso con il cliente.', scope: 'Prestazioni concordate', expired: 'Termine di pagamento scaduto',
   },
   pt: {
+    dateUnavailable: 'A data do serviço já não está disponível. Escolha outro dia.',
     review: 'Horários a rever', cancelled: 'Cancelado · horário fechado',
     unpaid: 'Verificar pagamento e lembrete', pendingPayment: 'Conciliar o pagamento',
     release: 'Reabrir horário', releaseNote: 'Verifiquei o horário cancelado e quero reabri-lo.',
@@ -40,6 +45,7 @@ const copy = {
     parking: 'Estacionamento exclusivo para residentes. Combinar o acesso com o cliente.', scope: 'Serviços acordados', expired: 'Prazo de pagamento expirado',
   },
   fr: {
+    dateUnavailable: 'Cette date de rendez-vous n’est plus disponible. Choisissez un autre jour.',
     review: 'Créneaux à examiner', cancelled: 'Annulé · créneau fermé',
     unpaid: 'Vérifier le paiement et le rappel', pendingPayment: 'Rapprocher le paiement',
     release: 'Rouvrir le créneau', releaseNote: 'J’ai vérifié le créneau annulé et souhaite le rouvrir.',

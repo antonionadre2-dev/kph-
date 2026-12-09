@@ -34,6 +34,11 @@ export async function assertDayWithoutHandover(tx:CapacityTx, record:any, date:s
   }
 }
 
+export async function assertAvailabilityDayUnblocked(tx: CapacityTx, mode: string, date: string) {
+  const day = await tx.get(AVAILABILITY_DAY_COLLECTION, mode + '_' + date);
+  if (day?.blocked === true) throw new DashboardError('AVAILABILITY_DAY_BLOCKED', 409);
+}
+
 /** One owner and no trusted end on legacy bookings. Serialize new confirmations
  * by whole Zurich workday. The Firestore transaction writes the claim and the
  * actual booking in one commit. Postgres holds are a separate public flow. */

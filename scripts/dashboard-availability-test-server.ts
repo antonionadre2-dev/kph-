@@ -1,11 +1,12 @@
-/** Explicit-start, loopback-only Phase A visual fixture. No provider or credential is constructed. */
+/** Explicit-start, loopback-only manual availability review. */
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createPhase5ReviewServer} from './dashboard-phase5-test-server.ts';
 import {createPhase5ReviewRuntime, PHASE5_REVIEW_CLOCK} from '../tests/helpers/dashboard-phase5-review-runtime.ts';
-import {createAvailabilityAdmin, type AvailabilityDayRecord, type AvailabilityRepository} from '../server/availability-admin.ts';
-import {addCalendarDays, createNightShift, WORK_TIME_ZONE, zurichDateTime} from '../src/availability/rules.ts';
-import {DashboardError} from '../server/dashboard-domain.ts';
+import {createAvailabilityAdmin} from '../server/availability-admin.ts';
+import {createAvailabilityStore} from '../server/availability-store.ts';
+import {AVAILABILITY_DAY_COLLECTION} from '../server/booking-capacity.ts';
+import {addCalendarDays, WORK_TIME_ZONE, zurichDateTime} from '../src/availability/rules.ts';
 
 const clone = <T>(value: T): T => structuredClone(value);
 const baseDate = new Intl.DateTimeFormat('sv-SE', {
@@ -15,24 +16,21 @@ const relativeDate = (days: number) => addCalendarDays(baseDate, days);
 
 export async function createAvailabilityReviewRuntime(origin: string) {
   if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin)) throw new Error('LOOPBACK_REVIEW_ONLY');
-  const base = await createPhase5ReviewRuntime(origin);
-  const shifts = new Set([7, 8, 9, 10].map(relativeDate));
-  const days = new Map<string, AvailabilityDayRecord>();
-  const counts = {calendarReads: 0, shiftsCreated: 0, shiftsReused: 0, capacityWrites: 0};
-  const seedSlot = (date: string, zone: 'SH' | 'WI' | 'ZH', start: string, end: string, label: string) => {
-    days.set(date, {blocked: false, slots: [{
+  const base = await createPhase5ReviewRuntime(origin, {availabilityEnabled: true});
+  const dayPrefix = AVAILABILITY_DAY_COLLECTION + '/test_';
+  const seedSlot = (date: string, zone: 'SH' | 'WI' | 'ZH', start: string, end: string, label: string, blocked = false) => {
+    base.memory.values.set(dayPrefix + date, {date, mode: 'test', blocked, slots: [{
       id: 'availability-review-' + date, zone, startsAt: zurichDateTime(date, start),
       endsAt: zurichDateTime(date, end), postalCodes: zone === 'SH' ? ['8200','8203'] : ['8001'],
       scope: label, closed: false,
+      ...(blocked ? {moveoutTierRooms: 3.5} : {}),
     }]});
   };
-  seedSlot(relativeDate(4), 'SH', '09:00', '12:00', 'TEST · Ventana de mañana, día libre');
+  seedSlot(relativeDate(4), 'SH', '09:00', '12:00', 'TEST · Franja de mañana');
   seedSlot(relativeDate(6), 'ZH', '14:00', '16:00', 'TEST · Ventana de Zúrich');
-  seedSlot(relativeDate(8), 'SH', '17:00', '19:00', 'TEST · Ventana después de turno nocturno');
-  days.set(relativeDate(12), {blocked: true, slots: []});
+  seedSlot(relativeDate(12), 'ZH', '09:00', '15:00', 'TEST · Franja de Zúrich en fecha bloqueada', true);
 
-  // A real-shaped synthetic confirmed record is visible in both the existing
-  // agenda and the import conflict list. Importing day +14 affects this job.
+  // This synthetic booking stays visible when the same date is blocked.
   const original = [...base.memory.values.entries()].find(([key, row]) => key.startsWith('kraken_bookings/')
     && row.status === 'confirmed' && row.confirmedAt && row.ownerUid === 'phase4-anna-main');
   if (!original) throw new Error('LOCAL_CONFIRMED_FIXTURE_REQUIRED');
@@ -43,45 +41,12 @@ export async function createAvailabilityReviewRuntime(origin: string) {
   record.payment = {...record.payment, checkoutAvailableUntil: zurichDateTime(date, '10:00')};
   base.memory.values.set('kraken_bookings/' + id, record);
 
-  const confirmed = (from: string, to: string) => [...base.memory.values.entries()]
-    .filter(([key, row]) => key.startsWith('kraken_bookings/') && row.mode === 'test'
-      && (['confirmed','in_progress','completed'].includes(row.status)
-        || row.status === 'date_proposed' && Boolean(row.confirmedAt))
-      && typeof row.scheduling?.date === 'string' && row.scheduling.date >= from && row.scheduling.date <= to)
-    .map(([, row]) => ({date: row.scheduling.date as string, reference: row.reference as string}));
-  let queue = Promise.resolve();
-  const repository: AvailabilityRepository = {
-    async days(dates) { return new Map(dates.map(date => [date, clone(days.get(date) ?? {blocked: false, slots: []})])); },
-    async confirmed(from, to) { return confirmed(from, to); },
-    update(date, _actorUid, change, requireNoConfirmed = false) {
-      const operation = queue.then(() => {
-        if (requireNoConfirmed && confirmed(date, date).length) throw new DashboardError('AVAILABILITY_BOOKING_CONFLICT', 409);
-        const current = clone(days.get(date) ?? {blocked: false, slots: []});
-        const next = change(current);
-        days.set(date, clone(next)); counts.capacityWrites++;
-      });
-      queue = operation.catch(() => {});
-      return operation;
-    },
-  };
-  const calendar = {
-    async listShiftDates(from: string, to: string) {
-      counts.calendarReads++;
-      return [...shifts].filter(date => date >= from && date <= to).sort();
-    },
-    async ensureShift(date: string): Promise<'created' | 'existing'> {
-      createNightShift(date);
-      if (shifts.has(date)) { counts.shiftsReused++; return 'existing'; }
-      shifts.add(date); counts.shiftsCreated++; return 'created';
-    },
-  };
-  const availability = createAvailabilityAdmin({calendar, repository, mode: 'test',
-    secret: 'availability-local-test-memory-signature-only-not-a-production-secret', clock: () => PHASE5_REVIEW_CLOCK});
+  const repository = createAvailabilityStore(base.memory.db, 'test');
+  const availability = createAvailabilityAdmin({repository, mode: 'test', clock: () => PHASE5_REVIEW_CLOCK});
   return {...base, runtime: {...base.runtime, availability}, state: () => ({...base.state(),
-    availability: {testOnly: true, source: 'TEST memory only', month: baseDate.slice(0,7),
-      shiftDates: [...shifts].sort(), days: [...days.entries()].map(([date, day]) => ({date, ...clone(day)})),
-      confirmedConflict: {date, reference: record.reference, importNightDate: relativeDate(14)}, counts: {...counts},
-      externalProviders: 0, googleWrites: 0, firestoreWrites: 0},
+    availability: {testOnly: true, source: 'manual', month: baseDate.slice(0,7),
+      days: [...base.memory.values].filter(([key]) => key.startsWith(dayPrefix)).map(([, day]) => clone(day)),
+      confirmedBooking: {date, reference: record.reference}, externalProviders: 0},
   })};
 }
 

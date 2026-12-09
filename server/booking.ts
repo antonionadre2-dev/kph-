@@ -45,7 +45,6 @@ import {createDashboardHandler} from './dashboard.ts';
 import {createAvailabilityAdmin, type AvailabilityAdmin} from './availability-admin.ts';
 import {createOwnerCheckingAlertSender,deliverOwnerCheckingAlert} from './invoice-payment-checking-alert.ts';
 import {createAvailabilityStore} from './availability-store.ts';
-import {createGoogleShiftCalendar} from './availability-google.ts';
 import { createHandoverChecker, handoverSlotQuery, readHandoverRequest } from './booking-handover.ts';
 import {createDashboardAccessHandler} from './dashboard-access.ts';
 import {createAuthEmailHandlers} from './auth-email.ts';
@@ -122,7 +121,7 @@ export function validateBookingRequest(input:any,now=Date.now()) {
   return {selection,quote,customer:{name,email:customer.email.trim().toLowerCase(),phone,address,postalCode:customer.postalCode,city},requestedDate:handover?.mode==='flexible'?'':input.requestedDate,requestedTime:handover?.mode==='flexible'?'':input.requestedTime,...(handover?{handover}:{}),language:acceptedLanguage,termsVersion:BOOKING_TERMS_VERSION,termsHash:document.sha256,...(input.residentParkingOnly===true?{residentParkingOnly:true as const}:{}),notes:string(input.notes??'',4000,'INVALID_NOTES',0),idempotencyKey,recovery:input.recovery};
 }
 
-export function createBookingService({store,tokenSecret,origin,mode='unconfigured',payment=null,sendEmail=null,sender='',clock=Date.now,recovery=null,emailCollectionEnabled=false,paymentNotificationsEnabled=false,paymentExpirationEnabled=false,urgentPaymentOwner}: {store:BookingStore;tokenSecret:string;origin:string;mode?:string;payment?:any;sendEmail?:any;sender?:string;clock?:()=>number;recovery?:any;emailCollectionEnabled?:boolean;paymentNotificationsEnabled?:boolean;paymentExpirationEnabled?:boolean;urgentPaymentOwner?:OwnerRequestPolicy}) {
+export function createBookingService({store,tokenSecret,origin,mode='unconfigured',payment=null,sendEmail=null,sender='',clock=Date.now,recovery=null,emailCollectionEnabled=false,paymentNotificationsEnabled=false,paymentExpirationEnabled=false,urgentPaymentOwner,availabilityEnabled=false}: {store:BookingStore;tokenSecret:string;origin:string;mode?:string;payment?:any;sendEmail?:any;sender?:string;clock?:()=>number;recovery?:any;emailCollectionEnabled?:boolean;paymentNotificationsEnabled?:boolean;paymentExpirationEnabled?:boolean;urgentPaymentOwner?:OwnerRequestPolicy;availabilityEnabled?:boolean}) {
   const token=(id:string)=>crypto.createHmac('sha256',tokenSecret).update(`booking:${id}`).digest('base64url');
   let recoveryService=recovery;
   let createCustomerAccessLink:((email:string,language:string)=>Promise<string>)|null=null;
@@ -405,7 +404,7 @@ export function createBookingService({store,tokenSecret,origin,mode='unconfigure
           }
         }
         return jobs;
-      },Boolean(checkHandover));
+      },availabilityEnabled||Boolean(checkHandover));
       if(invoiceIntegration&&usesFullPrepayment(saved))try{await invoiceIntegration.capture(id,saved.revision);}catch{console.warn('[booking:invoice]',{phase:'confirmation_pending'});}
       if(usesFullPrepayment(saved))try{await service.schedulePaymentReminders(id);}catch{}
       return await store.get(id)||saved;
@@ -712,6 +711,9 @@ export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.
       const store=createFirestoreBookingStore(db);
       phase='services';
       const mode=['live','test'].includes(env.PAYREXX_MODE||'')?env.PAYREXX_MODE!:'unconfigured';
+      const availability=env.KRAKEN_AVAILABILITY_ENABLED==='true'&&(mode==='live'||mode==='test')
+        ? createAvailabilityAdmin({repository:createAvailabilityStore(db,mode),mode,clock})
+        : undefined;
       const webhookReady=Boolean(env.PAYREXX_WEBHOOK_SECRET?.trim());
       const unsafeTestInstance=mode==='test'&&env.PAYREXX_INSTANCE?.toLowerCase()===PAYREXX_COMMERCIAL_POLICY.liveInstance;
       const paymentReady=Boolean(env.PAYREXX_INSTANCE&&env.PAYREXX_API_SECRET&&webhookReady&&mode!=='unconfigured'&&origin.startsWith('https://')&&!unsafeTestInstance);
@@ -735,7 +737,7 @@ export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.
       }else if(mode==='live'&&env.KRAKEN_CHAT_PRODUCTION_OWNER_EMAIL){
         urgentPaymentOwner={recipient:env.KRAKEN_CHAT_PRODUCTION_OWNER_EMAIL,allowedRecipients:['antonionadre2@gmail.com','kai@krakenpfm.ch'],locale:ownerLocale};
       }
-      const service=createBookingService({store,tokenSecret:secret,origin,mode,payment,sendEmail,sender:env.BOOKING_EMAIL_FROM,clock,emailCollectionEnabled:emailCollection.enabled,paymentNotificationsEnabled:env.BOOKING_EMAIL_COLLECTION_PAYMENTS_ENABLED==='true',paymentExpirationEnabled:env.KRAKEN_PAYMENT_EXPIRATION_ENABLED==='true',urgentPaymentOwner});
+      const service=createBookingService({store,tokenSecret:secret,origin,mode,payment,sendEmail,sender:env.BOOKING_EMAIL_FROM,clock,emailCollectionEnabled:emailCollection.enabled,paymentNotificationsEnabled:env.BOOKING_EMAIL_COLLECTION_PAYMENTS_ENABLED==='true',paymentExpirationEnabled:env.KRAKEN_PAYMENT_EXPIRATION_ENABLED==='true',urgentPaymentOwner,availabilityEnabled:Boolean(availability)});
       const invoiceStore=env.BOOKING_INVOICES_ENABLED==='true'&&['live','test'].includes(mode)?createFirestoreBookingInvoiceStore(db):null;
       const bankSettings=readBookingBankConfiguration(env);
       if(bankSettings.status==='invalid')console.warn('[booking:bank]',{status:bankSettings.status,errorCode:bankSettings.errorCode});
@@ -786,31 +788,10 @@ export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.
         }catch{console.warn('[booking:payment-checking-alert]',{status:'configuration_invalid'});}
       }
       const dashboardStore=createDashboardStore(db);
-      let availability:AvailabilityAdmin|undefined;
-      if(env.KRAKEN_AVAILABILITY_ENABLED==='true'&&(mode==='live'||mode==='test')){
-        try{
-          // TEST needs its own calendar explicitly. Never inherit a production
-          // calendar ID or permissions during a preview import.
-          const googleEnv=mode==='test'?{
-            AVAILABILITY_GOOGLE_CALENDAR_ID:env.AVAILABILITY_GOOGLE_TEST_CALENDAR_ID,
-            AVAILABILITY_GOOGLE_SERVICE_ACCOUNT_JSON:env.AVAILABILITY_GOOGLE_TEST_SERVICE_ACCOUNT_JSON,
-            AVAILABILITY_GOOGLE_CLIENT_EMAIL:env.AVAILABILITY_GOOGLE_TEST_CLIENT_EMAIL,
-            AVAILABILITY_GOOGLE_PRIVATE_KEY:env.AVAILABILITY_GOOGLE_TEST_PRIVATE_KEY,
-          }:env;
-          if(mode==='test'&&googleEnv.AVAILABILITY_GOOGLE_CALENDAR_ID&&
-            googleEnv.AVAILABILITY_GOOGLE_CALENDAR_ID.trim()===env.AVAILABILITY_GOOGLE_CALENDAR_ID?.trim()){
-            throw new Error('AVAILABILITY_TEST_CALENDAR_REQUIRED');
-          }
-          const calendar=createGoogleShiftCalendar(googleEnv);
-          if(calendar)availability=createAvailabilityAdmin({
-            calendar,repository:createAvailabilityStore(db,mode),secret,mode,clock,
-          });
-        }catch{console.warn('[availability]',{enabled:false,reason:'configuration'});}
-      }
       const handoverAvailability=availability&&env.KRAKEN_HANDOVER_AVAILABILITY_ENABLED==='true'?availability:undefined;
       const checkHandover=handoverAvailability?createHandoverChecker(handoverAvailability):undefined;
       if(checkHandover)service.setHandoverCheck(checkHandover);
-      const dashboard=createDashboardService({store:dashboardStore,bookingService:service,bookingStore:store,origin,mode,paymentReady,emailReady,emailReplies:emailReady&&emailCollection.enabled,allowedCheckoutOrigins:checkoutOrigins,validateAppointment,validatePropertyLocality:createDashboardLocalityValidator({clock}),clock,invoicesEnabled:Boolean(invoices),invoicePaymentPageEnabled:Boolean(invoicePayment),onInvoiceConfirmed:invoiceLifecycle?.capture,checkHandover});
+      const dashboard=createDashboardService({store:dashboardStore,bookingService:service,bookingStore:store,origin,mode,paymentReady,emailReady,emailReplies:emailReady&&emailCollection.enabled,allowedCheckoutOrigins:checkoutOrigins,validateAppointment,validatePropertyLocality:createDashboardLocalityValidator({clock}),clock,invoicesEnabled:Boolean(invoices),invoicePaymentPageEnabled:Boolean(invoicePayment),onInvoiceConfirmed:invoiceLifecycle?.capture,checkHandover,availabilityEnabled:Boolean(availability)});
       const accountDeletionKey=accountDeletionFirebaseKey(env,String(app.options?.projectId||''),origin);
       const account=createDashboardAccountService({store:dashboardStore,mode,clock,deletionAvailable:Boolean(accountDeletionKey),resolveDeletion:uid=>accountDeletion.resolveStatus(uid)});
       const accountDeletionState=createFirestoreAccountDeletionState(db);
