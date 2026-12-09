@@ -1,4 +1,4 @@
-import {CURRENT_APPOINTMENT_POLICY} from '../booking/appointmentPolicy';
+import {CURRENT_APPOINTMENT_POLICY} from '../booking/appointmentPolicy.ts';
 /** Authorized, invoice-bound facts only; absent fields never imply a guarantee. */
 export interface InvoicePaymentSummary {
   version: 1;
