@@ -13,7 +13,6 @@ import { publicHref } from '../../src/routing/site-paths';
 import { mediaAsset } from '../../src/media/images';
 import { HERO_DAY, HERO_NIGHT, HERO_DESKTOP_MEDIA, HERO_MOBILE_MEDIA, HERO_EMPTY_SOURCE, heroImage } from '../../src/home/hero-media';
 import { initialSceneCalendar } from '../../src/home/scene-calendar';
-import AbnahmegarantieBlock from '../AbnahmegarantieBlock';
 import OwnerExperience from './OwnerExperience';
 import { getBusinessProfileCopy } from '../../src/content/business-profile';
 import { getHomeFaqs } from '../../src/kai/facts';
@@ -126,7 +125,11 @@ function ApprovedHome({ onNavigate }: { onNavigate: (page: string) => void }) {
           <p className="hero-description">{t("Für Ihr Zuhause in Schaffhausen, Winterthur und Zürich.")}</p>
           <FeaturedMoveoutOffer language={homeLanguage} />
           <a className="button button-navy hero-primary-action kr-button kr-button--primary" href={serviceHref('end')} data-service="end" data-calculator="">{t('Umzugsreinigung berechnen')}</a>
-          <AbnahmegarantieBlock language={language} />
+          <p className="hero-guarantee" data-handover-guarantee="">
+            <strong>{t('Abnahmegarantie beim Pauschalpaket')}</strong>
+            <span>{t('Wird die vereinbarte Reinigung bei der offiziellen Abgabe beanstandet, reinigen wir die betroffenen Bereiche kostenlos nach.')}</span>
+            <a href={publicHref('/terms#agb-9-2', language)}>{t('AGB ansehen')}</a>
+          </p>
           <OwnerExperience language={language} />
           <a className="hero-service-details kr-button kr-button--quiet" href={publicHref('/umzugsreinigung/zuerich', language)}>{t('Umzugsreinigung in Zürich entdecken')}</a>
           <div className="hero-scene-controls">
