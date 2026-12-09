@@ -52,7 +52,7 @@ import {createAuthEmailHandlers} from './auth-email.ts';
 import {createFirestoreBookingInvoiceStore} from './booking-invoice-store.ts';
 import {createBookingInvoicesService,assertBookingInvoiceCheckoutBinding} from './booking-invoices.ts';
 import {createBookingInvoiceDocuments,createFirestoreBookingInvoiceArchive} from './booking-invoice-documents.ts';
-import {createBookingInvoiceLifecycle} from './booking-invoice-lifecycle.ts';
+import {createBookingInvoiceLifecycle,withIssuedInvoiceInstructions} from './booking-invoice-lifecycle.ts';
 import {canCheckoutInvoice,createBookingInvoiceCheckout,verifyInvoiceCheckoutAttempts,type InvoiceCheckoutInput} from './booking-invoice-checkout.ts';
 import {readBookingBankConfiguration} from './booking-bank-config.ts';
 import {createBookingBankPayments} from './booking-bank-payments.ts';
@@ -169,7 +169,8 @@ export function createBookingService({store,tokenSecret,origin,mode='unconfigure
     if(template==='appointment_reminder'&&Date.parse(job.notification?.renderData?.appointment?.start||'')<=clock())return false;
     return true;
   }
-  const reminders=createBookingReminders({store,sendEmail,origin,token,eligible:eligibleNotification,clock});
+  const preparePaymentNotification=(record:any,job:any)=>withIssuedInvoiceInstructions(record,job,invoiceIntegration?.checkoutSourceForInvoice);
+  const reminders=createBookingReminders({store,sendEmail,origin,token,eligible:eligibleNotification,clock,preparePaymentNotification});
   const service={
     remindersReady:reminders.ready,
     async schedulePaymentReminders(id:string){
@@ -600,7 +601,7 @@ export function createBookingService({store,tokenSecret,origin,mode='unconfigure
                 const primary=await createCustomerAccessLink(recipient,locale);
                 links={primary,secondary:new URL(`/kontakt?lang=${locale}`,origin).href};
               }
-              message=prepareCustomerEnvelope(job.notification,links,origin);
+              message=prepareCustomerEnvelope(await preparePaymentNotification(record,job),links,origin);
               // Keep the old stable job/provider key across a renderer rollout.
               message={...message,idempotencyKey:`kraken-booking:${job.id}`};
             } else {

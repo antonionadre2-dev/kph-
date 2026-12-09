@@ -493,3 +493,41 @@ test('all six communication snapshots bind real invoice/receipt PDF bytes to the
     assert.equal(f.values.get(C.test.counters+'/2026').value,1);
   }
 });
+
+test('authorized invoice viewers see issued bank instructions as unpaid under the exact current agreement', async () => {
+  const f = await fixture(), invoice = await f.service.issue(admin, f.record.bookingId, f.record.revision);
+  const source = await f.service.getInternalDocumentSource(invoice.id);
+  const record = f.current();
+  assert.equal((await f.service.get(alice, invoice.id)).paymentInstructionsIssued, undefined);
+  const marker = { invoiceId: invoice.id, agreementHash: source.agreementHash, documentVersion: source.documentVersion, mode: 'live',
+    totalCents: invoice.totalCents, kind: 'bank', issuedAt: '2026-11-29T10:01:00.000Z' };
+  const withProof = { ...record, invoicePaymentInstructions: marker };
+  f.set(withProof);
+  for (const viewer of [alice, admin]) {
+    const row = (await f.service.list(viewer))[0];
+    assert.equal(row.paymentInstructionsIssued, true);
+    assert.equal(row.status, 'open');
+    assert.equal(row.canCheckout, true);
+    assert.equal(row.receiptReady, false);
+    assert.doesNotMatch(JSON.stringify(row), /agreementHash|invoicePaymentInstructions|issuedAt.*10:01:00/);
+  }
+  assert.deepEqual(await f.service.list(bob), []);
+  const variants = [
+    { ...marker, invoiceId: 'R-2026-9999' }, { ...marker, agreementHash: 'different' }, { ...marker, documentVersion: 2 },
+    { ...marker, mode: 'test' }, { ...marker, totalCents: 1 }, { ...marker, kind: 'unknown' }, { ...marker, issuedAt: 'invalid' },
+  ];
+  for (const invoicePaymentInstructions of variants) {
+    f.set({ ...withProof, invoicePaymentInstructions });
+    assert.equal((await f.service.get(admin, invoice.id)).paymentInstructionsIssued, undefined);
+  }
+  for (const payment of [
+    { ...record.payment, status: 'pending', transactionId: '42' },
+    { ...record.payment, status: 'reconciliation_required' },
+    { ...record.payment, status: 'paid', transactionId: '42', amountPaidCents: invoice.totalCents, outstandingCents: 0 },
+  ]) {
+    f.set({ ...withProof, payment });
+    assert.equal((await f.service.get(admin, invoice.id)).paymentInstructionsIssued, undefined);
+  }
+  f.set({ ...withProof, status: 'cancelled' });
+  assert.equal((await f.service.get(admin, invoice.id)).paymentInstructionsIssued, undefined);
+});

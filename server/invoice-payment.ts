@@ -9,6 +9,7 @@ import {FULL_PREPAYMENT_TERMS_VERSION} from '../src/booking/fullPrepayment.ts';
 import {CURRENT_APPOINTMENT_POLICY} from '../src/booking/appointmentPolicy.ts';
 import {fitsHandover} from '../src/booking/handover.ts';
 import {checkedPaymentSummary,type InvoicePaymentSummary} from '../src/invoicing/payment-page-summary.ts';
+import {matchesInvoicePaymentInstructions} from './invoice-payment-instructions.ts';
 
 const base='/api/booking/invoice-payment';
 const locales=['de','en','es','pt','it','fr'];
@@ -41,10 +42,10 @@ export function invoicePaymentSummary(record:any,invoice:any,now:number):Invoice
   return Object.keys(summary).length>1?summary:undefined;
 }
 function instructionsMatch(context:Context){
-  const proof=context.record.invoicePaymentInstructions;
-  return proof&&proof.invoiceId===context.binding.invoiceId&&proof.agreementHash===context.binding.agreementHash
-    &&proof.documentVersion===context.binding.version&&proof.mode===context.binding.mode&&proof.totalCents===context.source.invoice.totalCents
-    &&['qr','bank'].includes(proof.kind)&&iso(proof.issuedAt);
+  const {invoiceId,agreementHash,version,mode}=context.binding;
+  return matchesInvoicePaymentInstructions(context.record.invoicePaymentInstructions,{
+    invoiceId,agreementHash,documentVersion:version,mode,totalCents:context.source.invoice.totalCents,
+  });
 }
 function paymentState(context:Context,now:number){
   const invoice=context.source.invoice,payment=context.record.payment||{};

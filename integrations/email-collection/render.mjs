@@ -5,6 +5,7 @@ import { normalizeEmailLanguage } from './language.mjs';
 import { businessHoursSentence } from '../../src/config/business-hours.mjs';
 import { paymentMessages } from './payment-copy.mjs';
 import { paymentExpiryMessages } from './payment-expiry-copy.mjs';
+import { paymentInstructionsCopy } from './payment-instructions-copy.mjs';
 
 export const defaultBrand = Object.freeze({
   name:'Kraken PFM', descriptor:'Properties & Facilities Management',
@@ -231,6 +232,8 @@ export function renderEmail(id, data, options={}) {
     const due=dateParts(data.paymentDueAt,language);
     fields.push([l.paymentDeadline,`${due.date} · ${due.time} (${l.timezone})`]);
   }
+  if(id==='payment_requested' && data.paymentModel==='full_prepayment' && data.extraPayment!==true
+    && data.paymentInstructionsIssued===true && price?.paidRappen===0) fields.push(paymentInstructionsCopy[language]);
   if(id==='magic_link' && expiry.date) fields.push([l.until,`${expiry.date} · ${expiry.time} (${l.timezone})`]);
   if(['deposit_received','payment_received','refund_issued'].includes(id) && data.paymentDetails){
     if(data.paymentDetails.receiptNumber) fields.push([l.receiptNumber,data.paymentDetails.receiptNumber]);

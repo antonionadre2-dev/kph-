@@ -102,3 +102,22 @@ test('missing runtime online availability never invents a payment action',()=>{
   assert.ok(!html.includes(invoicePanelText('es','onlinePayLive')));
  }
 });
+
+test('bank instructions issued are visible in both invoice panels and never render as a receipt', async () => {
+ const {paymentPageText} = await import('../src/invoicing/payment-page-copy.ts');
+ const issued = {...live, paymentInstructionsIssued: true};
+ for (const locale of ['de','en','es','pt','it','fr']) {
+  for (const actor of [owner,customer]) {
+   const tag = paymentPageText(locale,'instructionsIssued');
+   const html=render(issued,{actor,locale,actions:{download:noop}});
+   assert.ok(html.includes(tag));
+   assert.ok(html.includes(paymentPageText(locale,'instructionsHint')));
+   assert.ok(!html.includes(invoicePanelText(locale,'receipt')));
+   const list=render(issued,{actor,locale,initialInvoiceId:undefined});
+   assert.ok(list.includes(tag));
+   assert.ok(!render(live,{actor,locale}).includes(tag));
+   const paid={...issued,status:'paid',receiptReady:true,paymentProof:{transactionId:'42',amountCents:live.totalCents,verifiedAt:null}};
+   assert.ok(!render(paid,{actor,locale}).includes(tag));
+  }
+ }
+});

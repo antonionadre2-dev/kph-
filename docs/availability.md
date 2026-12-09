@@ -42,3 +42,11 @@ La consulta de devolución de Payrexx se hace al llegar a la página de pago. Mi
 La verificación completa necesita Firebase de preproducción, calendarios separados, Payrexx TEST independiente y correo de pruebas. Verifica la consulta pública a 390 × 844, el aviso de pago y la recepción del webhook. Usa únicamente credenciales TEST en la preview.
 
 El aviso de una comprobación que supera 15 minutos y tiene cita a menos de 12 horas usa exclusivamente un escenario Make de avisos al propietario. Configúralo con `PAYMENT_CHECKING_OWNER_WEBHOOK_URL` y `PAYMENT_CHECKING_OWNER_WEBHOOK_SECRET` en servidor. El escenario debe verificar la firma HMAC de `X-Kraken-Owner-Signature` sobre el cuerpo original y deduplicar por `Idempotency-Key`. TEST no llama al escenario. El cambio no reutiliza el webhook de Payrexx.
+
+## Oferta de limpieza y garantía
+
+La calculadora de fin de alquiler pide el código postal y las dimensiones de la vivienda antes de mostrar un total propio. La referencia inicial y las tarifas por unidad se leen del catálogo vigente. El importe de cada extra se desglosa al introducir la cantidad. La portada y las páginas de fin de alquiler enlazan al apartado 9.2 desde el resumen de la garantía.
+
+Las facturas abiertas muestran «Instrucciones de pago emitidas» cuando existe una constancia para la misma factura, versión y acuerdo. Los correos de pago y recordatorios que aún se estén preparando pueden mostrar ese estado y siguen distinguiéndolo de un cobro confirmado.
+
+Para completar la oferta del documento faltan la definición exacta de recuento de persianas, las tarifas nuevas y de aparcamiento por zona, las exclusiones explícitas y el alcance ampliado validado con MT-02. Las valoraciones requieren confirmar la ficha y la reseña en la fuente original.

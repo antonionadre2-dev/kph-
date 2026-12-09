@@ -65,6 +65,8 @@ export function checkedBookingInvoice(value: unknown): BookingInvoice {
     || invoice.paymentProof.method !== undefined && !isVerifiedPayrexxMethod(invoice.paymentProof.method))) invalid();
   if (['paid', 'partially_refunded', 'refunded'].includes(invoice.status) && !invoice.payment && !invoice.paymentProof) invalid();
   if (invoice.status === 'refunded' && invoice.refundedCents !== invoice.totalCents) invalid();
+  if (invoice.paymentInstructionsIssued !== undefined && (invoice.paymentInstructionsIssued !== true || !['open', 'overdue'].includes(invoice.status)
+    || invoice.payment || invoice.paymentProof || invoice.paymentReviewCode || invoice.receiptReady || invoice.refundedCents !== 0 || invoice.replacementInvoiceId)) invalid();
   if (invoice.canCheckout && (invoice.payment || invoice.paymentProof || invoice.paymentReviewCode || !['open', 'overdue'].includes(invoice.status))) invalid();
   return invoice;
 }

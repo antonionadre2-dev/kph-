@@ -158,3 +158,30 @@ test('a payment, cancellation or suppression arriving during attachment hydratio
   assert.equal('attachments' in mail.get(jobId).prepared,false);
  }
 });
+
+test('a new payment reminder can report proven instructions without updating the event or old envelopes', async () => {
+ const {withIssuedInvoiceInstructions}=await import('../server/booking-invoice-lifecycle.ts');
+ const {notificationForBooking, prepareCustomerEnvelope}=await import('../server/customer-notifications.ts');
+ const {record: stored}=await mailFixture();
+ const totalCents=stored.quote.totalCents, invoiceId='R-2026-0001', agreementHash='a'.repeat(64), paymentDueAt=stored.payment.paymentDueAt;
+ const proof={invoiceId,agreementHash,documentVersion:1,mode:'live',totalCents,kind:'qr',issuedAt:'2026-11-29T10:02:00.000Z'};
+ const lookup=async ()=>({invoice:{id:invoiceId,bookingId:stored.bookingId,bookingRevision:stored.revision,test:false,paymentInstructionsIssued:true,totalCents,dueAt:paymentDueAt},agreementHash,documentVersion:1} as any);
+ for(const language of ['de','en','es','pt','it','fr']) {
+  const record={...stored,language,languageSnapshot:{...snapshot,language},invoicePaymentInstructions:proof};
+  const notification=notificationForBooking(record,'payment_requested','test-existing-reminder-event',{paymentReminder:true});
+  const job={kind:'payment_reminder',bookingId:stored.bookingId,notification};
+  const issued=await withIssuedInvoiceInstructions(record,job,lookup);
+  assert.equal(issued.renderData.paymentInstructionsIssued,true);
+  assert.equal(notification.renderData.paymentInstructionsIssued,undefined);
+  assert.equal(issued.id,notification.id);
+  const links={primary:'https://krakenpfm.ch/',secondary:'https://krakenpfm.ch/kontakt'};
+  const message=prepareCustomerEnvelope(issued,links,'https://krakenpfm.ch');
+  const {paymentInstructionsCopy}=await import('../integrations/email-collection/payment-instructions-copy.mjs');
+  assert.ok(message.html.includes(paymentInstructionsCopy[language][0]));
+  assert.ok(message.text.includes(paymentInstructionsCopy[language][1]));
+  assert.equal(await withIssuedInvoiceInstructions(record,{...job,prepared:{text:'old prepared bytes'}},lookup),notification);
+  assert.equal(await withIssuedInvoiceInstructions({...record,invoicePaymentInstructions:{...proof,agreementHash:'different'}},job,lookup),notification);
+  assert.equal(await withIssuedInvoiceInstructions(record,job,async()=>{const current=await lookup();return {...current,invoice:{...current.invoice,paymentInstructionsIssued:undefined}};}),notification);
+  assert.equal(await withIssuedInvoiceInstructions(record,job,async()=>{throw new Error('lookup unavailable');}),notification);
+ }
+});

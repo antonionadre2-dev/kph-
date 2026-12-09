@@ -4,6 +4,7 @@ import type { BookingInvoice } from '../src/invoicing/types.ts';
 import type { Locale } from '../integrations/invoices-test/shared/invoice';
 import {BOOKING_TERMS_VERSION} from '../src/booking/terms.ts';
 import {languageForBackgroundEmail,normalizeEmailLanguage} from '../integrations/email-collection/language.mjs';
+import {matchesInvoicePaymentInstructions} from './invoice-payment-instructions.ts';
 
 interface Dependencies {
   invoices: {
@@ -28,6 +29,29 @@ const descriptor = (document: BookingInvoiceDocument, locale: Locale): BookingIn
   return {documentId: document.documentId, sha256: document.sha256, filename: document.filename, test: document.test, locale};
 };
 function failed(code: string): never { throw Object.assign(new Error(code), { code, definitelyNotSent: true }); }
+/** Enrich one existing unprepared request or reminder from its current private invoice.
+ * The stored notification event and any already prepared provider envelope keep their original bytes. */
+export async function withIssuedInvoiceInstructions(record: any, job: any,
+  lookup?: (id: string) => Promise<BookingInvoiceDocumentSource>) {
+  const { notification } = job;
+  const proof = record?.invoicePaymentInstructions, data = notification?.renderData;
+  if (!lookup || !proof || job.prepared || typeof proof.invoiceId !== 'string'
+    || !['payment_ready', 'payment_reminder'].includes(job.kind) || job.bookingId !== record.bookingId
+    || notification?.templateId !== 'payment_requested' || notification.entityId !== record.bookingId
+    || notification.recipientEmail !== record.customer?.email || data?.extraPayment === true
+    || data?.paymentModel !== 'full_prepayment' || data?.pricing?.paidRappen !== 0) return notification;
+  try {
+    const { invoice, agreementHash, documentVersion } = await lookup(proof.invoiceId);
+    if (invoice.paymentInstructionsIssued === true && invoice.bookingId === record.bookingId && invoice.bookingRevision === record.revision
+      && invoice.totalCents === data.pricing.totalRappen && invoice.dueAt === data.paymentDueAt
+      && ['test', 'live'].includes(record.mode) && invoice.test === (record.mode === 'test')
+      && matchesInvoicePaymentInstructions(proof, {
+        invoiceId: invoice.id, agreementHash, documentVersion, mode: record.mode, totalCents: invoice.totalCents,
+      })) return { ...notification, renderData: { ...data, paymentInstructionsIssued: true } };
+  } catch { /* Optional context does not block the original payment request. */ }
+  return notification;
+}
+
 function emailLanguage(record: any, job: any, renderedLanguage?: unknown): Locale {
   let selected:string,rendered:string|undefined;
   try {

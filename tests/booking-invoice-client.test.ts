@@ -78,3 +78,13 @@ test('verified provider method is optional for historical invoices and rejects u
  assert.equal(checkedBookingInvoice({...paid,paymentProof:{...proof,method:'twint'}}).paymentProof?.method,'twint');
  assert.throws(()=>checkedBookingInvoice({...paid,paymentProof:{...proof,method:'invoice'}}),{code:'INVALID_INVOICE_DATA'});
 });
+
+test('authenticated invoice instructions state cannot masquerade as settled or reviewed payment', () => {
+  const issued = { ...invoice, paymentInstructionsIssued: true };
+  assert.equal(checkedBookingInvoice(issued).paymentInstructionsIssued, true);
+  for (const changed of [
+    { paymentInstructionsIssued: 'true' }, { status: 'void' }, { receiptReady: true },
+    { paymentReviewCode: 'PAYMENT_CHECKOUT_REVIEW_REQUIRED', canCheckout: false }, { refundedCents: 100 },
+    { replacementInvoiceId: 'replacement' },
+  ]) assert.throws(() => checkedBookingInvoice({ ...issued, ...changed }), { code: 'INVALID_INVOICE_DATA' });
+});
