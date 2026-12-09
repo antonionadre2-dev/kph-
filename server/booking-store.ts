@@ -1,5 +1,8 @@
 import crypto from 'node:crypto';
-import { AVAILABILITY_DAY_COLLECTION, CAPACITY_CLAIMS, releasedCapacity } from './booking-capacity.ts';
+import { AVAILABILITY_DAY_COLLECTION, CAPACITY_CLAIMS, claimHandoverCapacity, releasedCapacity } from './booking-capacity.ts';
+import { DashboardError } from './dashboard-domain.ts';
+import { isTestBookingRecord } from './booking-classification.ts';
+import type { HandoverPlan } from '../src/booking/handover.ts';
 import { prepaymentExpiryDecision } from './booking-prepayment-expiry.ts';
 import type { Firestore } from 'firebase-admin/firestore';
 import { mailRetryBlock } from './booking-mail-safety.ts';
@@ -50,7 +53,7 @@ export function createFirestoreBookingStore(db:Firestore) {
         const outcome=await db.runTransaction(async tx=>{
           const record=(await tx.get(candidate.ref)).data();
           if(!record||record.mode!==mode||typeof record.capacityExpiryCheckAt!=='number'||record.capacityExpiryCheckAt>now)return null;
-          const reminderId=record.dashboard?.reminderJobId;
+          const reminderId=record.dashboard?.reminderJobId ?? record.autoConfirmation?.reminderJobId;
           const reminder=reminderId?(await tx.get(outbox.doc(digest(reminderId)))).data():null;
           const decision=prepaymentExpiryDecision(record,reminder,now);
           if(decision==='skip'){tx.update(candidate.ref,{capacityExpiryCheckAt:null});return decision;}
@@ -85,7 +88,7 @@ export function createFirestoreBookingStore(db:Firestore) {
         return job.id;
       });
     },
-    async create(key:string, fingerprint:string, record:any, mail:any) {
+    async create(key:string, fingerprint:string, record:any, mail:any, automatic?:{plan:HandoverPlan;startsAt:string}) {
       return db.runTransaction(async tx=>{
         const ref=keys.doc(digest(key)), previous=(await tx.get(ref)).data();
         if(previous) {
@@ -99,17 +102,37 @@ export function createFirestoreBookingStore(db:Firestore) {
         if(linked) {
           const existing=(await tx.get(bookings.doc(linked.id))).data();
           if(!existing || existing.customer.email!==record.customer.email)throw new BookingError('RECOVERY_EMAIL_MISMATCH',409);
+          if(automatic&&!existing.autoConfirmation)throw new BookingError('AUTO_CONFIRM_UNAVAILABLE',409);
           tx.create(ref,{id:existing.bookingId,fingerprint,createdAt:record.createdAt});
           return existing;
         }
         let finalized=record;
+        const writes: Array<{name:string;id:string;value:any}>=[];
+        const read=(name:string,id:string)=>tx.get(db.collection(name).doc(id)).then(snapshot=>snapshot.data()||null);
+        const stage=(name:string,id:string,value:any)=>{writes.push({name,id,value});};
+        if(automatic){
+          try {
+            const capacityClaim=await claimHandoverCapacity({
+              get:read,set:stage,async bookingsOnDay(date,mode){
+                const rows=await tx.get(bookings.where('scheduling.date','==',date).limit(251));
+                if(rows.docs.length>250)throw new BookingError('AVAILABILITY_BOOKINGS_UNAVAILABLE',503);
+                return rows.docs.map(row=>row.data()).filter(row=>mode==='test'?row.mode==='test':!isTestBookingRecord(row));
+              },
+            },finalized,automatic.plan,record.scheduling.date,automatic.startsAt);
+            finalized={...finalized,capacityClaim};
+          }catch(cause){
+            if(cause instanceof DashboardError)throw new BookingError(cause.code,cause.status);
+            throw cause;
+          }
+        }
         if(record.intakeSnapshot?.version===1){
           const prior=(await tx.get(bookings.where('customer.email','==',record.customer.email).limit(501))).docs;
           if(prior.length>500)throw new BookingError('DATASET_LIMIT_REACHED',503);
           const existing=prior.map(row=>row.data()).filter(row=>row.mode===record.mode).length;
-          finalized=await allocateIntakeIdentity({get:async(name,id)=>(await tx.get(db.collection(name).doc(id))).data()||null,set:(name,id,value)=>tx.set(db.collection(name).doc(id),clean(value))},record,existing);
+          finalized=await allocateIntakeIdentity({get:read,set:stage},finalized,existing);
         }
         const made=typeof mail==='function'?mail(finalized):mail,jobs=Array.isArray(made)?made:made?[made]:[];
+        for(const {name,id,value} of writes)tx.set(db.collection(name).doc(id),clean(value));
         tx.create(bookings.doc(finalized.bookingId),clean(finalized));
         tx.create(ref,{id:finalized.bookingId,fingerprint,createdAt:finalized.createdAt});
         if(recoveryRef)tx.create(recoveryRef,{id:finalized.bookingId,createdAt:finalized.createdAt});

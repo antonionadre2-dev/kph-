@@ -8,20 +8,34 @@ const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
 export async function createHandoverFixture(port=0){
  const bundle=await build({stdin:{resolveDir:root,loader:'tsx',contents:`
   import React from 'react';import {createRoot} from 'react-dom/client';import {I18nProvider} from './i18n.ts';import Calculator from './components/ServiceCalculatorPage.tsx';
-  import {writeCalculatorDraft} from './src/booking/calculatorDraft.ts';import {defaultSelection} from './src/booking/pricing.ts';import {BOOKING_TERMS_VERSION as TERMS_VERSION} from './src/booking/terms.ts';import {handoverInstant,zurichDateAndTime} from './src/booking/handover.ts';
+  import {writeCalculatorDraft} from './src/booking/calculatorDraft.ts';import {calculatePrice,defaultSelection} from './src/booking/pricing.ts';import {BOOKING_TERMS_VERSION as TERMS_VERSION} from './src/booking/terms.ts';import {handoverInstant,zurichDateAndTime} from './src/booking/handover.ts';
   const p=new URLSearchParams(location.search),language=p.get('lang')||'de',mode=p.get('mode')||'selected';
   const date=zurichDateAndTime(Date.now()+14*86400000).date,cleanDate=zurichDateAndTime(Date.now()+13*86400000).date;
-  const handover={date,time:'10:00',unknown:mode==='unknown',flexible:mode==='flexible'||mode==='unknown'};
+  const autoConfirmAvailable=mode.startsWith('auto');
+  const unknown=mode==='unknown'||mode==='auto-unknown';
+  const handover={date,time:'10:00',unknown,flexible:mode==='flexible'||unknown};
   const slot={date:cleanDate,time:'10:00',startsAt:handoverInstant(cleanDate,'10:00'),endsAt:handoverInstant(cleanDate,'16:00')};
   localStorage.clear();sessionStorage.clear();if(mode!=='offer')writeCalculatorDraft({choice:'endOfTenancy',selection:defaultSelection('endOfTenancy'),wizardStep:p.get('step')==='review'?2:1,customer:{name:'TEST Anna Muster',email:'anna@example.invalid',phone:'+41790000000',address:'TEST Weg 1',postalCode:'8203',city:'Schaffhausen'},requestedDate:'',requestedTime:'',notes:'TEST local fixture',handover,residentParkingOnly:false});
   window.__fixture={requests:[],slot,handover,externalMutations:0};
+  let confirmedBooking=null;
   window.fetch=async(input,options={})=>{
    const url=new URL(typeof input==='string'?input:input.url,location.href),method=options.method||'GET';
    const data=options.body?JSON.parse(options.body):null;window.__fixture.requests.push({path:url.pathname,search:url.search,method,data});
    let body={available:false},status=200;
-   if(url.pathname==='/api/booking/config')body={available:true,paymentReady:false,emailReady:false,invoicesReady:false,mode:'test',termsVersion:TERMS_VERSION,handoverAvailability:true,paymentModel:'full_prepayment'};
-   else if(url.pathname==='/api/booking/availability')body=mode==='no-fit'?{slots:[],reason:'service_does_not_fit'}:mode==='no-window'?{slots:[],reason:'no_work_window'}:{slots:[slot],reason:null};
-   else if(url.pathname==='/api/booking/requests'&&method==='POST'){body={code:'AVAILABILITY_CHANGED'};status=409;}
+   if(url.pathname==='/api/booking/config')body={available:true,paymentReady:autoConfirmAvailable,emailReady:autoConfirmAvailable,invoicePaymentPage:autoConfirmAvailable,invoicesReady:autoConfirmAvailable,mode:'test',termsVersion:TERMS_VERSION,handoverAvailability:true,autoConfirmAvailable,paymentModel:'full_prepayment'};
+   else if(url.pathname==='/api/booking/availability'){
+    const conflicting=mode==='auto-conflict'&&window.__fixture.requests.some(r=>r.path==='/api/booking/requests'&&r.method==='POST');
+    body=mode==='no-fit'?{slots:[],reason:'service_does_not_fit'}:mode==='no-window'||conflicting?{slots:[],reason:'no_work_window'}:{slots:[slot],reason:null};
+   }
+   else if(url.pathname==='/api/booking/requests'&&method==='POST'){
+    if(mode==='auto'&&data.confirmAvailableSlot===true&&data.expectedSlotEndsAt===slot.endsAt){
+      const quote=calculatePrice(data.selection);
+      body=confirmedBooking={bookingId:'auto-local-test',publicToken:'local-fixture-token-not-a-secret',reference:'TEST-AUTO-001',status:'confirmed',quote,quoteRevision:1,selection:data.selection,customer:data.customer,language,termsVersion:TERMS_VERSION,confirmedAt:Date.now(),canCheckout:true,
+       handover:{mode:'selected',at:handoverInstant(handover.date,handover.time),endsAt:slot.endsAt},scheduling:{status:'confirmed',date:slot.date,time:slot.time,endTime:'16:00',timeZone:'Europe/Zurich'},
+       payment:{status:'awaiting_payment',model:'full_prepayment',amountPaidCents:0,totalDueCents:quote.totalCents,amountDueNowCents:quote.totalCents,paymentDueAt:new Date(Date.now()+3*86400000).toISOString()}};
+    }else {body={code:mode==='auto-conflict'?'AVAILABILITY_BOOKING_CONFLICT':'AVAILABILITY_CHANGED'};status=409;}
+   }
+   else if(url.pathname==='/api/booking/requests/auto-local-test'&&method==='GET'&&confirmedBooking)body=confirmedBooking;
    else if(method!=='GET')throw Error('Unexpected mutation blocked by local fixture');
    return new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json'}});
   };

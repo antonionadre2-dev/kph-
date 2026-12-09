@@ -47,6 +47,7 @@ test('handover availability, safe manual requests, access flag and consent work 
    }
    await click('.kr-calc-main-submit button[type="submit"]');await browser.waitFor('window.__fixture.requests.some(r=>r.path==="/api/booking/requests"&&r.method==="POST")');
    const submitted=(await requests())[0].data;
+   assert.equal(submitted.confirmAvailableSlot,undefined);
    assert.deepEqual(submitted.handover,await browser.evaluate('({date:window.__fixture.handover.date,time:"10:00"})'));
    assert.equal(submitted.requestedDate,slot.date);assert.equal(submitted.requestedTime,slot.time);assert.equal(submitted.residentParkingOnly,true);
    assert.equal(submitted.language,language);assert.ok(submitted.termsHash);assert.ok(submitted.idempotencyKey);
@@ -69,6 +70,44 @@ test('handover availability, safe manual requests, access flag and consent work 
    if(mode==='unknown')assert.deepEqual(payload.handover,{unknown:true,flexible:true});else assert.equal(payload.handover.time,'10:00');
    results.push({language:'de',width:390,height:844,scenario:mode,consentPosts:0,fixturePosts:1});
   }
+  for(const [mode,width] of [['auto',390],['auto',1440],['auto-conflict',390]]){
+   await boot('es',width,844,mode);
+   await browser.waitFor('document.querySelectorAll(".kr-handover-slot input").length===1');
+   await click('.kr-handover-slot input');
+   await click('.kr-calc-footer-next');
+   assert.equal(await step(),'2');
+   const submit='.kr-calc-main-submit button[type="submit"]';
+   assert.equal(await browser.evaluate(`document.querySelector(${JSON.stringify(submit)}).textContent.trim()`),bookingText('es','autoConfirmSubmit'));
+   await click('#kr-calc-final-consent');
+   assert.equal((await requests()).length,0);
+   await click(submit);
+   await browser.waitFor('window.__fixture.requests.some(r=>r.path==="/api/booking/requests"&&r.method==="POST")');
+   const payload=(await requests())[0].data;
+   assert.equal(payload.confirmAvailableSlot,true);
+   assert.equal(payload.expectedSlotEndsAt,await browser.evaluate('window.__fixture.slot.endsAt'));
+   if(mode==='auto-conflict'){
+    await browser.waitFor('document.querySelector(".kr-calc-step-panel")?.dataset.step==="1"');
+    await browser.waitFor('document.querySelectorAll(".kr-handover-slot input").length===0');
+    assert.ok((await browser.evaluate('document.body.innerText')).includes(bookingText('es','autoConfirmSlotTaken')));
+    assert.equal(await browser.evaluate('document.getElementById("kr-calc-name").value'),'TEST Anna Muster');
+   }else{
+    await browser.waitFor('Boolean(document.querySelector("#kr-calc-result-title"))');
+    assert.equal(await browser.evaluate('document.querySelector("#kr-calc-result-title").textContent'),bookingText('es','appointmentConfirmed'));
+    assert.ok(await browser.evaluate('Boolean(document.querySelector(".kr-calc-payment-card"))'));
+    assert.ok((await browser.evaluate('document.body.innerText')).includes(bookingText('es','confirmedPayNext')));
+    assert.equal(await browser.evaluate('document.querySelector(".kr-calc-payment-card button.kr-calc-primary").disabled'),true,'Payment still requires a separate action');
+   }
+   results.push({language:'es',width,height:844,scenario:mode,consentPosts:0,fixturePosts:1});
+  }
+  await boot('es',390,844,'auto-unknown');
+  await click('.kr-calc-footer-next');assert.equal(await step(),'2');
+  await click('#kr-calc-final-consent');
+  await click('.kr-calc-main-submit button[type="submit"]');
+  await browser.waitFor('window.__fixture.requests.some(r=>r.method==="POST")');
+  const flexible=(await requests())[0].data;
+  assert.deepEqual(flexible.handover,{unknown:true,flexible:true});
+  assert.equal(flexible.confirmAvailableSlot,undefined);
+  assert.equal(flexible.expectedSlotEndsAt,undefined);
   assert.equal(fixture?.rejectedHttpMutations||0,0);assert.equal(await browser.evaluate('window.__fixture.externalMutations'),0);
  }finally{
   if(evidence)await writeFile(path.join(evidence,'calculator-f1-e-f3.json'),JSON.stringify({fixture:'actual React UI with local API stubs',outboundCustomerMutations:0,realPayments:0,results},null,2));

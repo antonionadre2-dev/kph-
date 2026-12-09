@@ -133,7 +133,14 @@ export function createInvoicePaymentService({access,invoices,documents,bookingSe
         else{
           if(typeof input.bookingId!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(input.bookingId))return fail('INVALID_REQUEST',400);
           const candidate=await invoices.lookupInternalForBooking(input.bookingId);if(!candidate)return fail();
-          source=await invoices.getDocumentSource(viewer.actor,candidate.invoice.id);
+          const context=viewer.actor.verified&&bookingAccess?await current(candidate.invoice.id):null;
+          if(context?.record.autoConfirmation&&!context.binding.ownerUid&&
+            context.binding.email===viewer.actor.email.trim().toLowerCase()){
+            await bookingService.authenticated(input.bookingId,bookingAccess);
+            source=context.source;
+          }else{
+            source=await invoices.getDocumentSource(viewer.actor,candidate.invoice.id);
+          }
         }
       }else{
         if(input.invoiceId||typeof input.bookingId!=='string'||typeof bookingAccess!=='string')return fail();

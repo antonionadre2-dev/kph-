@@ -71,7 +71,7 @@ interface Customer {
 interface RecoveryAccess { id: string; accessToken: string }
 interface BookingConfig {
   available: boolean; paymentReady: boolean; onlineCheckoutOffered?:boolean; paymentBrands?:{id:string;label:string}[]; emailReady: boolean; mode: 'test' | 'live' | 'unconfigured';
-  invoicePaymentPage?: boolean; handoverAvailability?:boolean;
+  invoicePaymentPage?: boolean; handoverAvailability?:boolean; autoConfirmAvailable?:boolean;
   termsVersion: string; paymentModel?: 'full_prepayment'; termsDocuments?: Record<string,TermsMetadata>;
 }
 interface BookingView {
@@ -376,6 +376,7 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
   const [configLoading, setConfigLoading] = useState(true);
   const [configAttempt, setConfigAttempt] = useState(0);
   const handoverKey=handoverScopeKey(handover,selection,customer.postalCode,customer.city);
+  const [manualSlotRequest,setManualSlotRequest] = useState(false);
   const selectedHandoverSlot=handoverSlot?.key===handoverKey?handoverSlot.slot:null;
   useEffect(()=>{setTermsAccepted(false);acceptedTermsSnapshot.current=null;},[locale,config?.termsVersion]);
   const acceptTerms=(checked:boolean)=>{
@@ -477,6 +478,8 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
     catch (cause) { return { quote: null, priceError: cause instanceof PricingValidationError ? cause : new PricingValidationError('invalid_selection', 'selection', '') }; }
   }, [selection, endDimensionsMissing]);
   const handoverActive = !preview && config?.handoverAvailability === true && isFixedApartment && quote?.priceType === 'fixed';
+  const autoConfirmEnabled = handoverActive && !manualSlotRequest && config?.autoConfirmAvailable === true;
+  const autoConfirmSlot = autoConfirmEnabled && !handover.unknown && !handover.flexible ? selectedHandoverSlot : null;
   const endPersonalQuote = Boolean(endSelection && quote && quote.totalCents === null && quote.priceType !== 'from');
   const needsEndDetails = Boolean(endSelection && (!hasPostalCode || endDimensionsMissing));
   const showEndReference = isFixedApartment && needsEndDetails && !endOutsideArea && !endPersonalQuote;
@@ -738,6 +741,7 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
     setTermsAccepted(false); setError('');
   };
   const updateCustomer = (key: keyof Customer, value: string) => {
+    if(key==='email')setManualSlotRequest(false);
     const previousAuto = autofilledLocality.current;
     if (key === 'city' || key === 'postalCode') autofilledLocality.current = null;
     setCustomer(current => ({ ...current, [key]: value, ...(key === 'postalCode' && previousAuto?.locality === current.city ? { city: '' } : {}) }));
@@ -900,6 +904,7 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
     }
     const payload = {
       selection, customer, ...(handoverActive?{handover:handoverPayload(handover),...(!handover.unknown&&!handover.flexible?{requestedDate,requestedTime}:{})}:{requestedDate,requestedTime}), ...(residentParkingOnly?{residentParkingOnly:true}:{}), notes, language: bookingRequestLanguage(language, window.location.href),
+      ...(autoConfirmSlot ? {confirmAvailableSlot: true, expectedSlotEndsAt: autoConfirmSlot.endsAt} : {}),
       termsAccepted: true, termsVersion: acceptedTermsSnapshot.current?.version || config.termsVersion || TERMS_VERSION, termsHash:acceptedTermsSnapshot.current?.hash,
       pricingVersion: quote.pricingVersion, acceptedTotalCents: quote.totalCents,
       ...(recoveryAccess ? { recovery: recoveryAccess } : {}),
@@ -929,7 +934,22 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
     } catch (cause) {
       const fieldByCode: Record<string, string> = { INVALID_NAME: 'name', INVALID_EMAIL: 'email', INVALID_PHONE: 'phone', INVALID_ADDRESS: 'address', INVALID_POSTAL_CODE: 'postal', INVALID_CITY: 'city', INVALID_DATE: 'date', INVALID_TIME: 'time', INVALID_DATE_TIME: 'date', DATE_OUT_OF_RANGE: 'date' };
       if (cause instanceof BookingApiError && fieldByCode[cause.code]) revealIssue({ step: 1, message: text(cause.code.includes('DATE') || cause.code.includes('TIME') ? 'invalidDate' : 'invalidContact'), fieldId: `kr-calc-${fieldByCode[cause.code]}` });
-      else if(cause instanceof BookingApiError && ['HANDOVER_REQUIRED','INVALID_HANDOVER','HANDOVER_OUTSIDE_WINDOW','AVAILABILITY_CHANGED'].includes(cause.code)){setHandoverSlot(null);revealIssue({step:1,message:text('handoverRequired'),fieldId:'kr-calc-handover-date'});}
+      else if (cause instanceof BookingApiError && ['AVAILABILITY_CHANGED', 'AVAILABILITY_BOOKING_CONFLICT', 'AVAILABILITY_DAY_BLOCKED'].includes(cause.code)) {
+        setHandoverSlot(null);
+        setRequestedDate('');
+        setRequestedTime('');
+        revealIssue({step:1, message:text('autoConfirmSlotTaken')});
+      }
+      else if (cause instanceof BookingApiError && ['HANDOVER_REQUIRED','INVALID_HANDOVER','HANDOVER_OUTSIDE_WINDOW'].includes(cause.code)) {
+        setHandoverSlot(null);
+        revealIssue({step:1,message:text('handoverRequired'),fieldId:'kr-calc-handover-date'});
+      }
+      else if (cause instanceof BookingApiError && cause.code === 'AUTO_CONFIRM_UNAVAILABLE') {
+        setManualSlotRequest(true);
+        setTermsAccepted(false);
+        setConfigAttempt(value => value + 1);
+        revealIssue({step:2,message:text('autoConfirmUnavailable')});
+      }
       else if (cause instanceof BookingApiError && cause.code === 'PRICE_CHANGED') revealIssue({ step: 0, message: text('priceChanged') });
       else if (cause instanceof BookingApiError && cause.code === 'TERMS_REQUIRED') {
         setTermsAccepted(false); setConfigAttempt(value => value + 1);
@@ -989,7 +1009,7 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
     verifiedSuccess.current='';verifyingPayment.current='';
     setBookingAccess(null); setBooking(null); setReturnMissing(false); setChoice('endOfTenancy'); setSelection(selectionFor('endOfTenancy'));
     setTermsAccepted(false); setPayConsent(false); setError(''); setCustomer({ ...emptyCustomer });
-    setRequestedDate(''); setRequestedTime(BUSINESS_HOURS.opens); setNotes(''); setResidentParkingOnly(false); setHandover({...emptyHandover});setHandoverSlot(null);
+    setRequestedDate(''); setRequestedTime(BUSINESS_HOURS.opens); setNotes(''); setResidentParkingOnly(false); setHandover({...emptyHandover});setHandoverSlot(null);setManualSlotRequest(false);
     setKaiSummary(null); setKaiConflicts([]); touchedSelection.current.clear(); interruptedSelections.current.clear();
     setWizardStep(0);
     setRecoveryAccess(null); setRecoveryEmailLanguage(null);setEmailLanguageNotice(null);setRecoveryRestored(false); setRecoveryLoading(false);
@@ -1136,6 +1156,8 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
   const held = booking?.scheduling.status === 'held' || Boolean(booking?.scheduling.status === 'confirmed' && !paid && !cancelled);
   const needsReschedule = booking?.scheduling.status === 'needs_reschedule';
   const pending = booking?.payment.status === 'pending';
+  const confirmedBeforePayment = booking?.status === 'confirmed' && booking.scheduling.status === 'confirmed'
+    && booking.payment.model === 'full_prepayment';
   const changedPayment = Boolean(booking && ['refunded', 'partially_refunded', 'partially-refunded', 'chargeback', 'disputed', 'reconciliation_required'].includes(booking.payment.status));
   const dueNow = booking?.payment.amountDueNowCents;
   const depositPercent = fullPrepayment || !booking ? 100 : booking.payment.depositPercent ?? 15;
@@ -1232,8 +1254,8 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
       {booking ? <section className="kr-calc-result" aria-labelledby="kr-calc-result-title">
         <div className="kr-calc-result-heading">
           <span className="kr-calc-result-icon">{paid || booking.scheduling.status==='requested' && !pending && !changedPayment && !needsReschedule ? <CalculatorCompletionCheck /> : held ? <CalendarDays aria-hidden="true" /> : <ClipboardList aria-hidden="true" />}</span>
-          <div><p className="kr-calc-eyebrow">{text('reference')} · {booking.reference || booking.bookingId}</p><h2 id="kr-calc-result-title" ref={submittedResult} tabIndex={-1}>{text(cancelled ? 'cancelledTitle' : testPaid ? 'testTitle' : changedPayment ? 'paymentChangedTitle' : needsReschedule ? 'rescheduleTitle' : paid ? (depositPercent < 100 ? 'depositPaidTitle' : 'paidTitle') : pending ? 'pendingTitle' : holdHasExpired ? 'holdExpiredTitle' : held ? 'heldTitle' : 'receivedTitle')}</h2>
-            <p>{text(cancelled ? 'cancelledBody' : testPaid ? 'testBody' : changedPayment ? 'inactiveReceipt' : needsReschedule ? 'rescheduleBody' : paid ? 'paidBody' : pending ? 'pendingBody' : holdHasExpired ? 'holdExpiredBody' : held ? 'heldBody' : 'receivedBody')}</p>
+          <div><p className="kr-calc-eyebrow">{text('reference')} · {booking.reference || booking.bookingId}</p><h2 id="kr-calc-result-title" ref={submittedResult} tabIndex={-1}>{text(cancelled ? 'cancelledTitle' : testPaid ? 'testTitle' : changedPayment ? 'paymentChangedTitle' : needsReschedule ? 'rescheduleTitle' : paid ? (depositPercent < 100 ? 'depositPaidTitle' : 'paidTitle') : pending ? 'pendingTitle' : holdHasExpired ? 'holdExpiredTitle' : confirmedBeforePayment ? 'appointmentConfirmed' : held ? 'heldTitle' : 'receivedTitle')}</h2>
+            <p>{text(cancelled ? 'cancelledBody' : testPaid ? 'testBody' : changedPayment ? 'inactiveReceipt' : needsReschedule ? 'rescheduleBody' : paid ? 'paidBody' : pending ? 'pendingBody' : holdHasExpired ? 'holdExpiredBody' : confirmedBeforePayment ? 'confirmedPayNext' : held ? 'heldBody' : 'receivedBody')}</p>
             {!preview && booking.scheduling.status === 'requested' && !paid && !testPaid && !changedPayment && <p>{text('paymentNextStep')}</p>}</div>
         </div>
         {preview && booking.demo && monthly && booking.scheduling.status === 'requested' && <fieldset className="kr-calc-demo-period"><legend>{periodCopy.monthly}</legend><p>{text('monthlyPaymentNote')}</p><div className="kr-calc-fields"><label>{periodCopy.periodStart}<input type="date" value={demoPeriod.start} onChange={event=>setDemoPeriod(current=>({...current,start:event.target.value}))} /></label><label>{periodCopy.periodEnd}<input type="date" value={demoPeriod.end} onChange={event=>setDemoPeriod(current=>({...current,end:event.target.value}))} /></label><label>{periodCopy.visits}<input type="number" min={1} max={31} step={1} value={demoPeriod.visits} onChange={event=>setDemoPeriod(current=>({...current,visits:event.target.value}))} /></label></div></fieldset>}
@@ -1309,7 +1331,7 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
                 </div>
               </fieldset>}
               {wizardStep === 1 && <>
-                {handoverActive&&selection&&<HandoverAvailability language={locale} value={handover} scopeKey={handoverKey} selection={selection} quote={quote} postalCode={customer.postalCode} city={customer.city} selected={selectedHandoverSlot} disabled={submitting} onChange={value=>{setHandover(value);setHandoverSlot(null);setRequestedDate('');setRequestedTime('');setTermsAccepted(false);setError('');}} onSelect={slot=>{setHandover({...handover,flexible:false});setHandoverSlot({key:handoverKey,slot});setRequestedDate(slot.date);setRequestedTime(slot.time);setTermsAccepted(false);setError('');}}/>}
+                {handoverActive&&selection&&<HandoverAvailability language={locale} value={handover} scopeKey={handoverKey} selection={selection} quote={quote} postalCode={customer.postalCode} city={customer.city} selected={selectedHandoverSlot} disabled={submitting} autoConfirm={autoConfirmEnabled} onChange={value=>{setHandover(value);setHandoverSlot(null);setRequestedDate('');setRequestedTime('');setTermsAccepted(false);setError('');}} onSelect={slot=>{setHandover({...handover,flexible:false});setHandoverSlot({key:handoverKey,slot});setRequestedDate(slot.date);setRequestedTime(slot.time);setTermsAccepted(false);setError('');}}/>}
                 <fieldset className="kr-calc-fields-group" disabled={submitting}><legend className="kr-calc-sr-only">{text('planTitle')}</legend>
                   <div className="kr-calc-fields">
                     <div className="kr-calc-field kr-calc-wide"><label htmlFor="kr-calc-address">{text('address')}</label><input id="kr-calc-address" {...fieldAttributes('kr-calc-address')} name="street-address" autoComplete="street-address" required minLength={3} maxLength={180} value={customer.address} onChange={event => updateCustomer('address', event.target.value)} />{inlineFieldError('kr-calc-address')}</div>
@@ -1340,15 +1362,15 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
                   {quote?.manualReviewReasons.map(notice => <p key={notice.code} className="kr-calc-hint">{text(`notice.${notice.code}`)}</p>)}
                   <p className="kr-calc-hint">{quote?.priceType === 'estimate' ? pricingText('estimateHint') : quote?.priceType === 'from' ? pricingText('fromHint') : text(manualReview ? 'manualPrice' : 'scopeFixed')}</p></details>
                 </article>
-                <article className="kr-calc-review-block"><header><h3><MapPin aria-hidden="true" />{text('reviewAppointment')}</h3><button type="button" className="kr-calc-text-button kr-calc-edit-button" aria-label={`${text('editSelection')}: ${text('reviewAppointment')}`} onClick={() => navigateStep(1)}><Pencil aria-hidden="true" /><span className="kr-calc-sr-only">{text('editSelection')}</span></button></header><p>{customer.address}<br />{customer.postalCode} {normalizeLocalityLabel(customer.city)}</p><p><strong>{reviewDate}</strong>{(!handoverActive||!handover.flexible)&&<><br />{requestedTime} · {text('swissTime')}</>}</p>{handoverActive&&<p><strong>{text('handoverDate')}:</strong> {handover.unknown?text('handoverUnknown'):handover.date+' · '+handover.time+' · '+text('swissTime')}</p>}{residentParkingOnly&&<p className="kr-calc-hint">{text('residentParkingOnly')} {text('residentParkingHint')}</p>}<span className="kr-calc-review-status">{text('appointmentRequested')}</span></article>
+                <article className="kr-calc-review-block"><header><h3><MapPin aria-hidden="true" />{text('reviewAppointment')}</h3><button type="button" className="kr-calc-text-button kr-calc-edit-button" aria-label={`${text('editSelection')}: ${text('reviewAppointment')}`} onClick={() => navigateStep(1)}><Pencil aria-hidden="true" /><span className="kr-calc-sr-only">{text('editSelection')}</span></button></header><p>{customer.address}<br />{customer.postalCode} {normalizeLocalityLabel(customer.city)}</p><p><strong>{reviewDate}</strong>{(!handoverActive||!handover.flexible)&&<><br />{requestedTime} · {text('swissTime')}</>}</p>{handoverActive&&<p><strong>{text('handoverDate')}:</strong> {handover.unknown?text('handoverUnknown'):handover.date+' · '+handover.time+' · '+text('swissTime')}</p>}{residentParkingOnly&&<p className="kr-calc-hint">{text('residentParkingOnly')} {text('residentParkingHint')}</p>}<span className="kr-calc-review-status">{text(autoConfirmSlot ? 'autoConfirmSelected' : 'appointmentRequested')}</span></article>
                 <article className="kr-calc-review-block"><header><h3><Mail aria-hidden="true" />{text('reviewContact')}</h3><button type="button" className="kr-calc-text-button kr-calc-edit-button" aria-label={`${text('editSelection')}: ${text('reviewContact')}`} onClick={() => navigateStep(1)}><Pencil aria-hidden="true" /><span className="kr-calc-sr-only">{text('editSelection')}</span></button></header><p><strong>{customer.name}</strong><br />{customer.email}<br />{customer.phone}</p>{notes.trim() && <div className="kr-calc-review-customer-note"><h4>{text('notes')}</h4><p className="kr-calc-review-notes">{notes}</p></div>}</article>
                 </div>
                 {areaReviewPanel}
                 <BookingTermsSummary language={locale} selection={selection} quote={visibleQuote || undefined} compact />
                 <div className="kr-calc-main-submit">
                 <label className="kr-calc-consent"><input id="kr-calc-final-consent" ref={finalConsentRef} type="checkbox" required checked={termsAccepted} disabled={submitting} onChange={event => acceptTerms(event.target.checked)} /><span>{preview&&demoEnabled?journey.demoConsent:<>{text('termsPrefix')} <a href={`${preview ? 'https://krakenpfm.ch' : ''}${publicHref('/terms', locale)}`} target="_blank" rel="noopener noreferrer">{text('terms')}</a> {text('privacyPrefix')} <a href={`${preview ? 'https://krakenpfm.ch' : ''}${publicHref('/gdpr', locale)}`} target="_blank" rel="noopener noreferrer">{text('privacy')}</a> {text('readSuffix')}</>}</span></label>
-                <CalculatorSubmitButton busy={submitting} disabled={(preview?!demoEnabled:!config?.available) || !quote || endOutsideArea || !termsAccepted} label={preview&&demoEnabled?journey.demoSubmit:endSelection?offerText(manualReview?'personalQuote':'appointmentRequest'):text(manualReview?'manualSubmit':'requestSubmit')} busyLabel={text('submitting')} />
-                <p className="kr-calc-request-note">{preview?journey.demoNote:text('requestNote')}</p>
+                <CalculatorSubmitButton busy={submitting} disabled={(preview?!demoEnabled:!config?.available || configLoading) || !quote || endOutsideArea || !termsAccepted} label={preview&&demoEnabled?journey.demoSubmit:autoConfirmSlot?text('autoConfirmSubmit'):endSelection?offerText(manualReview?'personalQuote':'appointmentRequest'):text(manualReview?'manualSubmit':'requestSubmit')} busyLabel={text('submitting')} />
+                <p className="kr-calc-request-note">{preview?journey.demoNote:text(autoConfirmSlot?'autoConfirmSlotHint':'requestNote')}</p>
                 {!preview && (configLoading ? <p className="kr-calc-status-note" role="status">{text('loadingConfig')}</p> : !config?.available && <div className="kr-calc-unavailable" role="status"><p>{text('unavailable')}</p><button type="button" className="kr-calc-text-button" onClick={() => setConfigAttempt(value => value + 1)}>{text('retry')}</button></div>)}
                 </div>
               </div>}
@@ -1371,8 +1393,8 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
               <CustomerReviews language={locale} />
               {selection?.service === 'regular' && selection.cleaningKind !== 'deep' && selection.frequency !== 'once' && <p className="kr-calc-payment-method-note">{text('monthlyPaymentNote')}</p>}
               <button type="button" className="kr-calc-secondary kr-calc-inline-kai" aria-haspopup="dialog" aria-controls="kai-assistant" onClick={event => requestKaiOpen(choice === 'endOfTenancy' ? 'end' : choice === 'construction' ? null : choice, event.currentTarget)}>{text('askKai')}</button>
-              {CONFIRMATION_WINDOW_COPY[locale] && <p className="kr-calc-request-note">{CONFIRMATION_WINDOW_COPY[locale]}</p>}
-              {wizardStep < 2 && <><button type="button" className="kr-calc-primary" disabled={submitting || (wizardStep === 0 && !selection)} onClick={nextStep}>{text(nextLabel)}</button><p className="kr-calc-request-note">{text('bookingJourney')}</p></>}
+              {!autoConfirmSlot && CONFIRMATION_WINDOW_COPY[locale] && <p className="kr-calc-request-note">{CONFIRMATION_WINDOW_COPY[locale]}</p>}
+              {wizardStep < 2 && <><button type="button" className="kr-calc-primary" disabled={submitting || (wizardStep === 0 && !selection)} onClick={nextStep}>{text(nextLabel)}</button><p className="kr-calc-request-note">{text(autoConfirmSlot?'autoConfirmSlotHint':'bookingJourney')}</p></>}
             </aside>
             <details className="kr-calc-secondary-tools"><summary>{frictionText(locale, 'secondary')}</summary>
             {selection && visibleQuote && <QuoteRecoveryCard preview={preview} language={locale} selection={selection} selectedService={choice} email={customer.email} onEmailAccepted={email => updateCustomer('email', email)} onDraftSaved={acceptRecoveryAccess} onContinueSaved={()=>focusStep()} guide={guide('button')} guidePreferences={guidePreferences} />}
