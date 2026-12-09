@@ -9,8 +9,6 @@ import KrakenHomePricing from './KrakenHomePricing';
 import { publicEndRoomScope } from '../../src/booking/publicPricingCopy';
 import FeaturedMoveoutOffer from './FeaturedMoveoutOffer';
 import CustomerReviews from './CustomerReviews';
-import BeforeAfterComparison from './BeforeAfterComparison';
-import { beforeAfterCases } from '../../src/home/before-after';
 import { publicHref } from '../../src/routing/site-paths';
 import { mediaAsset } from '../../src/media/images';
 import { HERO_DAY, HERO_NIGHT, HERO_DESKTOP_MEDIA, HERO_MOBILE_MEDIA, HERO_EMPTY_SOURCE, heroImage } from '../../src/home/hero-media';
@@ -32,6 +30,7 @@ import './home-language.css';
 import './device-fixes.css';
 import './design-system.css';
 import './conversion-home.css';
+import './before-after.css';
 import HomeAccountShowcase from './HomeAccountShowcase';
 import {useOptionalAuth} from '../Auth';
 import './audit-mobile-home.css';
@@ -251,7 +250,6 @@ function ApprovedHome({ onNavigate }: { onNavigate: (page: string) => void }) {
 
     <CustomerReviews language={homeLanguage} />
     <TrustEvidenceSection language={homeLanguage}/>
-    <BeforeAfterComparison cases={beforeAfterCases} language={homeLanguage} />
 
     <section className="faq-section section container" aria-labelledby="faq-title"><div className="faq-intro"><p className="eyebrow">{t("Gut zu wissen")}</p><h2 id="faq-title">{t("Fragen zu Reinigung und kleinen Umzügen")}</h2><p>{t("Wir sind auch persönlich für Sie da.")}</p><a href="mailto:kai@krakenpfm.ch" className="text-link">kai@krakenpfm.ch</a></div><details className="faq-group" data-compact-disclosure><summary>{t('Fragen und Antworten')}</summary><div className="faq-list">
       {getHomeFaqs(homeLanguage).map(faq => <details key={faq.question}><summary>{faq.question}<svg className="icon" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p>{faq.answer}{faq.termsSection && <>{' '}<a href={publicHref(`/terms#agb-${faq.termsSection}`,homeLanguage)}>{t("AGB ansehen")}</a></>}{faq.calculator && <>{' '}<a href={quoteHref} data-calculator="">{t("Offerte berechnen")}</a></>}</p></details>)}

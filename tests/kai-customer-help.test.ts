@@ -74,8 +74,13 @@ test('the checked Google Maps profile links to its original reviews and photo ga
     assert.match(html, /<strong>5[.,]0 \/ 5<\/strong>/);
     assert.ok(html.includes(reviewCount));
     assert.match(html, /<time dateTime="2026-12-09">/i);
-    assert.match(html, /https:\/\/www\.google\.com\/maps\/place\/Kraken\+Properties\+and\+Facilities\+Management\/.+0x2078d91beb79b46a/);
+    assert.match(html, /https:\/\/www\.google\.com\/maps\/place\/Kraken\+Properties\+and\+Facilities\+Management\/.+0x2078d91beb79b46a.+!9m1!1b1/);
     assert.match(html, /rel="noopener noreferrer"/);
-    assert.doesNotMatch(html, /AggregateRating|ratingValue|<img\b|<iframe\b|<script\b/);
+    assert.doesNotMatch(html, /AggregateRating|ratingValue|<iframe\b|<script\b/);
+    const images = html.match(/<img\b[^>]*>/g) ?? [];
+    assert.equal(images.length, 6);
+    assert.ok(images.every(image => image.includes('/home-approved/real-work/') && image.includes('loading="lazy"')));
+    assert.match(html, /type="range"[^>]*aria-valuetext="50%/);
+    assert.match(html, /<video\b[^>]*moving-cargo\.mp4[^>]*preload="none"[^>]*controls/);
   }
 });
