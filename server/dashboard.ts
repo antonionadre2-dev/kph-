@@ -32,11 +32,24 @@ export function createDashboardHandler({getRuntime,getAuth,validCapture,schedule
    if(!actor.verified&&!(req.path===base+'/profile'&&req.method==='PATCH'))throw new DashboardError('EMAIL_VERIFICATION_REQUIRED',403);
    if(runtime.accountDeletion&&req.path!==base+'/account/delete')await assertAccountAvailable({get:(_name:string,uid:string)=>runtime.accountDeletionState.get(uid)},actor.uid,req.method==='GET'&&[base+'/dashboard',base+'/account'].includes(req.path));
    if(req.method==='GET'&&req.path===base+'/account'){phase='load';if(!runtime.account)throw new DashboardError('ACCOUNT_UNAVAILABLE',503);return res.json({data:await runtime.account.read(actor)});}
+   if(req.path===base+'/availability'){
+    if(!actor.admin)throw new DashboardError('FORBIDDEN',403);
+    if(!runtime.availability)throw new DashboardError('AVAILABILITY_NOT_CONFIGURED',503);
+    if(req.method==='GET'){
+     phase='load';
+     if(!await runtime.store.consumeRate(`availability-read:${actor.uid}`,clock(),60000,30))throw new DashboardError('TOO_MANY_REQUESTS',429);
+     return res.json({data:await runtime.availability.read(req.query)});
+    }
+   }
    const cancellationRead=new RegExp('^'+base+'/bookings/([A-Za-z0-9_-]{1,128})/cancellation-quote$').exec(req.path);
    if(req.method==='GET'&&cancellationRead){phase='load';return res.json({data:await runtime.dashboard.cancellationQuote(actor,cancellationRead[1])});}
    if(req.method==='GET'&&req.path===base+'/dashboard'){
     phase='load';verifiedRead=true;
-    if(actor.admin)return res.json({data:await runtime.dashboard.load(actor)});
+    if(actor.admin){
+     const data=await runtime.dashboard.load(actor);
+     if(runtime.availability)data.capabilities={...data.capabilities,availability:true};
+     return res.json({data});
+    }
     const timings:[string,number][]=[['runtime',runtimeMs],['auth',performance.now()-authenticationStarted]];
     const data=await runtime.dashboard.load(actor,{
      // A verified token alone can contain an old email. Only the current Auth
@@ -100,6 +113,10 @@ export function createDashboardHandler({getRuntime,getAuth,validCapture,schedule
    if(Buffer.byteLength(JSON.stringify(req.body||{}),'utf8')>32768)throw new DashboardError('BODY_TOO_LARGE',413);
    if(!await runtime.store.consumeRate(`dashboard:${actor.uid}`,clock(),3600000,100))throw new DashboardError('TOO_MANY_REQUESTS',429);
    const key=req.get('Idempotency-Key');if(typeof key!=='string'||!/^[A-Za-z0-9._:-]{8,160}$/.test(key))throw new DashboardError('INVALID_IDEMPOTENCY_KEY');
+   if(req.path===base+'/availability'){
+    if(req.method!=='POST')throw new DashboardError('METHOD_NOT_ALLOWED',405);
+    return res.json({data:await runtime.availability.write(actor.uid,req.body)});
+   }
    const revision=()=>{const expected=req.body?.expectedRevision;if(!Number.isSafeInteger(expected)||expected<1||req.get('If-Match')!==`"${expected}"`)throw new DashboardError('REVISION_CONFLICT',412);return expected;};
    let result:any;
    if(req.path===base+'/account/preferences'&&req.method==='PATCH'){only(req.body,['expectedRevision','emailNotifications']);if(!runtime.account)throw new DashboardError('ACCOUNT_UNAVAILABLE',503);result=await runtime.account.preferences(actor,revision(),key,req.body.emailNotifications);}

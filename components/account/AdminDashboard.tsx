@@ -21,6 +21,7 @@ import {AdminOrderStatus} from './AdminOrderStatus';
 import {phase3Text,phase3OrderCount} from './phase3-copy';
 import AdminBookingSnapshot,{BookingContentIndicators,bookingDetailSnapshot,originalBookingCustomerName} from './AdminBookingSnapshot';
 import {contactLinks} from '../../src/dashboard/contact-links';
+import AvailabilityAdmin from './AvailabilityAdmin';
 
 type Filter = 'all' | 'requested' | 'payment' | 'refund' | 'mail' | 'archived' | 'expired';
 type DialogAction = 'confirm' | 'propose_date' | 'cancel' | 'start' | 'complete' | 'request_refund' | 'retry_message' | 'resend_payment_link' | 'archive' | 'unarchive' | 'complete_fixed';
@@ -243,6 +244,7 @@ export default function AdminDashboard(props: PageProps) {
         </section>}
 
         {tab === 'agenda' && <section aria-labelledby="agenda-heading">
+          {data.session.role === 'admin' && data.capabilities?.availability === true && <AvailabilityAdmin key={data.session.uid} uid={data.session.uid} language={locale}/>}
           <div className="section-heading"><h2 id="agenda-heading">{t("Planifica con claridad")}</h2><span className="muted">{t("Hora de Zúrich")}</span></div>
           <div className="admin-toolbar"><FormField label={t("Día")}><input type="date" value={agendaDate} onInput={e => setAgendaDate(e.currentTarget.value)} onChange={e => setAgendaDate(e.target.value)}/></FormField><button className="button secondary" onClick={() => setAgendaDate('')}>{t("Todos los días")}</button></div>
           {agenda.length ? <div className="stack">{agenda.map(([day, bookings]) => <section className="card agenda-group" key={day}><h3>{agendaDayLabel(day,locale)}</h3>{bookings.map(booking => <button className={`agenda-item ${selected?.id === booking.id ? 'selected' : ''}`} key={booking.id} onClick={() => selectBooking(booking)}><span className="agenda-hour">{new Intl.DateTimeFormat(locale, { timeZone: 'Europe/Zurich', hour: '2-digit', minute: '2-digit' }).format(new Date(activeAppointment(booking)))}</span><span className="icon-tile"><Icon name={booking.service}/></span><span className="agenda-description"><strong>{SERVICE_LABELS[booking.service]}</strong><small>{booking.reference} · {booking.propertySnapshot.city}</small></span><AdminOrderStatus booking={booking} language={locale}/></button>)}</section>)}</div> : <Empty title={t("Sin servicios para este día")} text={t("Las solicitudes y propuestas aparecen con su estado; no se confirman al añadirlas a la agenda.")}/>}

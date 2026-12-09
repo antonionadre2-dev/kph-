@@ -41,6 +41,9 @@ import {createDashboardStore} from './dashboard-store.ts';
 import {createDashboardService} from './dashboard-service.ts';
 import {createDashboardLocalityValidator} from './dashboard-locality.ts';
 import {createDashboardHandler} from './dashboard.ts';
+import {createAvailabilityAdmin, type AvailabilityAdmin} from './availability-admin.ts';
+import {createAvailabilityStore} from './availability-store.ts';
+import {createGoogleShiftCalendar} from './availability-google.ts';
 import {createDashboardAccessHandler} from './dashboard-access.ts';
 import {createAuthEmailHandlers} from './auth-email.ts';
 import {createFirestoreBookingInvoiceStore} from './booking-invoice-store.ts';
@@ -634,7 +637,7 @@ export async function reconcilePayrexxReference(runtime:any,reference:unknown,op
   if(match[2].startsWith('extra-'))await runtime.service.reconcileExtra(match[1]);else await runtime.service.reconcile(match[1],options);
 }
 
-interface Runtime { invoicePayment?:ReturnType<typeof createInvoicePaymentService>; invoicePaymentAccessStore?:ReturnType<typeof createFirestoreInvoicePaymentAccessStore>; account?:ReturnType<typeof createDashboardAccountService>; accountDeletion?:ReturnType<typeof createAccountDeletionService>; accountDeletionState?:ReturnType<typeof createFirestoreAccountDeletionState>; dashboard?:ReturnType<typeof createDashboardService>; bankPayments?:ReturnType<typeof createBookingBankPayments>; invoiceCash?:ReturnType<typeof createBookingInvoiceCash>; dashboardFailure?:ReturnType<typeof createDashboardFailureMonitor>; invoices?:ReturnType<typeof createBookingInvoicesService>; invoiceDocuments?:ReturnType<typeof createBookingInvoiceDocuments>; invoiceLifecycle?:ReturnType<typeof createBookingInvoiceLifecycle>; service:ReturnType<typeof createBookingService>|null; recovery:any; handleRecovery:any; store:BookingStore|null; auth:any; origin:string; mode:string; paymentReady:boolean; emailReady:boolean; customerAccess:boolean; secret:string; db?:import('firebase-admin/firestore').Firestore; sendEmail?:any; }
+interface Runtime { availability?:AvailabilityAdmin; invoicePayment?:ReturnType<typeof createInvoicePaymentService>; invoicePaymentAccessStore?:ReturnType<typeof createFirestoreInvoicePaymentAccessStore>; account?:ReturnType<typeof createDashboardAccountService>; accountDeletion?:ReturnType<typeof createAccountDeletionService>; accountDeletionState?:ReturnType<typeof createFirestoreAccountDeletionState>; dashboard?:ReturnType<typeof createDashboardService>; bankPayments?:ReturnType<typeof createBookingBankPayments>; invoiceCash?:ReturnType<typeof createBookingInvoiceCash>; dashboardFailure?:ReturnType<typeof createDashboardFailureMonitor>; invoices?:ReturnType<typeof createBookingInvoicesService>; invoiceDocuments?:ReturnType<typeof createBookingInvoiceDocuments>; invoiceLifecycle?:ReturnType<typeof createBookingInvoiceLifecycle>; service:ReturnType<typeof createBookingService>|null; recovery:any; handleRecovery:any; store:BookingStore|null; auth:any; origin:string; mode:string; paymentReady:boolean; emailReady:boolean; customerAccess:boolean; secret:string; db?:import('firebase-admin/firestore').Firestore; sendEmail?:any; }
 export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.now,schedulePaymentEmails,getIntakePhotoRuntime}:{env?:NodeJS.ProcessEnv;fetcher?:typeof fetch;clock?:()=>number;schedulePaymentEmails?:PaymentEmailScheduler;getIntakePhotoRuntime?:()=>Promise<{media?:any}>}={}) {
   let initialization:Promise<Runtime>|null=null;
   let operatorAuth:Promise<import('firebase-admin/auth').Auth>|null=null;
@@ -724,6 +727,27 @@ export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.
         }catch{console.warn('[invoice-payment]',{enabled:false,reason:'configuration'});}
       }
       const dashboardStore=createDashboardStore(db);
+      let availability:AvailabilityAdmin|undefined;
+      if(env.KRAKEN_AVAILABILITY_ENABLED==='true'&&(mode==='live'||mode==='test')){
+        try{
+          // TEST needs its own calendar explicitly. Never inherit a production
+          // calendar ID or permissions during a preview import.
+          const googleEnv=mode==='test'?{
+            AVAILABILITY_GOOGLE_CALENDAR_ID:env.AVAILABILITY_GOOGLE_TEST_CALENDAR_ID,
+            AVAILABILITY_GOOGLE_SERVICE_ACCOUNT_JSON:env.AVAILABILITY_GOOGLE_TEST_SERVICE_ACCOUNT_JSON,
+            AVAILABILITY_GOOGLE_CLIENT_EMAIL:env.AVAILABILITY_GOOGLE_TEST_CLIENT_EMAIL,
+            AVAILABILITY_GOOGLE_PRIVATE_KEY:env.AVAILABILITY_GOOGLE_TEST_PRIVATE_KEY,
+          }:env;
+          if(mode==='test'&&googleEnv.AVAILABILITY_GOOGLE_CALENDAR_ID&&
+            googleEnv.AVAILABILITY_GOOGLE_CALENDAR_ID.trim()===env.AVAILABILITY_GOOGLE_CALENDAR_ID?.trim()){
+            throw new Error('AVAILABILITY_TEST_CALENDAR_REQUIRED');
+          }
+          const calendar=createGoogleShiftCalendar(googleEnv);
+          if(calendar)availability=createAvailabilityAdmin({
+            calendar,repository:createAvailabilityStore(db,mode),secret,mode,clock,
+          });
+        }catch{console.warn('[availability]',{enabled:false,reason:'configuration'});}
+      }
       const dashboard=createDashboardService({store:dashboardStore,bookingService:service,bookingStore:store,origin,mode,paymentReady,emailReady,emailReplies:emailReady&&emailCollection.enabled,allowedCheckoutOrigins:checkoutOrigins,validateAppointment,validatePropertyLocality:createDashboardLocalityValidator({clock}),clock,invoicesEnabled:Boolean(invoices),invoicePaymentPageEnabled:Boolean(invoicePayment),onInvoiceConfirmed:invoiceLifecycle?.capture});
       const accountDeletionKey=accountDeletionFirebaseKey(env,String(app.options?.projectId||''),origin);
       const account=createDashboardAccountService({store:dashboardStore,mode,clock,deletionAvailable:Boolean(accountDeletionKey),resolveDeletion:uid=>accountDeletion.resolveStatus(uid)});
@@ -771,7 +795,7 @@ export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.
         return session&&remote?{rateKey:remote}:null;
       }}:{})});
       diagnostic('ready');
-      return {service,dashboard,account,accountDeletion,accountDeletionState,bankPayments,invoiceCash,dashboardFailure,invoices,invoiceDocuments,invoiceLifecycle,invoicePayment,invoicePaymentAccessStore,recovery,store,auth,origin,mode,paymentReady,emailReady,customerAccess,handleRecovery,secret,db,sendEmail};
+      return {service,dashboard,availability,account,accountDeletion,accountDeletionState,bankPayments,invoiceCash,dashboardFailure,invoices,invoiceDocuments,invoiceLifecycle,invoicePayment,invoicePaymentAccessStore,recovery,store,auth,origin,mode,paymentReady,emailReady,customerAccess,handleRecovery,secret,db,sendEmail};
     }catch(cause){diagnostic(phase,cause);return disabled;}
   })();
   const getOperatorAuth=()=>operatorAuth||=(async()=>{
