@@ -61,14 +61,14 @@ export function notificationForBooking(record:any,templateId:string,eventId:stri
   const terms=bookingTermsPresentation(locale,{booking:record});
   // After-work invoices and refunds must not repeat the original upfront amount
   // as a new demand. Keep the accepted immutable contract accessible instead.
-  const legalSummary=extra.extraPayment===true||templateId==='refund_issued'||record.status==='cancelled'
+  const legalSummary=extra.extraPayment===true||extra.paymentExpired===true||templateId==='refund_issued'||record.status==='cancelled'
     ? {...terms,state:record.termsVersion?`${termsPresentationText(locale,'accepted')}: ${record.termsVersion}`:terms.state,rows:[],sections:[]} : terms;
   const data={...selectionData(record.selection,record.quote),...financialData(record.quote,payment,record.workSettlement),...scope,testMode:record.mode==='test',
     paymentModel:record.payment?.model,paymentBillingMode:record.payment?.billingMode,paymentDueAt:record.payment?.paymentDueAt,
     reference:record.reference,customer:{...(record.customer.name?{firstName:record.customer.name}:{})},
     city:record.customer.city,
     ...(!accountTemplates.has(templateId)?{address:`${record.customer.address}, ${record.customer.postalCode} ${record.customer.city}`} : {}),
-    ...(start?{appointment:{start,status:status==='confirmed'?'confirmed':['cancelled','completed'].includes(status)?status:'requested'}}:{}),
+    ...(start?{appointment:{start,status:templateId==='cancellation_confirmed'&&extra.paymentExpired===true?'cancelled':status==='confirmed'?'confirmed':['cancelled','completed'].includes(status)?status:'requested'}}:{}),
     ...(receipt?{paymentStatus:'settled',paymentDetails:{reference:record.payment.transactionId||record.checkout?.reference}}:{}),
     ...(templateId==='payment_requested'?{pricing:{...financialData(record.quote,payment,record.workSettlement).pricing,transactionRappen:record.payment.amountDueNowCents}}:{}),
     ...(templateId==='payment_pending'?{paymentStatus:'pending'}:{}),...(templateId==='payment_failed'?{paymentStatus:'failed'}:{}),
@@ -76,7 +76,9 @@ export function notificationForBooking(record:any,templateId:string,eventId:stri
     // Customer notes remain their own words. Door/access codes are kept in the secure portal.
     ...extra,
     // Persist the exact language and legal version shown for this business event.
-    ...(!accountTemplates.has(templateId)?{termsSummary:legalSummary}:{})};
+    ...(!accountTemplates.has(templateId)?{termsSummary:legalSummary,
+      // Copy only the accepted record. Never generate scope while reading an older booking.
+      ...(record.includedScope?{includedScope:clone(record.includedScope)}:{})}:{})};
   // A stored free-text offer cannot be silently relabelled as translated.
   if(record.scopeNotes&&normalizeEmailLanguage(record.scopeContentLanguage)!==locale)throw new Error('STAFF_SCOPE_LANGUAGE_REQUIRED');
   const notification=createCustomerNotification({templateId,eventId,entityId:record.bookingId,email:record.customer.email,languageSnapshot:record.languageSnapshot,renderData:data});

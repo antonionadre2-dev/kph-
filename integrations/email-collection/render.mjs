@@ -4,6 +4,7 @@ import { emailArtwork } from './artwork.mjs';
 import { normalizeEmailLanguage } from './language.mjs';
 import { businessHoursSentence } from '../../src/config/business-hours.mjs';
 import { paymentMessages } from './payment-copy.mjs';
+import { paymentExpiryMessages } from './payment-expiry-copy.mjs';
 
 export const defaultBrand = Object.freeze({
   name:'Kraken PFM', descriptor:'Properties & Facilities Management',
@@ -60,6 +61,11 @@ export function renderEmail(id, data, options={}) {
   const l=labels[language];
   let template=options.catalogs?.[language]?.[id];
   if(!l || !template) throw new Error('Unknown language or email template.');
+  if(id==='cancellation_confirmed' && data.paymentExpired===true){
+    const copy=paymentExpiryMessages[language];
+    template={...template,title:copy.title,subject:copy.title+' · {{bookingReference}}',preheader:copy.title,
+      eyebrow:copy.title,headline:copy.title,intro:copy.intro,body:[copy.body],next:[copy.next],note:copy.note,cta:copy.cta};
+  }
   if(id==='payment_requested' && data.paymentModel==='full_prepayment' && (data.paymentReminder===true || data.extraPayment===true)){
     if(data.paymentReminder===true && data.extraPayment===true)throw new Error('A payment message cannot be both a reminder and an additional invoice.');
     const copy=paymentMessages[language],extra=data.extraPayment===true,title=extra?copy.extra:copy.reminder;
@@ -106,6 +112,13 @@ export function renderEmail(id, data, options={}) {
   const serviceVisible=!accountIds.has(id);
   const frequency=serviceVisible && service==='regular'?localizedValue(data.frequency,'frequency',data.localizedContentLanguage):undefined;
   const serviceScope=serviceVisible?localizedValue(data.serviceScope,'serviceScope',data.localizedContentLanguage):undefined;
+  let includedScope=null;
+  if(serviceVisible && data.includedScope!==undefined && data.includedScope!==null){
+    const value=data.includedScope,clean=value=>typeof value==='string'&&value.trim().length>0&&value.length<=1200&&!/[\u0000-\u001f]/.test(value);
+    if(service!=='end'||!value||typeof value!=='object'||Array.isArray(value)||!clean(value.version)
+      ||!Array.isArray(value.items)||value.items.length<1||value.items.length>40||!value.items.every(clean)||!clean(value.standardWindow))throw new Error('Invalid stored included scope.');
+    includedScope={version:value.version,language:normalizeEmailLanguage(value.language),items:[...value.items],standardWindow:value.standardWindow};
+  }
   const extras=serviceVisible?localizedValue(data.extras,'extras',data.localizedContentLanguage,true):[];
   const staffReply=id==='support_reply'?localizedValue(data.staffReply,'staffReply',data.staffContentLanguage):undefined;
   const resolution=id==='issue_resolved'?localizedValue(data.resolution,'resolution',data.staffContentLanguage):undefined;
@@ -250,6 +263,8 @@ export function renderEmail(id, data, options={}) {
     <tr><td colspan="2" style="padding:0 22px 20px;font-size:13px;color:#476176;">${escapeHtml(l.vatNote)}</td></tr>
   </table>`:'';
   const miniList=(title,items,numbered=false)=>`<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td colspan="2" style="padding:0 0 12px;font-size:16px;font-weight:700;color:#002d5b;line-height:1.5;">${escapeHtml(title)}</td></tr>${items.map((item,i)=>`<tr><td width="28" valign="top" style="padding:4px 8px 10px 0;font-size:14px;font-weight:700;color:#23805e;line-height:1.6;">${numbered?String(i+1).padStart(2,'0'):'✓'}</td><td style="padding:4px 0 10px;font-size:16px;line-height:1.6;color:#38566f;">${escapeHtml(item)}</td></tr>`).join('')}</table>`;
+  const includedScopeBlock=includedScope?`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" lang="${escapeHtml(includedScope.language)}" data-included-scope-version="${escapeHtml(includedScope.version)}"><tr><td>${miniList(l.includedScope,includedScope.items)}${p(includedScope.standardWindow)}</td></tr></table>`:'';
+  const includedScopeText=includedScope?[l.includedScope,...includedScope.items.map(item=>`- ${item}`),includedScope.standardWindow]:[];
   const legalBlock=termsSummary?`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #dce7ef;border-radius:16px;"><tr><td style="padding:20px 22px;"><h2 style="margin:0 0 12px;font-size:19px;line-height:1.4;color:#002d5b;">${escapeHtml(termsSummary.title)}</h2>${p(termsSummary.state,'font-weight:700;')}${termsSummary.notice?p(termsSummary.notice):''}${termsSummary.rows.map(row=>p((row.label?row.label+': ':'')+row.value,'white-space:pre-line;')).join('')}${termsSummary.sections.map(section=>`<h3 style="margin:18px 0 8px;font-size:16px;line-height:1.4;color:#002d5b;">${escapeHtml(section.label)}</h3>${p(section.text,'white-space:pre-line;')}<p style="font-size:14px;line-height:1.5;"><a href="${link(legalUrl(section.href))}" style="color:#355c79;text-decoration:underline;">${escapeHtml(section.label)} · ${section.clause}</a></p>`).join('')}<p style="margin:18px 0 0;font-size:14px;line-height:1.6;">${termsSummary.links.map(item=>`<a href="${link(legalUrl(item.href))}" style="color:#355c79;text-decoration:underline;">${escapeHtml(item.label)}</a>`).join(' · ')}</p></td></tr></table>`:'';
   const legalText=termsSummary?[termsSummary.title,termsSummary.state,termsSummary.notice||'',...termsSummary.rows.map(row=>`${row.label?row.label+': ':''}${row.value}`),...termsSummary.sections.flatMap(section=>[section.label,section.text,legalUrl(section.href)]),...termsSummary.links.map(item=>`${item.label}: ${legalUrl(item.href)}`)]:[];
   const button=`<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="center" bgcolor="#002d5b" style="background-color:#002d5b;border-radius:12px;text-align:center;padding:0 18px;"><a href="${link(cta)}" style="display:block;padding:17px 8px;font-size:16px;line-height:1.5;font-weight:700;color:#ffffff;text-decoration:none;text-align:center;">${escapeHtml(t.cta)}</a></td></tr></table>`;
@@ -270,6 +285,7 @@ export function renderEmail(id, data, options={}) {
     tr(mainHero),
     tr(p(greeting,'font-weight:700;color:#002d5b;margin-bottom:12px;')+p(t.intro),'28px 36px 0'),
     ...(detailsBlock?[tr(detailsBlock,'0 36px 20px')]:[]),
+    ...(includedScopeBlock?[tr(includedScopeBlock,'0 36px 20px')]:[]),
     ...(financeBlock?[tr(financeBlock,'0 36px 22px')]:[]),
     ...(legalBlock?[tr(legalBlock,'0 36px 22px')]:[]),
     ...(openQuestions.length && id==='details_required'?[tr(miniList(t.nextTitle,openQuestions),'0 36px 16px')]:[]),
@@ -295,7 +311,7 @@ export function renderEmail(id, data, options={}) {
   <!--[if mso]><table role="presentation" width="640"><tr><td><![endif]--><table class="email" role="presentation" width="640" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:640px;background-color:#ffffff;border-radius:24px;font-family:${baseFont};text-align:left;">${rows}</table><!--[if mso]></td></tr></table><![endif]-->
   <p style="margin:16px 0 0;font-family:${baseFont};font-size:12px;line-height:1.6;color:#61778a;">${escapeHtml(data.reference?`${l.reference} ${data.reference} · `:'')}${escapeHtml(l.personal)}</p></td></tr></table></body></html>`;
   const text=[greeting,'',t.headline,'',t.intro,'',...fields.map(([k,v])=>`${k}: ${v}`),'',...summaryRows.map(([k,v])=>`${k}: ${v}`),price&&priceIds.has(id)&&id!=='refund_issued'?l.vatNote:'',
-    '',...legalText,'',staffReply||'',resolution||'',...openQuestions,...t.body,'',`${t.cta}: ${cta}`,t.secondary?`${t.secondary}: ${secondary}`:'','',
+    '',...includedScopeText,'',...legalText,'',staffReply||'',resolution||'',...openQuestions,...t.body,'',`${t.cta}: ${cta}`,t.secondary?`${t.secondary}: ${secondary}`:'','',
     ...(id==='moving_guide'?[l.guideTitle,...l.guideItems]:[]),...((preparationIds.has(id)?preparation[language][service]:t.next)||[]).map(item=>`• ${item}`),'',t.note,'',t.signature,l.reply,brand.phone,brand.email,`Kraken ${brand.descriptor}`,brand.address,`${l.hours} · ${l.timezone}`,brand.website,reasonText,`${l.privacy}: ${brand.privacyUrl||'#preview-privacy'}`,hasConsent?`${l.unsubscribe}: ${data.links?.unsubscribe||'#preview-unsubscribe'}`:''].filter(v=>v!==undefined).join('\n');
   const headers={};
   if(hasConsent && !preview) {

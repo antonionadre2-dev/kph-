@@ -1,0 +1,51 @@
+const copy = {
+  de: {
+    review: 'Zeitfenster zur Prüfung', cancelled: 'Storniert · Zeitfenster gesperrt',
+    unpaid: 'Zahlung und Erinnerung prüfen', pendingPayment: 'Zahlung abgleichen',
+    release: 'Zeitfenster freigeben', releaseNote: 'Ich habe das stornierte Zeitfenster geprüft und möchte es wieder freigeben.',
+    handover: 'Wohnungsübergabe', finish: 'Reinigung voraussichtlich fertig', buffer: 'Zeit bis zur Übergabe',
+    unknown: 'Übergabedatum noch offen', agreement: 'Der Kunde hat Reinigungstermin und unveränderten Preis schriftlich bestätigt.',
+    parking: 'Nur Bewohnerparkplätze. Zugang mit dem Kunden klären.', scope: 'Vereinbarter Umfang', expired: 'Zahlungsfrist abgelaufen',
+  },
+  en: {
+    review: 'Slots to review', cancelled: 'Cancelled · slot closed',
+    unpaid: 'Check payment and reminder', pendingPayment: 'Reconcile payment',
+    release: 'Reopen slot', releaseNote: 'I reviewed the cancelled slot and want to reopen it.',
+    handover: 'Handover', finish: 'Expected cleaning finish', buffer: 'Time until handover',
+    unknown: 'Handover date still open', agreement: 'The customer confirmed the cleaning appointment and unchanged price in writing.',
+    parking: 'Residents-only parking. Arrange access with the customer.', scope: 'Agreed scope', expired: 'Payment deadline passed',
+  },
+  es: {
+    review: 'Franjas por revisar', cancelled: 'Cancelado · franja cerrada',
+    unpaid: 'Revisar el pago y el recordatorio', pendingPayment: 'Conciliar el pago',
+    release: 'Reabrir franja', releaseNote: 'He revisado la franja cancelada y quiero volver a abrirla.',
+    handover: 'Entrega de la vivienda', finish: 'Fin previsto de la limpieza', buffer: 'Margen hasta la entrega',
+    unknown: 'Fecha de entrega por acordar', agreement: 'El cliente ha confirmado por escrito la cita de limpieza y el mismo precio.',
+    parking: 'Aparcamiento exclusivo para residentes. Acordar el acceso con el cliente.', scope: 'Alcance acordado', expired: 'Plazo de pago vencido',
+  },
+  it: {
+    review: 'Fasce da verificare', cancelled: 'Annullato · fascia chiusa',
+    unpaid: 'Verificare pagamento e promemoria', pendingPayment: 'Riconciliare il pagamento',
+    release: 'Riaprire la fascia', releaseNote: 'Ho verificato la fascia annullata e voglio riaprirla.',
+    handover: 'Riconsegna dell’abitazione', finish: 'Fine prevista della pulizia', buffer: 'Tempo fino alla riconsegna',
+    unknown: 'Data di riconsegna da concordare', agreement: 'Il cliente ha confermato per iscritto l’appuntamento e il prezzo invariato.',
+    parking: 'Parcheggio riservato ai residenti. Concordare l’accesso con il cliente.', scope: 'Prestazioni concordate', expired: 'Termine di pagamento scaduto',
+  },
+  pt: {
+    review: 'Horários a rever', cancelled: 'Cancelado · horário fechado',
+    unpaid: 'Verificar pagamento e lembrete', pendingPayment: 'Conciliar o pagamento',
+    release: 'Reabrir horário', releaseNote: 'Verifiquei o horário cancelado e quero reabri-lo.',
+    handover: 'Entrega da habitação', finish: 'Fim previsto da limpeza', buffer: 'Tempo até à entrega',
+    unknown: 'Data de entrega a combinar', agreement: 'O cliente confirmou por escrito a data da limpeza e o mesmo preço.',
+    parking: 'Estacionamento exclusivo para residentes. Combinar o acesso com o cliente.', scope: 'Serviços acordados', expired: 'Prazo de pagamento expirado',
+  },
+  fr: {
+    review: 'Créneaux à examiner', cancelled: 'Annulé · créneau fermé',
+    unpaid: 'Vérifier le paiement et le rappel', pendingPayment: 'Rapprocher le paiement',
+    release: 'Rouvrir le créneau', releaseNote: 'J’ai vérifié le créneau annulé et souhaite le rouvrir.',
+    handover: 'Remise du logement', finish: 'Fin prévue du nettoyage', buffer: 'Temps avant la remise',
+    unknown: 'Date de remise à convenir', agreement: 'Le client a confirmé par écrit le rendez-vous et le prix inchangé.',
+    parking: 'Stationnement réservé aux résidents. Convenir de l’accès avec le client.', scope: 'Prestations convenues', expired: 'Délai de paiement expiré',
+  },
+};
+export const availabilityBookingCopy = (language: string) => copy[language as keyof typeof copy] || copy.de;

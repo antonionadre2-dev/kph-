@@ -22,6 +22,7 @@ test('terms server render contains all17 fullsections, localized tools and safe 
     assert.ok(text.includes(section.title),section.title);
     for(const block of section.blocks)for(const legalText of block.type==='paragraph'?[block.text]:block.items)assert.ok(text.includes(legalText.replace(/\s+/g,' ').trim()),`${locale}: ${legalText.slice(0,80)}`);
    }
+   assert.equal((html.match(/id="agb-4-1"/g)||[]).length,1,'the calculator links to exactly clause4.1 without changing its legal copy');
    assert.ok(plain(html).includes(source.dateLabel));assert.ok(html.includes(`/legal/terms/${source.version}/${locale}.pdf`));
    if(locale!=='de'){assert.ok(plain(html).includes(source.translationNotice));assert.match(html,/href="\/terms\?lang=de"/);}
    assert.doesNotMatch(plain(html),/kraken-agb-2026-11-26-v2|pricing-moving/);

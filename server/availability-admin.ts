@@ -6,6 +6,11 @@ import {
 } from '../src/availability/rules.ts';
 import { parseShiftDates } from './availability-google.ts';
 import { DashboardError, only, text } from './dashboard-domain.ts';
+import { END_OF_TENANCY_TIERS } from '../src/booking/pricing.ts';
+import {
+  earliestHandoverStart, fitsHandover, HANDOVER_HORIZON_DAYS, HANDOVER_LEAD_HOURS,
+  zurichDateAndTime,
+} from '../src/booking/handover.ts';
 
 export type AvailabilitySlot = {
   id: string;
@@ -15,9 +20,10 @@ export type AvailabilitySlot = {
   postalCodes: string[];
   scope: string;
   closed: boolean;
+  moveoutTierRooms?: number;
 };
 export type AvailabilityDayRecord = { blocked: boolean; slots: AvailabilitySlot[] };
-export type ConfirmedAppointment = { date: string; reference: string };
+export type ConfirmedAppointment = { date: string; reference: string; bookingId?: string };
 export interface AvailabilityRepository {
   days(dates: string[]): Promise<Map<string, AvailabilityDayRecord>>;
   confirmed(from: string, to: string): Promise<ConfirmedAppointment[]>;
@@ -74,6 +80,14 @@ function within(slot: AvailabilitySlot, day: DayWindow): boolean {
     instant(slot.startsAt) >= instant(day.startsAt) &&
     instant(slot.endsAt) <= instant(day.endsAt);
 }
+const HOUR = 3_600_000;
+function moveoutFitsWorkWindow(slot: AvailabilitySlot, day: DayWindow) {
+  const hours = (instant(slot.endsAt) - instant(slot.startsAt)) / HOUR;
+  return day.dayType !== 'postNight' && hours >= 4 && hours <= (day.dayType === 'freeDayWithShift' ? 6 : 8);
+}
+export type HandoverSlotQuery = {
+  at: string; postalCode: string; rooms: number; areaM2: number; bathrooms: number; extras: boolean;
+};
 function separated(first: AvailabilitySlot, second: AvailabilitySlot): boolean {
   const buffer = interJobBufferMinutes(first.zone, second.zone) * 60_000;
   return instant(first.endsAt) + buffer <= instant(second.startsAt) ||
@@ -125,6 +139,7 @@ export function createAvailabilityAdmin({
         return before.startsAt !== after.startsAt || before.endsAt !== after.endsAt ||
           before.dayType !== after.dayType;
       })
+      .map(({ date, reference }) => ({ date, reference }))
       .sort((a, b) => a.date.localeCompare(b.date) || a.reference.localeCompare(b.reference));
   }
   function sign(actor: string, dates: string[], expires: number) {
@@ -146,6 +161,9 @@ export function createAvailabilityAdmin({
     const window = getDayWindow(date, zone, nightDates);
     if (window.unavailableReason === 'rest_limit') return invalid('AVAILABILITY_REST_LIMIT', 409);
     if (!within(slot, window) || instant(slot.startsAt) <= clock()) return invalid('AVAILABILITY_OUTSIDE_WINDOW', 409);
+    if (slot.moveoutTierRooms !== undefined && !moveoutFitsWorkWindow(slot, window)) {
+      return invalid('AVAILABILITY_MOVEOUT_WINDOW', 409);
+    }
     // No trustworthy end time exists for legacy confirmed bookings. Reserve
     // that whole day from new capacity until a reliable interval exists.
     if (confirmed.length) return invalid('AVAILABILITY_BOOKING_CONFLICT', 409);
@@ -158,6 +176,41 @@ export function createAvailabilityAdmin({
   }
 
   return {
+    async handoverSlots(query: HandoverSlotQuery, exceptBookingId?: string) {
+      const now = clock(), earliest = Math.max(earliestHandoverStart(query.at), now + (exceptBookingId ? 0 : HANDOVER_LEAD_HOURS * HOUR));
+      if (instant(query.at) <= earliest || instant(query.at) > now + HANDOVER_HORIZON_DAYS * 24 * HOUR) {
+        return { slots: [], reason: 'no_work_window' as const };
+      }
+      const from = zurichDateAndTime(earliest).date, to = zurichDateAndTime(query.at).date;
+      const dates = [];
+      for (let date = from; date <= to; date = addCalendarDays(date, 1)) dates.push(date);
+      const [nightDates, saved, confirmed] = await Promise.all([
+        shifts(from, to), repository.days(dates), repository.confirmed(from, to),
+      ]);
+      const busyDates = new Set(confirmed.filter(row => row.bookingId !== exceptBookingId || !exceptBookingId).map(row => row.date));
+      const candidates = [];
+      let hasWorkWindow = false;
+      for (const date of dates) {
+        const day = saved.get(date);
+        if (day?.blocked || busyDates.has(date)) continue;
+        // Count approved postcode windows only. An empty Google day is not a
+        // promise that Kraken has opened a slot for this customer's address.
+        for (const slot of day?.slots ?? []) {
+          if (slot.closed || !slot.postalCodes.includes(query.postalCode)) continue;
+          const window = getDayWindow(date, slot.zone, nightDates);
+          if (!within(slot, window)) continue;
+          if (Math.max(instant(slot.startsAt), earliest) >= Math.min(instant(slot.endsAt), instant(query.at))) continue;
+          hasWorkWindow = true;
+          const tier = END_OF_TENANCY_TIERS.find(row => row.rooms === slot.moveoutTierRooms);
+          if (!tier || query.extras || query.bathrooms !== 1 || query.rooms > tier.rooms ||
+              query.areaM2 > tier.maxAreaM2 || !moveoutFitsWorkWindow(slot, window) ||
+              instant(slot.startsAt) < earliest || instant(slot.startsAt) <= now || !fitsHandover(slot.startsAt, slot.endsAt, query.at)) continue;
+          candidates.push({ slotId: slot.id, ...zurichDateAndTime(slot.startsAt), startsAt: slot.startsAt, endsAt: slot.endsAt });
+        }
+      }
+      candidates.sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+      return { slots: candidates, reason: candidates.length ? null : hasWorkWindow ? 'service_does_not_fit' as const : 'no_work_window' as const };
+    },
     async read(query: Record<string, unknown>) {
       only(query, ['month', 'zone']);
       const dates = monthDates(query.month), zone = asZone(query.zone);
@@ -174,7 +227,8 @@ export function createAvailabilityAdmin({
           slots: day.slots.filter(slot => slot.zone === zone).map(slot => ({
             ...slot,
             usable: !slot.closed && !day.blocked && !busyDates.has(date) &&
-              instant(slot.startsAt) > clock() && within(slot, getDayWindow(date, slot.zone, nightDates)),
+              instant(slot.startsAt) > clock() && within(slot, getDayWindow(date, slot.zone, nightDates)) &&
+              (slot.moveoutTierRooms === undefined || moveoutFitsWorkWindow(slot, getDayWindow(date, slot.zone, nightDates))),
           })),
         };
       }) };
@@ -183,17 +237,23 @@ export function createAvailabilityAdmin({
     async write(actorUid: string, input: Record<string, unknown>) {
       switch (input?.action) {
         case 'publish': {
-          only(input, ['action', 'date', 'zone', 'start', 'end', 'postalCodes', 'scope']);
+          only(input, ['action', 'date', 'zone', 'start', 'end', 'postalCodes', 'scope', 'moveoutTierRooms']);
           const date = asDate(input.date), zone = asZone(input.zone);
+          const moveoutTierRooms = input.moveoutTierRooms;
+          if (moveoutTierRooms !== undefined && !END_OF_TENANCY_TIERS.some(row => row.rooms === moveoutTierRooms)) {
+            return invalid('AVAILABILITY_INVALID_MOVEOUT_TIER');
+          }
           const slot: AvailabilitySlot = {
             id: randomUUID(), zone, startsAt: timeOn(date, input.start), endsAt: timeOn(date, input.end),
             postalCodes: postalCodes(input.postalCodes), scope: text(input.scope, 240, 1), closed: false,
+            ...(typeof moveoutTierRooms === 'number' ? { moveoutTierRooms } : {}),
           };
           await safeWindow(date, zone, slot);
           await repository.update(date, actorUid, current => {
             const duplicate = current.slots.find(row => !row.closed && row.zone === slot.zone &&
               row.startsAt === slot.startsAt && row.endsAt === slot.endsAt &&
-              row.scope === slot.scope && row.postalCodes.join() === slot.postalCodes.join());
+              row.scope === slot.scope && row.moveoutTierRooms === slot.moveoutTierRooms &&
+              row.postalCodes.join() === slot.postalCodes.join());
             if (duplicate && !current.blocked) return current;
             requireOpen(current, slot);
             if (current.slots.length >= 32) return invalid('AVAILABILITY_SLOT_LIMIT', 409);

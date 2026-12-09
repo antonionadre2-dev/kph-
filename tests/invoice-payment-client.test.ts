@@ -112,9 +112,11 @@ test('page entry remains available for overdue/completed TEST invoices without a
 test('provider return hints never prove settlement or override a canonical checking/paid result',()=>{
  assert.equal(paymentReturnHint('?payment=success'),'success');assert.equal(paymentReturnHint('?payment=paid'),null);
  assert.equal(paymentReturnDisplayState('ready','success',false),'checking');
- assert.equal(paymentReturnDisplayState('ready','failed',false),'failed');assert.equal(paymentReturnDisplayState('ready','cancelled',false),'failed');
+ assert.equal(paymentReturnDisplayState('ready','failed',false),'checking');assert.equal(paymentReturnDisplayState('ready','cancelled',false),'checking');
  for(const state of ['paid','checking','verify_email','void','error'] as const)for(const hint of ['success','failed','cancelled'] as const)assert.equal(paymentReturnDisplayState(state,hint,false),state);
- assert.equal(paymentReturnDisplayState('ready','failed',true),'ready','Fresh canonical reconciliation replaces the return hint');
+ assert.equal(paymentReturnDisplayState('ready','failed',true),'checking','An awaiting response cannot prove a provider failure');
+ assert.equal(paymentReturnDisplayState('failed','success',true),'failed','A verified rejection can be retried');
+ for(const state of ['awaiting_payment','instructions_issued','failed'] as const)for(const hint of ['success','failed','cancelled'] as const)assert.equal(paymentReturnDisplayState(state,hint,false),'checking');
 });
 
 test('ten-minute return clock is stable on re-render and resets for a different invoice or return query',()=>{
@@ -123,4 +125,19 @@ test('ten-minute return clock is stable on re-render and resets for a different 
  const second=paymentReturnClock(first,'invoice-B|?payment=success','success',9000);assert.equal(second.at,9000);
  assert.equal(paymentReturnClock(second,'invoice-B|?payment=failed','failed',15000).at,15000);
  assert.equal(paymentReturnClock(second,'invoice-B|',null,15000).at,null);
+});
+
+test('issuing instructions uses explicit private POST and a stable invoice-bound key without sending browser money',async()=>{
+ const calls:any[]=[];
+ const client=createInvoicePaymentClient({origin,identity:()=>identity,fetcher:async(url,init)=>{calls.push({url:String(url),init});return Response.json(String(url).endsWith('/config')?{}:{data:{...ready,state:'instructions_issued'}});}});
+ for(let i=0;i<2;i++)assert.equal((await client.instructions(locator,invoice,'bank')).state,'instructions_issued');
+ const actions=calls.filter(call=>call.url.endsWith('/instructions'));assert.equal(actions.length,2);
+ assert.equal(actions[0].init.method,'POST');assert.deepEqual(JSON.parse(actions[0].init.body),{kind:'bank',expectedRevision:3});
+ assert.equal(actions[0].init.headers['Idempotency-Key'],actions[1].init.headers['Idempotency-Key']);
+ assert.equal(checkedInvoicePaymentData({...ready,state:'awaiting_payment'}).state,'awaiting_payment');
+});
+
+test('unverified or malformed summary fields cannot fabricate private facts or a guarantee',()=>{
+ for(const summary of [{version:1,firstVisit:false},{version:1,currentTerms:true,handover:{at:'2026-12-25T10:00:00Z',cleaningEndsAt:'2026-12-17T10:00:00Z',withinGuaranteeWindow:true}},{version:1,cancellation:{freeUntil:'2026-12-15T09:00:00Z',freeWindowEnded:false}},{version:1,customerEmail:'private@example.test'}])assert.throws(()=>checkedInvoicePaymentData({...ready,summary}),BookingInvoiceClientError);
+ assert.throws(()=>checkedInvoicePaymentData({state:'verify_email',summary:{version:1,currentTerms:true},capabilities}),BookingInvoiceClientError);
 });

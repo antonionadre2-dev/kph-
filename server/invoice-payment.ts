@@ -5,6 +5,10 @@ import {accountUnavailable} from './dashboard-account.ts';
 import {InvoicePaymentAccessError,type InvoicePaymentBinding,type InvoicePaymentIdentity} from './invoice-payment-access.ts';
 import type {DashboardActor} from './dashboard-service.ts';
 import {getPublicPayrexxPaymentPolicy} from './payrexx-commercial-policy.ts';
+import {FULL_PREPAYMENT_TERMS_VERSION} from '../src/booking/fullPrepayment.ts';
+import {CURRENT_APPOINTMENT_POLICY} from '../src/booking/appointmentPolicy.ts';
+import {fitsHandover} from '../src/booking/handover.ts';
+import {checkedPaymentSummary,type InvoicePaymentSummary} from '../src/invoicing/payment-page-summary.ts';
 
 const base='/api/booking/invoice-payment';
 const locales=['de','en','es','pt','it','fr'];
@@ -17,6 +21,44 @@ const settled=(invoice:any)=>!invoice.paymentReviewCode&&['paid','partially_refu
   &&Boolean(invoice.paymentProof?.amountCents===invoice.totalCents&&invoice.paymentProof.transactionId||invoice.payment?.amountCents===invoice.totalCents&&invoice.payment.id);
 interface Context {source:any;record:any;binding:InvoicePaymentBinding;}
 interface Viewer {identity:InvoicePaymentIdentity|null;actor:DashboardActor|null;cookieHeader:string;}
+const iso=(value:unknown):value is string=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T/.test(value)&&Number.isFinite(Date.parse(value));
+export function invoicePaymentSummary(record:any,invoice:any,now:number):InvoicePaymentSummary|undefined{
+  const summary:InvoicePaymentSummary={version:1};
+  if(record.includedScope){
+    try{summary.includedScope=checkedPaymentSummary({version:1,includedScope:record.includedScope})?.includedScope;}catch{/* No invented or malformed inclusion list. */}
+  }
+  if(record.selection?.service==='regular'&&record.dashboard?.recurringFirstVisit===true&&!(record.billingPeriod?.visits>1)&&!(record.payment?.billingPeriod?.visits>1))summary.firstVisit=true;
+  if(record.termsVersion===FULL_PREPAYMENT_TERMS_VERSION){
+    summary.currentTerms=true;
+    if(iso(invoice.serviceDate)){
+      const limit=Date.parse(invoice.serviceDate)-CURRENT_APPOINTMENT_POLICY.freeCancellationHours*3_600_000;
+      summary.cancellation={freeUntil:new Date(limit).toISOString(),freeWindowEnded:now>limit};
+    }
+    const handover=record.handover;
+    if(record.selection?.service==='endOfTenancy'&&iso(handover?.at)&&iso(handover?.endsAt)&&iso(invoice.serviceDate)
+      &&fitsHandover(invoice.serviceDate,handover.endsAt,handover.at))summary.handover={at:handover.at,cleaningEndsAt:handover.endsAt,withinGuaranteeWindow:true};
+  }
+  return Object.keys(summary).length>1?summary:undefined;
+}
+function instructionsMatch(context:Context){
+  const proof=context.record.invoicePaymentInstructions;
+  return proof&&proof.invoiceId===context.binding.invoiceId&&proof.agreementHash===context.binding.agreementHash
+    &&proof.documentVersion===context.binding.version&&proof.mode===context.binding.mode&&proof.totalCents===context.source.invoice.totalCents
+    &&['qr','bank'].includes(proof.kind)&&iso(proof.issuedAt);
+}
+function paymentState(context:Context,now:number){
+  const invoice=context.source.invoice,payment=context.record.payment||{};
+  const record=context.record;
+  const expired=record.termsVersion===FULL_PREPAYMENT_TERMS_VERSION&&record.status==='expired'&&record.expirationReason==='payment_deadline'
+    &&iso(record.expiredAt)&&Date.parse(record.expiredAt)<=now&&iso(payment.paymentDueAt)&&Date.parse(payment.paymentDueAt)<=Date.parse(record.expiredAt)
+    &&iso(invoice.dueAt)&&Date.parse(invoice.dueAt)===Date.parse(payment.paymentDueAt)&&payment.status==='expired'
+    &&payment.amountPaidCents===0&&payment.refundedCents===0&&record.capacityRelease?.state==='released'&&record.scheduling?.status==='needs_reschedule'
+    &&!invoice.payment&&!invoice.paymentProof&&!record.checkout&&!record.checkoutHistory?.length&&!payment.transactionId&&!record.invoicePaymentInstructions;
+  return settled(invoice)?'paid':expired?'expired':record.status==='expired'?'checking':invoice.paymentReviewCode||['creating','unknown','review_required'].includes(context.record.checkout?.status)
+    ||['reconciliation_required','disputed','chargeback'].includes(payment.status)||payment.status==='pending'&&payment.transactionId?'checking'
+    :['awaiting_payment','not_started','failed','cancelled','expired'].includes(payment.status)&&instructionsMatch(context)?'instructions_issued'
+    :['failed','cancelled','expired'].includes(payment.status)?'failed':['awaiting_payment','not_started'].includes(payment.status)?'awaiting_payment':'checking';
+}
 
 /** Locators never authorize data. Only this service may turn a current private
  * invoice source into a public DTO after independent recipient verification. */
@@ -53,11 +95,10 @@ export function createInvoicePaymentService({access,invoices,documents,bookingSe
       if(!['open','overdue'].includes(context.binding.status))return fail();
       return{state:'verify_email',requiresAccount:context.binding.ownerUid!==null,capabilities};
     }
-    const invoice=context.source.invoice,payment=context.record.payment||{};
-    let state=settled(invoice)?'paid':invoice.paymentReviewCode||['creating','unknown','review_required'].includes(context.record.checkout?.status)||['reconciliation_required','disputed','chargeback'].includes(payment.status)
-      ||payment.status==='pending'&&payment.transactionId?'checking':['failed','cancelled','expired'].includes(payment.status)?'failed':'ready';
+    const invoice=context.source.invoice,state=paymentState(context,clock());
+    if(state==='expired')return{state,capabilities};
     let paymentDetails:any;
-    if(['ready','failed'].includes(state)&&['open','overdue'].includes(invoice.status)){
+    if(['ready','awaiting_payment','instructions_issued','failed'].includes(state)&&['open','overdue'].includes(invoice.status)){
       try{
         const bank=await invoices.getInternalPaymentDetails(invoice.id);
         // Keep the same authorized canonical binding across secondary reads.
@@ -68,10 +109,16 @@ export function createInvoicePaymentService({access,invoices,documents,bookingSe
         paymentDetails={...bank,...qr};
       }catch(cause){if(cause instanceof InvoicePaymentAccessError)throw cause;/* Missing frozen bank data never fabricates it or hides online payment. */}
     }
-    return{state,invoice,...(paymentDetails?{paymentDetails}:{}),capabilities};
+    const summary=invoicePaymentSummary(context.record,invoice,clock());
+    return{state,invoice,...(paymentDetails?{paymentDetails}:{}),...(summary?{summary}:{}),capabilities};
   }
   return{
     capabilities,
+    /** Internal runner only; not mounted as an HTTP route. */
+    async checkingAlertSource(invoiceId:string){
+      const context=await current(invoiceId);
+      return {record:context.record,invoice:context.source.invoice,agreementHash:context.binding.agreementHash,documentVersion:context.binding.version,state:paymentState(context,clock())};
+    },
     /** Authenticated decryption is CPU-only; reject random locators before any
      * private Firestore/rate-counter operation. Never return these claims. */
     validateLocator(locator:string){if(!opaque.test(locator)||access.inspectLocator(locator).mode!==mode)return fail();},
@@ -111,7 +158,7 @@ export function createInvoicePaymentService({access,invoices,documents,bookingSe
     async checkout(locator:string,viewer:Viewer,input:any){
       only(input,['language','expectedRevision']);const locale=language(input.language),context=await locate(locator);
       const grant=authorize(locator,context,viewer);
-      if(grant.purpose!=='payment'||!paymentReady||context.source.invoice.paymentReviewCode)return fail('CHECKOUT_NOT_AVAILABLE',409);
+      if(grant.purpose!=='payment'||!paymentReady||context.source.invoice.paymentReviewCode||paymentState(context,clock())==='expired'||context.record.status==='expired')return fail('CHECKOUT_NOT_AVAILABLE',409);
       if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision!==context.source.invoice.bookingRevision)return fail('REVISION_CONFLICT',409);
       const result=await bookingService.checkoutInvoice(context.record.bookingId,{invoiceId:context.binding.invoiceId,agreementHash:context.binding.agreementHash,
         documentVersion:context.binding.version,ownerUid:context.binding.ownerUid??null,recipientEmail:context.binding.email,returnPath:`/${locale}/zahlung/${locator}`,language:locale});
@@ -122,8 +169,49 @@ export function createInvoicePaymentService({access,invoices,documents,bookingSe
       return{url:url.href,isTest:mode==='test'};
     },
     async reconcile(locator:string,viewer:Viewer,input:any){
-      only(input,[]);const context=await locate(locator),grant=authorize(locator,context,viewer);
+      only(input,['providerReturn']);if(input.providerReturn!==undefined&&input.providerReturn!==true)return fail('INVALID_REQUEST',400);
+      const context=await locate(locator),grant=authorize(locator,context,viewer);
       if(grant.purpose==='payment'&&context.record.checkout?.gatewayId)await bookingService.reconcileInvoice(context.binding.invoiceId);
+      const result=await read(locator,viewer);
+      if(input.providerReturn===true&&result.state==='checking'){
+        if(typeof store.mutate!=='function')return fail('INVOICE_CHECKING_TRACKING_UNAVAILABLE',503);
+        const latest=await locate(locator);authorize(locator,latest,viewer);
+        if(paymentState(latest,clock())!=='checking')return read(locator,viewer);
+        await store.mutate(latest.record.bookingId,(record:any)=>{
+          if(record.mode!==mode||record.tokenRevoked||record.revision!==latest.record.revision||record.ownerUid!==latest.record.ownerUid
+            ||record.customer?.email!==latest.record.customer?.email||record.payment?.status!==latest.record.payment?.status
+            ||record.checkout?.status!==latest.record.checkout?.status||record.checkout?.gatewayId!==latest.record.checkout?.gatewayId)return fail('INVOICE_CHANGED',409);
+          const prior=record.invoicePaymentChecking,same=prior?.invoiceId===latest.binding.invoiceId&&prior.agreementHash===latest.binding.agreementHash
+            &&prior.documentVersion===latest.binding.version&&iso(prior.firstReturnedAt)&&Date.parse(prior.firstReturnedAt)<=clock();
+          const now=new Date(clock()).toISOString();
+          const firstReturnedAt=same?prior.firstReturnedAt:now,ownerAlert=same?prior.ownerAlert:undefined;
+          const alertDueAt=!ownerAlert&&iso(latest.source.invoice.serviceDate)
+            ?Math.max(Date.parse(firstReturnedAt)+900001,Date.parse(latest.source.invoice.serviceDate)-43200000+1):null;
+          return {...record,invoicePaymentChecking:{invoiceId:latest.binding.invoiceId,agreementHash:latest.binding.agreementHash,
+            documentVersion:latest.binding.version,mode,firstReturnedAt,lastCheckedAt:now,...(ownerAlert?{ownerAlert}:{})},
+            ...(mode==='live'?{invoicePaymentCheckingAlertDueAt:alertDueAt}:{})};
+        });
+      }
+      return result;
+    },
+    async instructions(locator:string,viewer:Viewer,input:any){
+      only(input,['kind','expectedRevision']);
+      if(!['qr','bank'].includes(input.kind))return fail('INVALID_REQUEST',400);
+      const context=await locate(locator),grant=authorize(locator,context,viewer),invoice=context.source.invoice;
+      if(grant.purpose!=='payment'||!['open','overdue'].includes(invoice.status)||!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision!==invoice.bookingRevision)return fail('REVISION_CONFLICT',409);
+      const available=await read(locator,viewer);
+      const details='paymentDetails' in available?available.paymentDetails:null;
+      if(!['ready','awaiting_payment','instructions_issued','failed'].includes(available.state)||!details
+        ||input.kind==='qr'&&(!details.qrSvg||details.qrAmountCents!==(invoice.test?0:invoice.totalCents)))return fail('INVOICE_INSTRUCTIONS_UNAVAILABLE',409);
+      if(typeof store.mutate!=='function')return fail('INVOICE_INSTRUCTIONS_UNAVAILABLE',503);
+      await store.mutate(context.record.bookingId,(record:any)=>{
+        if(record.mode!==mode||record.tokenRevoked||record.revision!==context.record.revision||record.ownerUid!==context.record.ownerUid
+          ||record.customer?.email!==context.record.customer?.email||record.payment?.status!==context.record.payment?.status
+          ||record.checkout?.gatewayId!==context.record.checkout?.gatewayId||record.checkout?.status!==context.record.checkout?.status)return fail('INVOICE_CHANGED',409);
+        const marker={invoiceId:context.binding.invoiceId,agreementHash:context.binding.agreementHash,documentVersion:context.binding.version,
+          mode,totalCents:invoice.totalCents,kind:input.kind,issuedAt:new Date(clock()).toISOString()};
+        return instructionsMatch({...context,record})?record:{...record,invoicePaymentInstructions:marker};
+      });
       return read(locator,viewer);
     },
     async document(locator:string,viewer:Viewer,kind:'invoice'|'receipt'){
@@ -151,7 +239,7 @@ export function createInvoicePaymentHandler({getRuntime,getAuth,validCapture,clo
     res.set({'Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Vary':'Authorization, Cookie'});
     try{
       const runtime=await getRuntime();if(!runtime.invoicePayment||!runtime.store)return fail('INVOICE_PAYMENT_PAGE_UNAVAILABLE',503);
-      const route=new RegExp('^'+base+'/([a-f0-9]{80,4096})(?:/(request-code|verify-code|checkout|reconcile|pdf|receipt))?$').exec(req.path);
+      const route=new RegExp('^'+base+'/([a-f0-9]{80,4096})(?:/(request-code|verify-code|checkout|reconcile|instructions|pdf|receipt))?$').exec(req.path);
       if(req.path!==base+'/link'){
         if(!route)return fail();
         // Includes requests carrying a valid Firebase session: malformed URL
@@ -199,6 +287,10 @@ export function createInvoicePaymentHandler({getRuntime,getAuth,validCapture,clo
         return res.json({data:await runtime.invoicePayment.checkout(locator,viewer,req.body)});
       }
       if(req.method==='POST'&&action==='reconcile')return res.json({data:await runtime.invoicePayment.reconcile(locator,viewer,req.body)});
+      if(req.method==='POST'&&action==='instructions'){
+        const key=req.get('Idempotency-Key');if(!key||!/^[A-Za-z0-9._:-]{8,160}$/.test(key))return fail('INVALID_IDEMPOTENCY_KEY',400);
+        return res.json({data:await runtime.invoicePayment.instructions(locator,viewer,req.body)});
+      }
       return fail('METHOD_NOT_ALLOWED',405);
     }catch(cause:any){
       const allowed=cause instanceof InvoicePaymentAccessError||cause?.code==='LEGACY_CHECKOUT_REVIEW_REQUIRED'||/^(?:INVOICE_|CHECKOUT_|PAYMENT_|REVISION_|BOOKING_|EMAIL_|SESSION_|TERMS_)/.test(cause?.code||'');

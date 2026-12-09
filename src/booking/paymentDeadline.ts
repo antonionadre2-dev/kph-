@@ -1,3 +1,5 @@
+import { CURRENT_APPOINTMENT_POLICY } from './appointmentPolicy.ts';
+
 const day = 86_400_000, hour = 3_600_000;
 const wallClock = new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'Europe/Zurich', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -24,14 +26,27 @@ export function depositPaymentDeadline(confirmedAt: number, appointmentStart: nu
 export const PAYMENT_DEADLINE_TERMS_VERSION = 'kraken-agb-2026-12-05-v4';
 export const PAYMENT_DEADLINE_RULE = '48h_24h_12h_v1';
 
+/** AGB 05.12.2026 §4.1. For current agreements only. */
+export function getPaymentDueAt({ confirmedAt, serviceStartsAt }: {
+  confirmedAt: number; serviceStartsAt: number;
+}): number {
+  if (!Number.isFinite(confirmedAt) || !Number.isFinite(serviceStartsAt) || serviceStartsAt <= confirmedAt) {
+    throw new RangeError('INVALID_PAYMENT_DEADLINE');
+  }
+  const rules = CURRENT_APPOINTMENT_POLICY;
+  const notice = serviceStartsAt - confirmedAt;
+  if (notice < rules.immediateNoticeHours * hour) return confirmedAt;
+  if (notice < rules.advanceNoticeHours * hour) {
+    return Math.min(confirmedAt + rules.shortNoticePaymentHours * hour,
+      serviceStartsAt - rules.immediateNoticeHours * hour);
+  }
+  return serviceStartsAt - rules.advancePaymentHours * hour;
+}
+
 /** The persisted acceptance chooses the rule; historical agreements never acquire a new deadline. */
 export function fullPaymentDeadline(confirmedAt: number, appointmentStart: number, termsVersion = PAYMENT_DEADLINE_TERMS_VERSION): number {
   if (!Number.isFinite(confirmedAt) || !Number.isFinite(appointmentStart) || appointmentStart <= confirmedAt) throw new RangeError('INVALID_PAYMENT_DEADLINE');
-  if (termsVersion === PAYMENT_DEADLINE_TERMS_VERSION) {
-    const notice = appointmentStart - confirmedAt;
-    if (notice < 12 * hour) return confirmedAt;
-    return notice < 72 * hour ? Math.min(confirmedAt + 24 * hour, appointmentStart - 12 * hour) : appointmentStart - 48 * hour;
-  }
+  if (termsVersion === PAYMENT_DEADLINE_TERMS_VERSION) return getPaymentDueAt({ confirmedAt, serviceStartsAt: appointmentStart });
   if (termsVersion !== 'kraken-agb-2026-11-28-v3') throw new RangeError('UNKNOWN_PAYMENT_DEADLINE_TERMS');
   const threeDays = depositPaymentDeadline(confirmedAt, Math.max(appointmentStart, confirmedAt + 7 * day));
   return Math.max(confirmedAt, Math.min(threeDays, appointmentStart - 48 * hour));
@@ -42,6 +57,6 @@ export function paymentDeadlineSnapshot(confirmedAt: number, appointmentStart: n
   const paymentDueAt = new Date(fullPaymentDeadline(confirmedAt, appointmentStart, termsVersion)).toISOString();
   return { paymentDueAt, ...(termsVersion === PAYMENT_DEADLINE_TERMS_VERSION ? {
     deadlineRule: PAYMENT_DEADLINE_RULE,
-    immediatePayment: appointmentStart - confirmedAt < 12 * hour,
+    immediatePayment: appointmentStart - confirmedAt < CURRENT_APPOINTMENT_POLICY.immediateNoticeHours * hour,
   } : {}) };
 }

@@ -119,3 +119,39 @@ test('approved import lists new conflicts, preserves confirmed bookings and rema
   assert.deepEqual(f.bookings, [booking, late]);
   assert.equal(f.writes(), 1);
 });
+
+test('Friday 10:00 handover offers only whole fitting slots from Tuesday at 10:00', async () => {
+  const f = fixture();
+  f.shifts.clear();
+  const at = zurichDateTime('2026-12-18', '10:00');
+  for (const [date, start, end] of [
+    ['2026-12-14', '10:00', '16:00'],
+    ['2026-12-15', '09:00', '15:00'],
+    ['2026-12-16', '10:00', '16:00'],
+    ['2026-12-18', '08:00', '12:00'],
+  ]) await f.write({ ...slot, date, start, end, moveoutTierRooms: 3.5 });
+  const query = { at, postalCode: '8200', rooms: 3.5, areaM2: 85, bathrooms: 1, extras: false };
+  const result = await f.service.handoverSlots(query);
+  assert.equal(result.reason, null);
+  assert.deepEqual(result.slots.map(row => row.date + ' ' + row.time), ['2026-12-16 10:00']);
+  const rejected = await f.service.handoverSlots({...query, extras: true});
+  assert.equal(rejected.reason, 'service_does_not_fit');
+  assert.deepEqual(rejected.slots, []);
+  f.bookings.push({ date: '2026-12-16', reference: 'K-TEST-BUSY' });
+  assert.deepEqual((await f.service.handoverSlots(query)).slots, []);
+});
+
+test('short evening shifts cannot be published as an 85 m² move-out slot', async () => {
+  const f = fixture();
+  f.shifts.add('2026-12-16');
+  f.shifts.add('2026-12-17');
+  for (const date of ['2026-12-15', '2026-12-16', '2026-12-17']) {
+    await assert.rejects(f.write({ ...slot, date, moveoutTierRooms: 3.5 }),
+      { code: 'AVAILABILITY_MOVEOUT_WINDOW' });
+    await f.write({ ...slot, date });
+  }
+  assert.deepEqual(await f.service.handoverSlots({
+    at: zurichDateTime('2026-12-18','10:00'), postalCode:'8200', rooms:3.5,
+    areaM2:85, bathrooms:1, extras:false,
+  }), {slots:[], reason:'service_does_not_fit'});
+});

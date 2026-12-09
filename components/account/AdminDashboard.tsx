@@ -21,10 +21,11 @@ import {AdminOrderStatus} from './AdminOrderStatus';
 import {phase3Text,phase3OrderCount} from './phase3-copy';
 import AdminBookingSnapshot,{BookingContentIndicators,bookingDetailSnapshot,originalBookingCustomerName} from './AdminBookingSnapshot';
 import {contactLinks} from '../../src/dashboard/contact-links';
+import {availabilityBookingCopy} from './availability-booking-copy';
 import AvailabilityAdmin from './AvailabilityAdmin';
 
 type Filter = 'all' | 'requested' | 'payment' | 'refund' | 'mail' | 'archived' | 'expired';
-type DialogAction = 'confirm' | 'propose_date' | 'cancel' | 'start' | 'complete' | 'request_refund' | 'retry_message' | 'resend_payment_link' | 'archive' | 'unarchive' | 'complete_fixed';
+type DialogAction = 'confirm' | 'propose_date' | 'cancel' | 'start' | 'complete' | 'request_refund' | 'retry_message' | 'resend_payment_link' | 'archive' | 'unarchive' | 'complete_fixed' | 'release_capacity';
 type ActionDialog = { kind: DialogAction; booking: Booking; messageId?: string };
 
 function zurichParts(value: string) {
@@ -138,6 +139,9 @@ export default function AdminDashboard(props: PageProps) {
     const search = `${booking.reference} ${customerName(props, booking, t)} ${booking.propertySnapshot.city} ${SERVICE_LABELS[booking.service]}`.toLowerCase();
     return search.includes(query.trim().toLowerCase());
   };
+  const availabilityCopy = availabilityBookingCopy(locale);
+  const capacityReviews = data.bookings.filter(booking =>
+    (showTest||!booking.isTest) && (booking.capacityNeedsRelease || booking.capacityExpiryReview));
   const filtered = data.bookings.filter(booking => (showTest||!booking.isTest) && (filter==='archived'?booking.adminPresentation?.archived===true:!booking.adminPresentation?.archived) && matches(booking) && (
     filter === 'all' ||
     (filter === 'requested' && waitingIds.has(booking.id)) ||
@@ -245,6 +249,17 @@ export default function AdminDashboard(props: PageProps) {
 
         {tab === 'agenda' && <section aria-labelledby="agenda-heading">
           {data.session.role === 'admin' && data.capabilities?.availability === true && <AvailabilityAdmin key={data.session.uid} uid={data.session.uid} language={locale}/>}
+          {capacityReviews.length>0&&<section className="card agenda-group" aria-label={availabilityCopy.review}>
+            <h3>{availabilityCopy.review}</h3>
+            {capacityReviews.map(booking=><div key={booking.id} className="stack">
+              <p><strong>{booking.reference}</strong> · {booking.capacityNeedsRelease ? availabilityCopy.cancelled
+                : booking.capacityExpiryReview==='wait_for_reminder' ? availabilityCopy.unpaid : availabilityCopy.pendingPayment}</p>
+              <div className="admin-urgent-actions">
+                <button type="button" className="button secondary" onClick={()=>{selectBooking(booking);onTabChange('orders');}}>{t('Ver encargo')}</button>
+                {booking.capacityNeedsRelease&&<button type="button" className="button secondary" disabled={busy} onClick={()=>openAction('release_capacity',booking)}>{availabilityCopy.release}</button>}
+              </div>
+            </div>)}
+          </section>}
           <div className="section-heading"><h2 id="agenda-heading">{t("Planifica con claridad")}</h2><span className="muted">{t("Hora de Zúrich")}</span></div>
           <div className="admin-toolbar"><FormField label={t("Día")}><input type="date" value={agendaDate} onInput={e => setAgendaDate(e.currentTarget.value)} onChange={e => setAgendaDate(e.target.value)}/></FormField><button className="button secondary" onClick={() => setAgendaDate('')}>{t("Todos los días")}</button></div>
           {agenda.length ? <div className="stack">{agenda.map(([day, bookings]) => <section className="card agenda-group" key={day}><h3>{agendaDayLabel(day,locale)}</h3>{bookings.map(booking => <button className={`agenda-item ${selected?.id === booking.id ? 'selected' : ''}`} key={booking.id} onClick={() => selectBooking(booking)}><span className="agenda-hour">{new Intl.DateTimeFormat(locale, { timeZone: 'Europe/Zurich', hour: '2-digit', minute: '2-digit' }).format(new Date(activeAppointment(booking)))}</span><span className="icon-tile"><Icon name={booking.service}/></span><span className="agenda-description"><strong>{SERVICE_LABELS[booking.service]}</strong><small>{booking.reference} · {booking.propertySnapshot.city}</small></span><AdminOrderStatus booking={booking} language={locale}/></button>)}</section>)}</div> : <Empty title={t("Sin servicios para este día")} text={t("Las solicitudes y propuestas aparecen con su estado; no se confirman al añadirlas a la agenda.")}/>}
@@ -297,10 +312,21 @@ export default function AdminDashboard(props: PageProps) {
             {selected.requiresCustomerAcceptance && <p className="admin-callout compact">{t("La nueva fecha o precio requiere aceptación del cliente antes del pago.")}</p>}
             {selected.legacy && <p className="admin-callout compact admin-legacy-note"><strong>{t("Encargo histórico · solo lectura")}</strong><br/>{t("Este encargo conserva sus condiciones y datos originales. Las acciones económicas no están disponibles; puede archivarlo sin borrar su historial.")}</p>}
             <div className="admin-archive-actions"><button type="button" className="button secondary" disabled={busy} onClick={()=>openAction(selected.adminPresentation?.archived?'unarchive':'archive',selected)}><Icon name="layers" size={17}/>{selected.adminPresentation?.archived?d('restore'):d('archive')}</button></div>
+            {selected.handover&&<dl className="admin-definition">
+              <div><dt>{availabilityCopy.handover}</dt><dd>{selected.handover.at?dateLabel(selected.handover.at):availabilityCopy.unknown}</dd></div>
+              {selected.handover.endsAt&&selected.handover.at&&<>
+                <div><dt>{availabilityCopy.finish}</dt><dd>{dateLabel(selected.handover.endsAt)}</dd></div>
+                <div><dt>{availabilityCopy.buffer}</dt><dd>{new Intl.NumberFormat(locale,{style:'unit',unit:'hour',maximumFractionDigits:1}).format((Date.parse(selected.handover.at)-Date.parse(selected.handover.endsAt))/3600000)}</dd></div>
+              </>}
+            </dl>}
+            {selected.residentParkingOnly&&<p className="admin-callout compact">{availabilityCopy.parking}</p>}
+            {selected.includedScope&&<section lang={selected.includedScope.language}><h3>{availabilityCopy.scope}</h3>
+              <ul>{selected.includedScope.items.map(item=><li key={item}>{item}</li>)}</ul><small>{selected.includedScope.standardWindow}</small>
+            </section>}
             <AdminBookingSnapshot booking={selected} language={locale} media={chat?.client.media}/>
             {!selected.legacy && <div className="admin-detail-actions">
               {['requested', 'date_proposed'].includes(selected.status) && selected.paidCents === 0 && selected.paymentStatus !== 'processing' && <button className="button" onClick={() => openAction('confirm', selected)}>{t("Revisar y confirmar")}</button>}
-              {['requested', 'date_proposed', 'confirmed'].includes(selected.status) && selected.paidCents === 0 && selected.paymentStatus !== 'processing' && <button className="button secondary" onClick={() => openAction('propose_date', selected)}>{t("Proponer otra fecha")}</button>}
+              {!selected.handover && ['requested', 'date_proposed', 'confirmed'].includes(selected.status) && selected.paidCents === 0 && selected.paymentStatus !== 'processing' && <button className="button secondary" onClick={() => openAction('propose_date', selected)}>{t("Proponer otra fecha")}</button>}
               {selected.status === 'confirmed' && selected.paymentStatus === 'paid' && !selected.requiresCustomerAcceptance && selected.paidCents === effectiveTotal(selected) && selected.refundedCents === 0 && selected.refundStatus === 'none' && <button className="button" onClick={() => openAction('start', selected)}>{t("Iniciar servicio")}</button>}
               {!selected.adminPresentation?.canComplete&&selected.status === 'in_progress' && selected.paymentStatus === 'paid' && selected.paidCents === effectiveTotal(selected) && selected.refundedCents === 0 && selected.refundStatus === 'none' && <button className="button" onClick={() => openAction('complete', selected)}>{t("Registrar horas y finalizar")}</button>}
               {selected.adminPresentation?.canComplete&&<button type="button" className="button" disabled={busy} onClick={()=>openAction('complete_fixed',selected)}><Icon name="check" size={18}/>{d('performed')}</button>}
@@ -349,6 +375,9 @@ function ActionModal({ action, busy, error, onClose, onSubmit }: { action: Actio
   const {language} = useTranslation();
   const locale = adminLanguage(language), t = adminCopy(locale), d=(key:Parameters<typeof phase3Text>[1])=>phase3Text(locale,key), SERVICE_LABELS = adminServices(t);
   const { booking, kind } = action;
+  const availability = availabilityBookingCopy(locale);
+  const needsHandover = kind==='confirm'&&booking.handover?.mode==='flexible';
+  const [handover,setHandover] = useState(inputDate(booking.handover?.at||null));
   const [date, setDate] = useState(inputDate(activeAppointment(booking)));
   const monthly = booking.billingMode === 'monthly';
   const [amount, setAmount] = useState(kind === 'request_refund' ? (refundableCents(booking) / 100).toFixed(2) : effectiveTotal(booking) === null || (monthly && !booking.billingPeriod) ? '' : (effectiveTotal(booking)! / 100).toFixed(2));
@@ -359,7 +388,7 @@ function ActionModal({ action, busy, error, onClose, onSubmit }: { action: Actio
   const [hours, setHours] = useState('');
   const [reviewed, setReviewed] = useState(false);
   const [localError, setLocalError] = useState('');
-  const titles: Record<DialogAction, string> = {archive:d('archive'),unarchive:d('restore'),complete_fixed:d('performed'),confirm: t("Revisar y confirmar"), propose_date: t("Proponer otra fecha"), cancel: t("Cancelar el encargo"), start: t("Iniciar el servicio"), complete: t("Registrar horas y finalizar"), request_refund: t("Revisar devolución"), retry_message: t("Revisar reenvío"),resend_payment_link:t('Reenviar enlace de pago') };
+  const titles: Record<DialogAction, string> = {release_capacity:availability.release,archive:d('archive'),unarchive:d('restore'),complete_fixed:d('performed'),confirm: t("Revisar y confirmar"), propose_date: t("Proponer otra fecha"), cancel: t("Cancelar el encargo"), start: t("Iniciar el servicio"), complete: t("Registrar horas y finalizar"), request_refund: t("Revisar devolución"), retry_message: t("Revisar reenvío"),resend_payment_link:t('Reenviar enlace de pago') };
   async function submit(event: FormEvent) {
     event.preventDefault(); if (busy) return; setLocalError('');
     try {
@@ -376,11 +405,14 @@ function ActionModal({ action, busy, error, onClose, onSubmit }: { action: Actio
           }
           const totalCents = parseMoney(amount, t);
           if (billingPeriod && totalCents % billingPeriod.visits !== 0) throw new AdminValidationError(t('El total debe repartirse en importes por visita con un máximo de dos decimales.'));
-          command = { type: kind, confirmedStart, totalCents, ...(billingPeriod ? {billingPeriod} : {}) }; break;
+          const [handoverDate,handoverTime]=handover.split('T');
+          if(needsHandover&&(!reviewed||!handoverDate||!handoverTime))throw new AdminValidationError(availability.agreement);
+          command = { type: kind, confirmedStart, totalCents, ...(billingPeriod ? {billingPeriod} : {}),
+            ...(needsHandover?{agreedHandover:{date:handoverDate,time:handoverTime,confirmed:true}}:{}) }; break;
         }
         case 'propose_date': if (!text.trim()) throw new AdminValidationError(t("Explica al cliente la propuesta.")); command = { type: kind, proposedStart: zurichInputToIso(date, t), message: text.trim() }; break;
         case 'cancel': if (!text.trim()) throw new AdminValidationError(t("Indica el motivo de la cancelación.")); command = { type: kind, reason: text.trim() }; break;
-        case 'archive':case 'unarchive':command={type:kind};break;
+        case 'release_capacity':case 'archive':case 'unarchive':command={type:kind};break;
         case 'complete_fixed':if(!reviewed)throw new AdminValidationError(d('performedConfirmed'));command={type:kind,servicePerformedConfirmed:true,...(text.trim()?{note:text.trim()}:{})};break;
         case 'start': command = { type: kind }; break;
         case 'complete': { const value = Number(hours.replace(',', '.')); if (!Number.isFinite(value) || value <= 0 || value > 168 || !Number.isSafeInteger(value * 4)) throw new AdminValidationError(t("Introduce las horas reales en incrementos de 0,25, hasta 168 horas.")); command = { type: kind, actualHours: value, note: text.trim() }; break; }
@@ -391,11 +423,16 @@ function ActionModal({ action, busy, error, onClose, onSubmit }: { action: Actio
       await onSubmit(command);
     } catch (err) { setLocalError(errorMessage(err, t)); }
   }
-  const changed = kind === 'confirm' && (booking.requiresCustomerAcceptance || date !== inputDate(booking.confirmedStart ?? booking.requestedStart) || (monthly && (periodStart !== booking.billingPeriod?.start || periodEnd !== booking.billingPeriod?.end || Number(visits) !== booking.billingPeriod?.visits)) || (amount && (() => { try { return parseMoney(amount, t) !== effectiveTotal(booking); } catch { return true; } })()));
+  const changed = kind === 'confirm' && !needsHandover && (booking.requiresCustomerAcceptance || date !== inputDate(booking.confirmedStart ?? booking.requestedStart) || (monthly && (periodStart !== booking.billingPeriod?.start || periodEnd !== booking.billingPeriod?.end || Number(visits) !== booking.billingPeriod?.visits)) || (amount && (() => { try { return parseMoney(amount, t) !== effectiveTotal(booking); } catch { return true; } })()));
   return <Modal title={`${titles[kind]} · ${booking.reference}`} onClose={onClose}>
     <form onSubmit={submit} className="stack admin-action-form">
       <p className="muted">{SERVICE_LABELS[booking.service]} · {booking.propertySnapshot.city}</p>
-      {(kind === 'confirm' || kind === 'propose_date') && <FormField label={t("Fecha y hora de Zúrich")} hint={t("El cliente verá la fecha con su estado correcto.")}><input type="datetime-local" value={date} onInput={e => setDate(e.currentTarget.value)} onChange={e => setDate(e.target.value)} required/></FormField>}
+      {needsHandover&&<>
+        <FormField label={availability.handover}><input type="datetime-local" value={handover} onChange={e=>setHandover(e.target.value)} required/></FormField>
+        <label className="check-field"><input type="checkbox" checked={reviewed} onChange={e=>setReviewed(e.target.checked)} required/><span>{availability.agreement}</span></label>
+      </>}
+      {kind==='release_capacity'&&<label className="check-field"><input type="checkbox" checked={reviewed} onChange={e=>setReviewed(e.target.checked)} required/><span>{availability.releaseNote}</span></label>}
+      {(kind === 'confirm' || kind === 'propose_date') && <FormField label={t("Fecha y hora de Zúrich")} hint={t("El cliente verá la fecha con su estado correcto.")}><input type="datetime-local" value={date} readOnly={kind==='confirm'&&booking.handover?.mode==='selected'} onInput={e => setDate(e.currentTarget.value)} onChange={e => setDate(e.target.value)} required/></FormField>}
       {kind === 'confirm' && monthly && <fieldset className="stack admin-billing-period"><legend>{t('Periodo de facturación mensual')}</legend><p className="muted">{t('Confirma el periodo y el número real de visitas; no se deducen de la frecuencia.')}</p><div className="form-grid"><FormField label={t('Inicio del periodo')}><input type="date" value={periodStart} onChange={e => setPeriodStart(e.target.value)} required/></FormField><FormField label={t('Fin del periodo')}><input type="date" value={periodEnd} min={periodStart || undefined} onChange={e => setPeriodEnd(e.target.value)} required/></FormField><FormField label={t('Visitas confirmadas')}><input type="number" min="1" max="31" step="1" value={visits} onChange={e => setVisits(e.target.value)} required/></FormField></div></fieldset>}
       {(kind === 'confirm' || kind === 'request_refund') && <FormField label={kind === 'confirm' ? monthly ? t('Precio total del periodo · CHF') : t("Precio total confirmado · CHF") : t("Importe a devolver · CHF")} hint={kind === 'confirm' && monthly ? t('El importe introducido corresponde al periodo completo.') : undefined}><input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} required/></FormField>}
       {kind === 'confirm' && <><p className="admin-callout compact">{changed ? t("La nueva fecha o el nuevo importe requerirá aceptación del cliente. No se abrirá el pago hasta esa aceptación.") : t("Confirmar el servicio habilita el pago íntegro. No marca el encargo como pagado.")}</p><div className="admin-email-preview"><strong>{t("Vista previa ·")}{' '}{LOCALE_NAMES[booking.locale]}</strong><div><h3>{confirmationCopy(booking.locale, Boolean(changed))[0]}</h3><p>{confirmationCopy(booking.locale, Boolean(changed))[1]}</p></div><small>{t("El backend utiliza el mensaje que corresponda al estado final.")}</small></div></>}

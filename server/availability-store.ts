@@ -2,6 +2,7 @@ import type { Firestore } from 'firebase-admin/firestore';
 import type { AvailabilityDayRecord, AvailabilityRepository } from './availability-admin.ts';
 import { isTestBookingRecord } from './booking-classification.ts';
 import { DashboardError } from './dashboard-domain.ts';
+import { AVAILABILITY_DAY_COLLECTION } from './booking-capacity.ts';
 
 const asDay = (data: Partial<AvailabilityDayRecord> | undefined): AvailabilityDayRecord => ({
   blocked: data?.blocked === true,
@@ -9,11 +10,11 @@ const asDay = (data: Partial<AvailabilityDayRecord> | undefined): AvailabilityDa
 });
 
 export function createAvailabilityStore(db: Firestore, mode: 'live' | 'test'): AvailabilityRepository {
-  const days = db.collection('kraken_availability_admin_days');
+  const days = db.collection(AVAILABILITY_DAY_COLLECTION);
   const ref = (date: string) => days.doc(mode + '_' + date);
   const agenda = (from: string, to: string) => db.collection('kraken_bookings')
     .where('scheduling.date', '>=', from).where('scheduling.date', '<=', to)
-    .select('reference', 'status', 'scheduling.date', 'scheduling.status', 'confirmedAt', 'mode', 'isTest',
+    .select('reference', 'status', 'scheduling.date', 'scheduling.status', 'confirmedAt', 'mode', 'isTest', 'capacityRelease.state',
       'dashboard.isTest', 'customer.name', 'customer.email',
       'intakeSnapshot.customer.name', 'intakeSnapshot.customer.email')
     .limit(251);
@@ -23,12 +24,13 @@ export function createAvailabilityStore(db: Firestore, mode: 'live' | 'test'): A
       const record = row.data();
       if (mode === 'test' ? record.mode !== 'test' : isTestBookingRecord(record)) return [];
       if (!['confirmed', 'in_progress', 'completed'].includes(record.status) &&
+        !(record.status === 'cancelled' && record.capacityRelease?.state === 'review') &&
         !(record.status === 'date_proposed' && record.confirmedAt && record.scheduling?.status === 'confirmed')) return [];
       const date = record.scheduling?.date;
       if (typeof date !== 'string') return [];
       const reference = typeof record.reference === 'string' && /^[A-Z0-9-]{3,80}$/i.test(record.reference)
         ? record.reference : row.id;
-      return [{ date, reference }];
+      return [{ date, reference, bookingId: row.id }];
     });
   }
   return {

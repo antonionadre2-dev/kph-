@@ -45,7 +45,7 @@ export const RECOVERY_COPY: Record<RecoveryLanguage, RecoveryCopy> = {
     hypotheticalGross: 'Gleicher Nettopreis mit MwSt.', noReservation: 'Es ist noch kein Termin reserviert. Preis und Verfügbarkeit werden beim Fortsetzen geprüft.',
     emailCta: 'Meine Planung fortsetzen', demoCta: 'Beispiel-Button: In der echten E-Mail führt er zurück zu Ihrer gespeicherten Auswahl.',
     unsubscribe: 'Erinnerungen abbestellen', requestedEmail: 'Sie erhalten diese E-Mail, weil Sie Ihre Offerte angefordert haben.',
-    reminderEmail: 'Nur mit Ihrer Einwilligung: maximal zwei Erinnerungen zu dieser Anfrage. Eine Abmeldung beendet die Serie.', signature: 'Persönlich für Sie da · Ihr Kraken-Team',
+    reminderEmail: 'Nur mit Ihrer Einwilligung: maximal zwei Erinnerungen zu dieser Anfrage. Eine Abmeldung beendet die Serie.', signature: 'Persönlich für Sie da · Antonio von Kraken',
     services: { regular:'Regelmässige Reinigung',deep:'Grundreinigung',endOfTenancy:'Umzugsreinigung',construction:'Baureinigung',windows:'Fensterreinigung',moving:'Kleiner Umzug',unknown:'Ihre gewählte Leistung' },
     emails: {
       saved: { subject:'Ihre Kraken-Offerte – einfach später weitermachen',title:'Ihre Auswahl ist für Sie da.',body:'Hier finden Sie Ihre aktuelle Auswahl. Öffnen Sie Ihre Planung, wenn es für Sie passt, und machen Sie dort weiter, wo Sie aufgehört haben.',support:'Noch eine Frage? Antworten Sie einfach auf diese E-Mail. Wir helfen Ihnen persönlich.' },
@@ -75,7 +75,7 @@ export const RECOVERY_COPY: Record<RecoveryLanguage, RecoveryCopy> = {
     hypotheticalGross: 'Same net price with VAT', noReservation: 'No appointment has been reserved yet. Price and availability are checked when you continue.',
     emailCta: 'Continue my plan', demoCta: 'Example button: in the actual email, this returns to your saved selection.',
     unsubscribe: 'Unsubscribe from reminders', requestedEmail: 'You receive this email because you requested your quote.',
-    reminderEmail: 'Only with your consent: up to two reminders about this enquiry. Unsubscribing ends the series.', signature: 'Here for you, personally · Your Kraken team',
+    reminderEmail: 'Only with your consent: up to two reminders about this enquiry. Unsubscribing ends the series.', signature: 'Here for you, personally · Antonio at Kraken',
     services: { regular:'Regular cleaning',deep:'Deep cleaning',endOfTenancy:'End-of-tenancy cleaning',construction:'Post-construction cleaning',windows:'Window cleaning',moving:'Small move',unknown:'Your selected service' },
     emails: {
       saved: { subject:'Your Kraken quote – ready when you are',title:'Your selection is here for you.',body:'Here is your current selection. Open your plan whenever it suits you and continue where you left off.',support:'Have a question? Reply to this email. We are here to help you personally.' },
@@ -105,7 +105,7 @@ export const RECOVERY_COPY: Record<RecoveryLanguage, RecoveryCopy> = {
     hypotheticalGross: 'Mismo precio neto con IVA', noReservation: 'Todavía no hay una cita reservada. Comprobamos el precio y la disponibilidad al continuar.',
     emailCta: 'Continuar mi solicitud', demoCta: 'Botón de ejemplo: en el email real permite volver a la selección guardada.',
     unsubscribe: 'Dejar de recibir recordatorios', requestedEmail: "Ha recibido este email porque ha solicitado su presupuesto.",
-    reminderEmail: "Solo con su consentimiento: hasta dos recordatorios sobre esta solicitud. Al darse de baja se detiene la serie.", signature: "Atención personal, de verdad · Su equipo de Kraken",
+    reminderEmail: "Solo con su consentimiento: hasta dos recordatorios sobre esta solicitud. Al darse de baja se detiene la serie.", signature: "Atención personal · Antonio de Kraken",
     services: { regular:'Limpieza regular',deep:'Limpieza profunda',endOfTenancy:"Limpieza de fin de alquiler",construction:'Limpieza de fin de obra',windows:'Limpieza de ventanas',moving:'Pequeña mudanza',unknown:"Su servicio seleccionado" },
     emails: {
       saved: { subject:"Su presupuesto de Kraken: continúe cuando quiera",title:"Su selección está aquí para usted.",body:"Aquí tiene su selección actual. Abra su solicitud cuando le venga bien y continúe donde lo dejó.",support:"¿Tiene alguna pregunta? Responda a este email. Le ayudamos personalmente." },
@@ -135,7 +135,7 @@ export const RECOVERY_COPY: Record<RecoveryLanguage, RecoveryCopy> = {
     hypotheticalGross: 'Même prix net avec TVA', noReservation: 'Aucun rendez-vous n’est encore réservé. Le prix et la disponibilité sont vérifiés lorsque vous reprenez.',
     emailCta: 'Reprendre ma demande', demoCta: 'Bouton d’exemple : dans l’e-mail réel, il permet de retrouver votre sélection enregistrée.',
     unsubscribe: 'Se désinscrire des rappels', requestedEmail: 'Vous recevez cet e-mail parce que vous avez demandé votre devis.',
-    reminderEmail: 'Avec votre accord uniquement : deux rappels au maximum pour cette demande. La désinscription met fin à la série.', signature: 'Un contact personnel · Votre équipe Kraken',
+    reminderEmail: 'Avec votre accord uniquement : deux rappels au maximum pour cette demande. La désinscription met fin à la série.', signature: 'Un contact personnel · Antonio de Kraken',
     services: { regular:'Nettoyage régulier',deep:'Nettoyage en profondeur',endOfTenancy:'Nettoyage de fin de bail',construction:'Nettoyage après travaux',windows:'Nettoyage des vitres',moving:'Petit déménagement',unknown:'Votre prestation sélectionnée' },
     emails: {
       saved: { subject:'Votre devis Kraken : reprenez quand vous le souhaitez',title:'Votre sélection vous attend.',body:'Voici votre sélection actuelle. Ouvrez votre demande quand cela vous convient et reprenez là où vous vous êtes arrêté.',support:'Une question ? Répondez à cet e-mail. Nous vous accompagnons personnellement.' },
@@ -165,7 +165,7 @@ export const RECOVERY_COPY: Record<RecoveryLanguage, RecoveryCopy> = {
     hypotheticalGross: 'Stesso prezzo netto con IVA', noReservation: 'Nessun appuntamento è ancora prenotato. Prezzo e disponibilità vengono verificati quando continui.',
     emailCta: 'Continua la mia richiesta', demoCta: "Pulsante di esempio: nell’e-mail reale riapre la sua selezione salvata.",
     unsubscribe: 'Annulla i promemoria', requestedEmail: "Ricevi questa e-mail perché hai richiesto il suo preventivo.",
-    reminderEmail: "Solo con il suo consenso: fino a due promemoria per questa richiesta. L’annullamento interrompe la serie.", signature: "Ci siamo per te · Il suo team Kraken",
+    reminderEmail: "Solo con il suo consenso: fino a due promemoria per questa richiesta. L’annullamento interrompe la serie.", signature: "Al suo fianco · Antonio di Kraken",
     services: { regular:'Pulizia regolare',deep:'Pulizia profonda',endOfTenancy:'Pulizia di fine locazione',construction:'Pulizia dopo lavori',windows:'Pulizia delle finestre',moving:'Piccolo trasloco',unknown:'Il servizio selezionato' },
     emails: {
       saved: { subject:"Il suo preventivo Kraken: continua quando vuoi",title:"La sua selezione è qui per te.",body:"Ecco la sua selezione attuale. Apri la richiesta quando ti è comodo e riprendi da dove avevi lasciato.",support:'Una domanda? Rispondi a questa e-mail. Ti aiutiamo personalmente.' },
@@ -195,7 +195,7 @@ export const RECOVERY_COPY: Record<RecoveryLanguage, RecoveryCopy> = {
     hypotheticalGross: 'Mesmo preço líquido com IVA', noReservation: 'Ainda não há uma data reservada. O preço e a disponibilidade são verificados ao continuar.',
     emailCta: 'Continuar o meu pedido', demoCta: 'Botão de exemplo: no e-mail real, permite voltar à sua seleção guardada.',
     unsubscribe: 'Cancelar lembretes', requestedEmail: 'Recebe este e-mail porque pediu o seu orçamento.',
-    reminderEmail: 'Só com o seu consentimento: até dois lembretes sobre este pedido. Ao cancelar, a série termina.', signature: 'Apoio pessoal · A sua equipa Kraken',
+    reminderEmail: 'Só com o seu consentimento: até dois lembretes sobre este pedido. Ao cancelar, a série termina.', signature: 'Apoio pessoal · Antonio da Kraken',
     services: { regular:'Limpeza regular',deep:'Limpeza profunda',endOfTenancy:'Limpeza de fim de contrato',construction:'Limpeza após obras',windows:'Limpeza de janelas',moving:'Pequena mudança',unknown:'O serviço selecionado' },
     emails: {
       saved: { subject:'O seu orçamento Kraken: continue quando quiser',title:'A sua seleção está aqui para si.',body:'Aqui está a sua seleção atual. Abra o pedido quando lhe for conveniente e continue onde ficou.',support:'Tem alguma pergunta? Responda a este e-mail. Ajudamo-lo pessoalmente.' },

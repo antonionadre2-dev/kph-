@@ -33,7 +33,7 @@ function fixture(options:any={}){
  const send=async(message:any)=>{calls.emails.push(clone(message));if(options.send)return options.send(message);return{id:`10000000-0000-4000-8000-${String(calls.emails.length).padStart(12,'0')}`};};
  if(options.schedule)Object.assign(send,{schedule:options.schedule,cancel:options.cancel,canSchedule:async()=>true});
  const core=createBookingService({store:bookingStore,tokenSecret:'isolated-private-dashboard-token-secret-morethan32',origin:'https://kraken.example',mode:options.mode||'live',payment,sendEmail:send,emailCollectionEnabled:true,paymentNotificationsEnabled:false,sender:'sender@example.test',clock:()=>now});
- const service=createDashboardService({store,bookingService:core,bookingStore,origin:'https://kraken.example',mode:options.mode||'live',paymentReady:options.paymentReady!==false,emailReady:options.emailReady!==false,emailReplies:options.emailReplies!==false,allowedCheckoutOrigins:['https://isolated.payrexx.com'],validateAppointment,clock:()=>now});
+ const service=createDashboardService({store,bookingService:core,bookingStore,origin:'https://kraken.example',mode:options.mode||'live',paymentReady:options.paymentReady!==false,emailReady:options.emailReady!==false,emailReplies:options.emailReplies!==false,allowedCheckoutOrigins:['https://isolated.payrexx.com'],validateAppointment,clock:()=>now,checkHandover:options.checkHandover});
  let seq=0;const key=()=>`isolated-key-${++seq}`;
  async function property(actor=a){await service.profile(actor,key(),{name:actor.name,phone:'+41770000000',locale:'es'});return(await service.property(actor,key(),home)).data;}
  async function request(actor=a,serviceId='moveout',scope:any={extras:[],notes:'Synthetic scope'}){const language=options.language||'es',p=await property(actor),q=await service.quote(actor,key(),{propertyId:p.id,service:serviceId,scope,locale:language});const input={propertyId:p.id,service:serviceId,scope,locale:language,quoteId:q.data.id,requestedStart:requested,termsVersion:BOOKING_TERMS_VERSION,acceptTerms:true};const result=await service.request(actor,key(),input);return{p,q:q.data,input,result,booking:result.data};}
@@ -450,4 +450,35 @@ test('staff mail activity uses verified delivery and display names without expos
  assert.equal(mail?.delivery,'bounced');assert.equal(mail?.createdAt,new Date(f.now+5000).toISOString());assert.equal(data.messages.find(row=>row.id==='mail:'+jobId)?.delivery,'bounced');assert.equal(data.audit.find(row=>row.action==='confirm')?.actorName,'Staff');
  assert.doesNotMatch(JSON.stringify(data),/do-not-project-prepared-payload|do-not-project-provider-payload/);
  assert.equal(Object.hasOwn(await f.service.load(b),'adminAlerts'),false);
+});
+
+test('owner confirms a flexible move-out request only after recording the approved handover and claiming current capacity',async()=>{
+ const at='2026-12-11T09:00:00.000Z',endsAt='2026-12-10T15:00:00.000Z',slotId='isolated-handover-slot';
+ const f=fixture({mode:'test',checkHandover:async (data:any)=>{
+   assert.equal(data.handover.at,at);
+   assert.equal(data.requestedDate,'2026-12-10');
+   return {...data.handover,endsAt,slotId};
+ }});
+ const {booking}=await f.request();
+ assert.deepEqual(booking.handover,{at:null,mode:'flexible',endsAt:undefined});
+ const record=await f.bookingStore.get(booking.id);
+ assert.equal(record.status,'awaiting_confirmation');
+ const command={type:'confirm',confirmedStart:requested,totalCents:record.quote.totalCents};
+ await assert.rejects(f.service.admin(admin,booking.id,1,f.key(),command),{code:'HANDOVER_REVIEW_REQUIRED'});
+ const agreement={date:'2026-12-11',time:'10:00',confirmed:true};
+ await assert.rejects(f.service.admin(admin,booking.id,1,f.key(),{...command,agreedHandover:agreement}),{code:'AVAILABILITY_CHANGED'});
+ f.values.set('kraken_availability_admin_days/test_2026-12-10',{blocked:false,slots:[
+   {id:slotId,startsAt:requested,endsAt,closed:false,postalCodes:['8203']},
+ ]});
+ const key=f.key();
+ const first=await f.service.admin(admin,booking.id,1,key,{...command,agreedHandover:agreement});
+ assert.equal(first.replay,false);
+ const saved=await f.bookingStore.get(booking.id);
+ assert.equal(saved.scheduling.status,'confirmed');
+ assert.equal(saved.handover.at,at);
+ assert.equal(saved.capacityClaim.slotId,slotId);
+ assert.equal(saved.includedScope.language,'es');
+ assert.equal(saved.payment.status,'awaiting_payment');
+ assert.equal((await f.service.admin(admin,booking.id,1,key,{...command,agreedHandover:agreement})).replay,true);
+ assert.equal(f.calls.checkout,0);
 });

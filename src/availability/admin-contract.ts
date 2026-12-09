@@ -1,11 +1,13 @@
+import { END_OF_TENANCY_TIERS } from '../booking/pricing.ts';
+
 export type AvailabilityZone = 'ZH' | 'WI' | 'SH';
-export interface AvailabilitySlot { id: string; zone: AvailabilityZone; startsAt: string; endsAt: string; postalCodes: string[]; scope: string; closed: boolean; usable?: boolean }
+export interface AvailabilitySlot { id: string; zone: AvailabilityZone; startsAt: string; endsAt: string; postalCodes: string[]; scope: string; closed: boolean; usable?: boolean; moveoutTierRooms?: number }
 export interface AvailabilityDay { date: string; dayType: string | null; startsAt: string | null; endsAt: string | null; unavailableReason?: string; blocked: boolean; active?: boolean; booked?: boolean; slots: AvailabilitySlot[] }
 export interface AvailabilityMonth { month: string; zone: AvailabilityZone; days: AvailabilityDay[]; configured?: boolean }
 export interface AvailabilityConflict { date: string; reference: string }
 export interface AvailabilityImportPreview { shifts: Array<{ date: string; startsAt: string; endsAt: string }>; conflicts: AvailabilityConflict[]; confirmation: string }
 export interface AvailabilityImportResult { created: number; existing: number; conflicts: AvailabilityConflict[] }
-export type AvailabilityMutation = { action: 'publish'; date: string; zone: AvailabilityZone; start: string; end: string; postalCodes: string[]; scope: string }
+export type AvailabilityMutation = { action: 'publish'; date: string; zone: AvailabilityZone; start: string; end: string; postalCodes: string[]; scope: string; moveoutTierRooms?: number }
   | { action: 'set_slot_closed'; date: string; id: string; closed: boolean }
   | { action: 'set_day_blocked'; date: string; blocked: boolean };
 export interface AvailabilityAdminClient {
@@ -52,8 +54,9 @@ export function checkedAvailabilityMonth(value: unknown, month: string, zone: Av
       if (!object(slot) || !clean(slot.id, 160) || !slot.id || ids.has(slot.id) || !zoneValid(slot.zone) || slot.zone !== zone
         || !instant(slot.startsAt) || !instant(slot.endsAt) || Date.parse(slot.endsAt) <= Date.parse(slot.startsAt)
         || !Array.isArray(slot.postalCodes) || slot.postalCodes.length > 40 || slot.postalCodes.some((p: unknown) => typeof p !== 'string' || !/^[1-9]\d{3}$/.test(p))
+        || slot.moveoutTierRooms !== undefined && !END_OF_TENANCY_TIERS.some(tier => tier.rooms === slot.moveoutTierRooms)
         || !clean(slot.scope, 1000) || typeof slot.closed !== 'boolean' || slot.usable !== undefined && typeof slot.usable !== 'boolean') return fail();
-      ids.add(slot.id); return { id: slot.id, zone: slot.zone, startsAt: slot.startsAt, endsAt: slot.endsAt, postalCodes: [...slot.postalCodes], scope: slot.scope, closed: slot.closed, ...(slot.usable === undefined ? {} : { usable: slot.usable }) };
+      ids.add(slot.id); return { id: slot.id, zone: slot.zone, startsAt: slot.startsAt, endsAt: slot.endsAt, postalCodes: [...slot.postalCodes], scope: slot.scope, closed: slot.closed, ...(slot.moveoutTierRooms === undefined ? {} : { moveoutTierRooms: slot.moveoutTierRooms }), ...(slot.usable === undefined ? {} : { usable: slot.usable }) };
     });
     return { date: day.date, dayType: day.dayType, startsAt, endsAt, blocked: day.blocked, slots, ...(day.booked === undefined ? {} : { booked: day.booked }), ...(day.active === undefined ? {} : { active: day.active }), ...(day.unavailableReason === undefined ? {} : { unavailableReason: day.unavailableReason }) };
   });

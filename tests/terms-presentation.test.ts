@@ -9,6 +9,7 @@ import { defaultSelection, calculatePrice } from '../src/booking/pricing.ts';
 import { renderBookingEmail } from '../server/booking-email.ts';
 import { notificationForBooking, prepareCustomerEnvelope, selectedEmailSnapshot } from '../server/customer-notifications.ts';
 import BookingTermsSummary from '../components/BookingTermsSummary.tsx';
+import {bookingText} from '../src/booking/uiCopy.ts';
 
 function fixture(language='es') {
   const selection=defaultSelection('endOfTenancy'),quote=calculatePrice(selection);
@@ -47,6 +48,21 @@ test('presentation displays the persisted Zurich payment deadline and never reco
   assert.match(summary.rows[0].value,/560/);
   record.payment.paymentDueAt='2027-03-29T18:00:00.000Z';
   assert.match(bookingTermsPresentation('en',{booking:record}).rows[1].value,/29 March 2027.*20:00/);
+});
+
+test('current review payment copy matches the two-amount summary in six languages and leaves archived orders alone',()=>{
+ for(const language of ['de','en','es','pt','it','fr']){
+  const selection=defaultSelection('endOfTenancy'),quote=calculatePrice(selection),current=bookingTermsPresentation(language,{selection,quote});
+  assert.equal(current.rows[1].value,bookingText(language,'payRulePending'));
+  const html=renderToStaticMarkup(React.createElement(BookingTermsSummary,{language,selection,quote,compact:true}));
+  const paymentRow=[...html.matchAll(/<dd[^>]*>(.*?)<\/dd>/gs)][1]?.[1];assert.ok(paymentRow);
+  assert.doesNotMatch(paymentRow,/3 Tagen|3 days|3 días|3 jours|3 giorni|3 dias|48 Stunden|48 hours before|48 horas antes|48 heures avant|48 ore prima/);
+  const archived:any=fixture(language);archived.termsVersion='kraken-2026-11-26-pricing-moving';delete archived.termsAcceptance;
+  const before=asText(archived),legacy=bookingTermsPresentation(language,{booking:archived});
+  assert.equal(asText(archived),before);assert.equal(legacy.legacy,true);assert.equal(legacy.sections.length,0);
+  assert.ok(!asText(legacy).includes(bookingText(language,'payRulePending')));
+  assert.ok(legacy.links.some(link=>link.href.includes('/'+archived.termsVersion+'/'+language+'.pdf')));
+ }
 });
 
 test('request, confirmation and verified payment are distinct and no money is charged during request',()=>{
