@@ -29,6 +29,21 @@ export function appendRequestAccountInvitation<T extends {html:string;text:strin
     html:message.html.replace(/<\/body>/i,`${paragraph}</body>`)};
 }
 
+const termsAttachmentNotice = {
+  de:'Die Bedingungen Ihres Auftrags finden Sie als PDF im Anhang.',
+  en:'Your order terms are attached as a PDF.',
+  es:'Adjuntamos en PDF las condiciones de su encargo.',
+  fr:'Les conditions de votre commande sont jointes au format PDF.',
+  it:'Le condizioni del Suo incarico sono allegate in formato PDF.',
+  pt:'As condições do seu serviço seguem em anexo em PDF.',
+} as const;
+
+export function appendBookingTermsAttachmentNotice<T extends {html:string;text:string}>(message:T,language:keyof typeof termsAttachmentNotice):T {
+  const note=termsAttachmentNotice[language];
+  const paragraph=`<p style="margin:20px auto;padding:0 24px;max-width:620px;color:#062d52;font:14px Arial,sans-serif">${escape(note)}</p>`;
+  return {...message,text:`${message.text}\n\n${note}`,html:message.html.replace(/<\/body>/i,`${paragraph}</body>`)};
+}
+
 const MAX_PDF_ATTACHMENT_BYTES = 768 * 1024;
 const trustedOwnerImages = new WeakMap<object, {recipient:string;bookingId:string;intakeHash:string;images:Array<{filename:string;content:string;content_id:string}>}>();
 /** Called only after the owner outbox has checked its allowlisted destination

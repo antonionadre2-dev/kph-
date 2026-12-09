@@ -14,12 +14,12 @@ import { depositPaymentDeadline, paymentDeadlineSnapshot, usesTermsPaymentDeadli
 import { urgentPaymentOwnerJob, eligibleUrgentPaymentOwner, urgentPaymentOwnerEnvelope } from './booking-urgent-payment.ts';
 import {ownerRequestJob,eligibleOwnerRequest,ownerRequestEnvelope,type OwnerRequestPolicy} from './booking-owner-request-email.ts';
 import {bookingIntakeSnapshot} from './booking-intake-snapshot.ts';
-import {attachOwnerRequestImages} from './booking-email.ts';
-import {createTermsAcceptance,currentTermsDocuments,termsMetadata} from '../src/legal/terms-registry.ts';
+import {createTermsAcceptance,currentTermsDocuments,termsMetadata,type TermsLanguage} from '../src/legal/terms-registry.ts';
+import { renderBookingTermsDocument } from './booking-terms-document.ts';
 import { createFirestoreBookingStore, BookingError, digest, type BookingStore } from './booking-store.ts';
 import { cancelledCapacity } from './booking-capacity.ts';
 import { createPayrexxAdapter } from './booking-payrexx.ts';
-import { createResendEmailAdapter, renderBookingEmail } from './booking-email.ts';
+import { appendBookingTermsAttachmentNotice, attachOwnerRequestImages, createResendEmailAdapter, renderBookingEmail } from './booking-email.ts';
 import { verifyPayrexxWebhook, verifyResendWebhook } from './booking-webhooks.ts';
 import { createRecoveryService } from '../integrations/recovery/service.mjs';
 import { createRecoveryHandler } from '../integrations/recovery/http.mjs';
@@ -705,6 +705,19 @@ export function createBookingService({store,tokenSecret,origin,mode='unconfigure
               const invoiceAttachmentLocale=normalizeEmailLanguage(message.language===undefined?record.language:message.language);
               message={...message,invoiceAttachmentLocale,invoiceAttachments:await invoiceIntegration.describe(record,job,message.to,invoiceAttachmentLocale)};
             }
+            const firstConfirmation=job.kind==='notification'&&job.notification?.templateId==='booking_confirmed'
+              &&record.email?.payment_ready!=='sent';
+            if((job.kind==='payment_ready'||firstConfirmation)&&message.to===record.customer.email){
+              try{
+                const language=normalizeEmailLanguage(message.language??record.language) as TermsLanguage;
+                const document=renderBookingTermsDocument(record,language);
+                if(document){
+                  message={...appendBookingTermsAttachmentNotice(message,language),bookingTermsAttachment:{
+                    filename:document.filename,content:document.content.toString('base64'),
+                  }};
+                }
+              }catch{console.warn('[booking:email-dispatch]',{phase:'terms_attachment_unavailable'});}
+            }
             if(typeof store.prepareMail==='function')message=await store.prepareMail(job.id,message,clock(),job.expiresAt);
             else if(fullFinancial||emailCollectionEnabled||job.accessProvider==='firebase')throw Object.assign(new Error('EMAIL_PREPARATION_STORE_REQUIRED'),{definitelyNotSent:true});
             if(!message)continue;
@@ -716,6 +729,10 @@ export function createBookingService({store,tokenSecret,origin,mode='unconfigure
           if(message.invoiceAttachments){
             if(!invoiceIntegration)throw Object.assign(new Error('INVOICE_ATTACHMENTS_UNAVAILABLE'),{definitelyNotSent:true});
             outgoing={...message,attachments:await invoiceIntegration.hydrate(record,message.to,message.invoiceAttachments,message.invoiceAttachmentLocale)};
+          }
+          if(message.bookingTermsAttachment){
+            if(message.to!==record?.customer?.email)throw Object.assign(new Error('BOOKING_TERMS_RECIPIENT_MISMATCH'),{definitelyNotSent:true});
+            outgoing={...outgoing,attachments:[...(outgoing.attachments||[]),message.bookingTermsAttachment]};
           }
           if(job.kind==='owner_request'&&message.ownerRequestPhotos?.length){
             if(!ownerRequestPhotoHydrator)throw Object.assign(Error('OWNER_REQUEST_PHOTOS_UNAVAILABLE'),{definitelyNotSent:true});
