@@ -9,6 +9,7 @@ export const CURRENT_APPOINTMENT_POLICY = Object.freeze({
   freeCancellationHours: 48,
   // §9.3. Count from the end of the cleaning to the official handover.
   handoverHours: 72,
+  handoverReportHours: 24,
   // Internal rule in Phase B2. This does not determine the customer's refund.
   autoReopenNoticeHours: 72,
 });

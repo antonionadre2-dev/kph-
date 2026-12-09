@@ -12,6 +12,7 @@ import { getPublicPriceOffers } from '../src/booking/publicPricing.ts';
 import { publicHref } from '../src/routing/site-paths.ts';
 import { LOCAL_SERVICES } from '../src/seo/local-content.ts';
 import { localText } from '../src/seo/local-translations.ts';
+import {HANDOVER_GUARANTEE_COPY} from '../components/handover-guarantee.copy.ts';
 import {publicPolicyContent} from '../src/kai/policyContent.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -60,6 +61,14 @@ test('18 city/language landings have unique visible copy, all FAQ answers, curre
       assert.ok(html.includes(escaped(faq.question)));
       assert.ok(html.includes(escaped(faq.answer)));
     }
+    const hero = html.slice(0,html.indexOf('</section>'));
+    const actual = hero.match(/data-handover-guarantee=""[^>]*>([\s\S]*?)<\/div>/)?.[1];
+    assert.ok(actual,`guarantee beside regional quote CTA: ${cityId}/${language}`);
+    const copy=HANDOVER_GUARANTEE_COPY[language];
+    assert.ok(actual.includes(escaped(copy.remedy)));
+    assert.ok(actual.includes(`href="${publicHref('/terms#agb-9-2', language)}"`));
+    assert.doesNotMatch(actual,/kr-guarantee-conditions|kr-guarantee-exclusions/);
+    assert.doesNotMatch(actual,/\{handover\}|\{report\}/);
     const guarantee = publicPolicyContent(language).guarantee;
     assert.ok(html.includes(escaped(guarantee)), `AGB source mismatch: ${cityId}/${language}`);
     const prices = getEndOfTenancyOfferRows(language);
@@ -93,6 +102,7 @@ test('the remaining twelve service pages retain their useful copy and show only 
     const offer = getPublicPriceOffers().find(item => item.service === service.calculatorService);
     for (const language of languages) {
       const html = render(city, language, service.id);
+      assert.doesNotMatch(html,/data-handover-guarantee=/);
       assert.ok(html.includes(escaped(localText(language, service.description))), `${city}/${service.id}/${language}`);
       assert.ok(html.includes(`data-public-price-service="${service.calculatorService}"`));
       if (offer.minimumCents !== null) assert.ok(html.includes(escaped(money(offer.hourlyRateCents ?? offer.minimumCents, language))));

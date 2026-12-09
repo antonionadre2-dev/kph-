@@ -17,9 +17,6 @@
 :root .kraken-home .booking-dock .booking-submit:hover { background:var(--kr-paper); border-color:var(--kr-paper); }
 :root .kraken-home .booking-dock .button-kai { color:#fff; }
 :root .kraken-home .booking-dock .button-kai:hover { color:var(--kr-mint); }
-.kraken-home .hero-guarantee { margin:16px 0 0; max-width:470px; font-size:var(--kr-text-sm); line-height:1.6; color:var(--kr-muted); }
-.kraken-home .hero-guarantee strong { display:block; font-weight:800; color:var(--kr-ink); margin-bottom:3px; }
-.kraken-home .hero-guarantee a { text-decoration:underline; text-underline-offset:3px; }
 :root .kraken-home .hero-service-details { font-size:var(--kr-text-sm); text-align:left; justify-content:flex-start; margin-top:4px; min-height:44px; }
 .kraken-home .hero-scene-controls { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:8px; }
 :root .kraken-home .hero-scene-controls .scene-open { width:240px; min-height:44px; margin:0; padding:6px 9px; max-width:calc(100% - 52px); border:1px solid var(--kr-line); border-radius:var(--kr-button-radius); background:var(--kr-surface); box-shadow:none; backdrop-filter:none; }
@@ -57,7 +54,6 @@
   :root .kraken-home .hero-description { font-size:var(--kr-text-base); margin-bottom:4px; }
   .kraken-home .hero-price { margin:12px 0 14px; }
   .kraken-home .hero-price-amount { font-size:1.75rem; }
-  .kraken-home .hero-guarantee { margin-top:12px; }
   :root .kraken-home .hero-service-details { margin-top:0; }
   :root .kraken-home .header-contact-inner { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:calc(100% - 32px); gap:0 8px; }
   :root .kraken-home .header-contact-bar a { font-size:13px; min-height:44px; }
@@ -85,3 +81,20 @@
   :root .kraken-home .hero-scene-controls .scene-open-copy>span { display:none; }
   :root .kraken-home .hero-primary-action { width:100%; }
 }
+
+.kraken-home .kr-owner-experience {
+  margin:12px 0 0;
+  font-size:var(--kr-text-sm);
+  line-height:1.45;
+  color:var(--kr-ink);
+}
+.kraken-home .kr-owner-experience a {
+  display:inline-flex;
+  align-items:center;
+  min-height:28px;
+  color:inherit;
+  font-weight:700;
+  text-decoration:underline;
+  text-underline-offset:3px;
+}
+.kraken-home .kr-owner-experience span { display:block; }

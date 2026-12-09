@@ -19,7 +19,6 @@
 .kraken-home .why-personal-details>summary:focus-visible,.kraken-home .why-compact-panel>summary:focus-visible { outline:3px solid #16734f; outline-offset:3px; }
 .kraken-home .why-compact-panel>summary { min-height:44px; cursor:pointer; }
 .kraken-home .why-compact-panel>summary .why-panel-label { display:block; }
-.kraken-home .hero-guarantee a { display:inline-flex; align-items:center; min-height:44px; }
 @media(min-width:761px) { .kraken-home .faq-group[open]>summary,.kraken-home .hero-service-selector[open]>summary { display:none; } }
 @media(min-width:761px) {
   .kraken-home .why-personal-details[open]>summary,.kraken-site-footer .footer-page-navigation[open]>summary { display:none; }
@@ -32,7 +31,6 @@
   :root .kr-audit-home .hero-stage { padding-top:18px; }
   :root .kr-audit-home .hero-copy .eyebrow { margin-bottom:8px; }
   :root .kr-audit-home .hero-description { line-height:1.45; }
-  :root .kr-audit-home .hero-guarantee { margin-top:8px; font-size:13px; line-height:1.45; }
   :root .kr-audit-home .hero-scene-controls { gap:6px; margin-top:2px; }
   :root .kr-audit-home .booking-dock { padding:17px 16px; margin-top:0; }
   :root .kr-audit-home .service-picker { gap:7px; }

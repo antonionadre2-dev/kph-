@@ -15,7 +15,8 @@ import { publicHref } from '../../src/routing/site-paths';
 import { mediaAsset } from '../../src/media/images';
 import { HERO_DAY, HERO_NIGHT, HERO_DESKTOP_MEDIA, HERO_MOBILE_MEDIA, HERO_EMPTY_SOURCE, heroImage } from '../../src/home/hero-media';
 import { initialSceneCalendar } from '../../src/home/scene-calendar';
-import { publicPolicyContent } from '../../src/kai/policyContent';
+import AbnahmegarantieBlock from '../AbnahmegarantieBlock';
+import OwnerExperience from './OwnerExperience';
 import { getBusinessProfileCopy } from '../../src/content/business-profile';
 import { getHomeFaqs } from '../../src/kai/facts';
 import { initDeferredHomeMedia } from './deferred-media';
@@ -42,7 +43,6 @@ function ApprovedHome({ onNavigate }: { onNavigate: (page: string) => void }) {
   const { language } = useTranslation();
   const accountSession=useOptionalAuth();
   const homeLanguage = normalizeHomeLanguage(language);
-  const policy = publicPolicyContent(homeLanguage);
   const previewCopy = servicePreviewLabels(homeLanguage);
   const t = (source: string, params?: Record<string, string | number>) => whyTranslations[homeLanguage]?.[source] ?? homeText(homeLanguage, source, params);
   const translationRef = useRef(t);
@@ -127,7 +127,8 @@ function ApprovedHome({ onNavigate }: { onNavigate: (page: string) => void }) {
           <p className="hero-description">{t("Für Ihr Zuhause in Schaffhausen, Winterthur und Zürich.")}</p>
           <FeaturedMoveoutOffer language={homeLanguage} />
           <a className="button button-navy hero-primary-action kr-button kr-button--primary" href={serviceHref('end')} data-service="end" data-calculator="">{t('Umzugsreinigung berechnen')}</a>
-          <p className="hero-guarantee"><strong>{t('Abnahmegarantie beim Pauschalpaket')}</strong><span>{policy.guaranteeScope}{' '}<a href={publicHref('/terms#agb-9', language)}>{t('AGB ansehen')}</a></span></p>
+          <AbnahmegarantieBlock language={language} />
+          <OwnerExperience language={language} />
           <a className="hero-service-details kr-button kr-button--quiet" href={publicHref('/umzugsreinigung/zuerich', language)}>{t('Umzugsreinigung in Zürich entdecken')}</a>
           <div className="hero-scene-controls">
           <button className="scene-open" id="sceneOpen" type="button" aria-haspopup="dialog" aria-controls="sceneDialog">

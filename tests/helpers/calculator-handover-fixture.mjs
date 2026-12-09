@@ -13,7 +13,7 @@ export async function createHandoverFixture(port=0){
   const date=zurichDateAndTime(Date.now()+14*86400000).date,cleanDate=zurichDateAndTime(Date.now()+13*86400000).date;
   const handover={date,time:'10:00',unknown:mode==='unknown',flexible:mode==='flexible'||mode==='unknown'};
   const slot={date:cleanDate,time:'10:00',startsAt:handoverInstant(cleanDate,'10:00'),endsAt:handoverInstant(cleanDate,'16:00')};
-  localStorage.clear();sessionStorage.clear();writeCalculatorDraft({choice:'endOfTenancy',selection:defaultSelection('endOfTenancy'),wizardStep:p.get('step')==='review'?2:1,customer:{name:'TEST Anna Muster',email:'anna@example.invalid',phone:'+41790000000',address:'TEST Weg 1',postalCode:'8203',city:'Schaffhausen'},requestedDate:'',requestedTime:'',notes:'TEST local fixture',handover,residentParkingOnly:false});
+  localStorage.clear();sessionStorage.clear();if(mode!=='offer')writeCalculatorDraft({choice:'endOfTenancy',selection:defaultSelection('endOfTenancy'),wizardStep:p.get('step')==='review'?2:1,customer:{name:'TEST Anna Muster',email:'anna@example.invalid',phone:'+41790000000',address:'TEST Weg 1',postalCode:'8203',city:'Schaffhausen'},requestedDate:'',requestedTime:'',notes:'TEST local fixture',handover,residentParkingOnly:false});
   window.__fixture={requests:[],slot,handover,externalMutations:0};
   window.fetch=async(input,options={})=>{
    const url=new URL(typeof input==='string'?input:input.url,location.href),method=options.method||'GET';

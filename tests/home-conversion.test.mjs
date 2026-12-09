@@ -1,3 +1,4 @@
+import {HANDOVER_GUARANTEE_COPY} from '../components/handover-guarantee.copy.ts';
 import {publicPolicyContent} from '../src/kai/policyContent.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -52,7 +53,13 @@ test('the first homepage action sells the calculated move-out package with the r
     assert.ok(action[2].includes(homeText(language,'Umzugsreinigung berechnen')));
     assert.ok(main.indexOf(action[0])<main.indexOf('id="sceneOpen"'));
     assert.ok(main.indexOf(action[0])<main.indexOf('class="scene-hotspot'));
-    assert.ok(main.includes(homeText(language,'Abnahmegarantie beim Pauschalpaket')));
+    // The included remedy leads the new hero treatment. Payment and scope sources remain separate.
+    const guarantee=main.match(/data-handover-guarantee=""[^>]*>([\s\S]*?)<\/div>/)?.[1];
+    const copy=HANDOVER_GUARANTEE_COPY[language];
+    assert.ok(guarantee?.includes(escapeMarkup(copy.title)));
+    assert.ok(guarantee.includes(escapeMarkup(copy.remedy)));
+    assert.ok(guarantee.includes('href="'+publicHref('/terms#agb-9-2',language)+'"'));
+    assert.ok(guarantee.indexOf(escapeMarkup(copy.hourly))>guarantee.indexOf(escapeMarkup(copy.remedy)));
     assert.ok(main.includes(escapeMarkup(publicPolicyContent(language).guaranteeScope)));
     assert.ok(main.includes('href="'+publicHref('/terms#agb-9',language)+'"'));
     // The guarantee/insurance marketing blocks cannot make blanket 100% claims.

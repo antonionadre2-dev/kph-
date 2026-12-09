@@ -7,6 +7,9 @@ import { useTranslation } from '../i18n';
 import { calculatePrice, defaultSelection, getRegularMinimumHours, PricingValidationError, REGULAR_RATES, type BookingSelection, type BookingService, type EndOfTenancySelection, type MovingSelection, type PriceQuote } from '../src/booking/pricing';
 import { pricingConfig } from '../src/booking/pricingConfig';
 import { pricingUiText } from '../src/booking/pricingUiCopy';
+import { publicPriceText } from '../src/booking/publicPricingCopy';
+import { endOfTenancyOfferText } from '../src/booking/endOfTenancyOfferCopy';
+import { publishedIncludedScope, type IncludedScopeSnapshot } from '../src/booking/includedScope';
 import { bookingLanguage, bookingLineLabel, bookingText } from '../src/booking/uiCopy';
 import { BOOKING_TERMS_VERSION } from '../src/booking/terms';
 import {termsMetadata,type TermsAcceptance,type TermsMetadata} from '../src/legal/terms-registry.ts';
@@ -77,6 +80,7 @@ interface BookingView {
   quote: PriceQuote; quoteRevision: number; canCheckout?: boolean;
   customer?: Customer; scopeNotes?: string; notes?: string; termsVersion?: string; termsAcceptance?:TermsAcceptance; confirmedAt?:number; selection?:BookingSelection;
   handover?:{at:string|null;mode:'selected'|'flexible';endsAt?:string};
+  includedScope?: IncludedScopeSnapshot;
   scheduling: { status: 'requested' | 'held' | 'confirmed' | 'needs_reschedule'; date: string; time: string; endTime?: string; timeZone: string; holdExpiresAt?: string };
   payment: { status: string; model?: 'full_prepayment'; billingMode?: 'single' | 'monthly'; totalDueCents?: number | null; outstandingCents?: number; paymentDueAt?: string; amountPaidCents: number; amountDueNowCents?: number; remainingBalanceCents?: number; depositPercent?: number; checkoutExpiresAt?: string; checkoutAvailableUntil?: string; billingPeriod?: { start: string; end: string; visits: number; totalCents?: number }; extraPayment?: { status: string; amountCents: number; dueAt: string; link?: string } };
   email?: { request?: 'queued' | 'sending' | 'sent' | 'failed' | 'delivery_unknown'; receipt?: 'queued' | 'sending' | 'sent' | 'failed' | 'delivery_unknown' };
@@ -84,6 +88,18 @@ interface BookingView {
 type ServiceChoice = BookingService | 'deep';
 type WizardStep = 0 | 1 | 2;
 type Text = (key: string, params?: Record<string, string | number>) => string;
+const endOfTenancyExtras = pricingConfig.endOfTenancy.extras;
+const endOfTenancyOfferLines = {
+  bathrooms: { id: 'eot-bathroom', rate: endOfTenancyExtras.bathroomCents, copy: 'afterFirstBathroom' },
+  guestWcs: { id: 'eot-guest-wc', rate: endOfTenancyExtras.guestWcCents, copy: 'guestWcs' },
+  slatBlinds: { id: 'eot-slat-blinds', rate: endOfTenancyExtras.slatBlindsCents, copy: 'slatBlinds' },
+  rollerShutters: { id: 'eot-roller-shutters', rate: endOfTenancyExtras.rollerShutterCents, copy: 'rollerShutters' },
+  smallBalconies: { id: 'eot-small-balcony', rate: endOfTenancyExtras.smallBalconyCents, copy: 'smallBalconies' },
+  largeBalconies: { id: 'eot-large-balcony', rate: endOfTenancyExtras.largeBalconyCents, copy: 'largeBalconies' },
+  storageRooms: { id: 'eot-storage', rate: endOfTenancyExtras.storageCents, copy: 'storageRooms' },
+  garages: { id: 'eot-garage', rate: endOfTenancyExtras.garageCents, copy: 'garages' },
+  carpetRooms: { id: 'eot-carpet', rate: endOfTenancyExtras.carpetRoomCents, copy: 'carpetRooms' },
+} as const;
 const emptyCustomer: Customer = { name: '', email: '', phone: '', address: '', postalCode: '', city: '' };
 const TERMS_VERSION = BOOKING_TERMS_VERSION;
 const tokenKey = (id: string) => `kraken.booking.${id}`;
@@ -138,6 +154,7 @@ function initialIntent(cart?: ServiceCalculatorPageProps['cart']): EntryIntent {
   return { service: 'endOfTenancy', raw: '', source: 'none' };
 }
 function selectionFor(choice: ServiceChoice): BookingSelection {
+  if (choice === 'endOfTenancy') return { ...defaultSelection(choice), rooms: NaN, areaM2: NaN };
   return choice === 'deep' ? { ...defaultSelection('regular'), cleaningKind: 'deep', frequency: 'once', hours: pricingConfig.regular.deep.minimumHours } : defaultSelection(choice);
 }
 function legacySelection(choice: ServiceChoice, item?: NonNullable<ServiceCalculatorPageProps['cart']>[number]): BookingSelection {
@@ -218,6 +235,14 @@ function ToggleField({ name, label, checked, onChange, hint, price }: {
     <span><strong>{label}</strong>{hint && <small>{hint}</small>}</span>
     {price && <b>{price}</b>}
   </label>;
+}
+
+function EndOfTenancyScope({ scope, language }: { scope: IncludedScopeSnapshot; language: string }) {
+  return <div className="kr-calc-end-scope">
+    <h4>{endOfTenancyOfferText(language, 'included')}</h4>
+    <ul lang={scope.language}>{scope.items.map(item => <li key={item}><CheckCircle2 aria-hidden="true" />{item}</li>)}</ul>
+    <p className="kr-calc-hint" lang={scope.language}>{scope.standardWindow}</p>
+  </div>;
 }
 
 function EotAreaRule({ rooms, language, money }: { rooms: number; language: string; money: (cents: number) => string }) {
@@ -314,6 +339,7 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
   const [accountOfferDismissed, setAccountOfferDismissed] = useState('');
   const locale = bookingLanguage(language);
   const journey = journeyCopy(locale);
+  const offerText = (key: Parameters<typeof endOfTenancyOfferText>[1], params?: Record<string, string>) => endOfTenancyOfferText(locale, key, params);
   const text: Text = useCallback((key, params) => bookingText(locale, key, params), [locale]);
   const pricingText = useCallback((key: Parameters<typeof pricingUiText>[1], params?: Record<string, string | number>) => pricingUiText(locale, key, params), [locale]);
   const money = useCallback((cents: number) => new Intl.NumberFormat(locale === 'de' ? 'de-CH' : locale, { style: 'currency', currency: 'CHF', minimumFractionDigits: 2 }).format(cents / 100), [locale]);
@@ -349,7 +375,6 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
   const [config, setConfig] = useState<BookingConfig | null>(null);
   const [configLoading, setConfigLoading] = useState(true);
   const [configAttempt, setConfigAttempt] = useState(0);
-  const handoverActive=!preview&&config?.handoverAvailability===true&&selection?.service==='endOfTenancy'&&selection.mode==='fixed';
   const handoverKey=handoverScopeKey(handover,selection,customer.postalCode,customer.city);
   const selectedHandoverSlot=handoverSlot?.key===handoverKey?handoverSlot.slot:null;
   useEffect(()=>{setTermsAccepted(false);acceptedTermsSnapshot.current=null;},[locale,config?.termsVersion]);
@@ -440,11 +465,22 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
     }
   }, [cart, choice, bookingAccess]);
 
+  const endSelection = selection?.service === 'endOfTenancy' ? selection : null;
+  const endDimensionsMissing = Boolean(endSelection && (!Number.isFinite(endSelection.rooms) || !Number.isFinite(endSelection.areaM2)));
+  const isFixedApartment = endSelection?.mode === 'fixed' && endSelection.propertyType === 'apartment';
+  const endScope = isFixedApartment ? publishedIncludedScope(endSelection, locale) : null;
+  const endOutsideArea = Boolean(endSelection && bookingAreaReview(customer.postalCode, customer.city) === 'outside');
+  const hasPostalCode = /^[1-9]\d{3}$/.test(customer.postalCode.trim());
   const { quote, priceError } = useMemo(() => {
-    if (!selection) return { quote: null, priceError: null };
+    if (!selection || endDimensionsMissing) return { quote: null, priceError: null };
     try { return { quote: calculatePrice(selection), priceError: null }; }
     catch (cause) { return { quote: null, priceError: cause instanceof PricingValidationError ? cause : new PricingValidationError('invalid_selection', 'selection', '') }; }
-  }, [selection]);
+  }, [selection, endDimensionsMissing]);
+  const handoverActive = !preview && config?.handoverAvailability === true && isFixedApartment && quote?.priceType === 'fixed';
+  const endPersonalQuote = Boolean(endSelection && quote && quote.totalCents === null && quote.priceType !== 'from');
+  const needsEndDetails = Boolean(endSelection && (!hasPostalCode || endDimensionsMissing));
+  const showEndReference = isFixedApartment && needsEndDetails && !endOutsideArea && !endPersonalQuote;
+  const visibleQuote = endOutsideArea || needsEndDetails || endPersonalQuote ? null : quote;
 
   useEffect(() => {
     if (preview) return;
@@ -660,7 +696,15 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
     setKaiSummary(Object.keys(applied.remainingFields).length ? { ...transfer.draft, fields:applied.remainingFields } : null);
     touchedSelection.current = new Set(applied.touchedSelection || []);
     intentHandled.current = true;
-    setChoice(applied.choice); setSelection(applied.selection); setCustomer({ ...applied.customer, city: normalizeLocalityLabel(applied.customer.city) });
+    const incomingSelection = applied.selection;
+    const appliedFields = new Set(applied.touchedSelection);
+    const newEndOfTenancy = incomingSelection?.service === 'endOfTenancy' && current.selection?.service !== 'endOfTenancy';
+    const nextSelection = newEndOfTenancy ? {
+      ...incomingSelection,
+      rooms: appliedFields.has('rooms') ? incomingSelection.rooms : NaN,
+      areaM2: appliedFields.has('areaM2') ? incomingSelection.areaM2 : NaN,
+    } : incomingSelection;
+    setChoice(applied.choice); setSelection(nextSelection); setCustomer({ ...applied.customer, city: normalizeLocalityLabel(applied.customer.city) });
     setRequestedDate(applied.requestedDate); setNotes(applied.notes); setKaiConflicts(applied.conflicts);
     setWizardStep(0); setLegacyImported(false); setUnsupportedIntent(false); setTermsAccepted(false); setError(''); setFieldErrors({});
     // Bring the populated controls and their existing live price summary into view.
@@ -763,6 +807,10 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
     if (step === 0) {
       if (!/^[1-9]\d{3}$/.test(customer.postalCode.trim())) return { step: 0, message: text('invalidContact'), fieldId: 'kr-calc-postal' };
       if (!selection || !choice) return { step: 0, message: text('selectToStart') };
+      if (endOutsideArea) return { step: 0, message: text('coverageReview'), fieldId: 'kr-calc-postal' };
+      if (endSelection && endDimensionsMissing) return {
+        step: 0, message: offerText('detailsForPrice'), fieldId: Number.isFinite(endSelection.rooms) ? 'kr-calc-areaM2' : 'kr-calc-rooms',
+      };
       if (selection.service === 'moving' && selection.cleaning && !selection.sameAddress) return { step: 0, message: pricingText('sameAddressHint'), fieldId: 'kr-calc-sameAddress' };
       if (selection.service === 'moving' && selection.cleaning && (selection.rooms || 0) > 3.5) return { step: 0, message: pricingText('comboRoomsMatch'), fieldId: 'kr-calc-rooms' };
       if (!quote || priceError) return { step: 0, message: text('priceError'), fieldId: priceError?.field ? `kr-calc-${priceError.field.replace(/\./g, '-')}` : undefined };
@@ -939,7 +987,7 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
     if (demoTimer.current) clearTimeout(demoTimer.current);
     setSubmitting(false);setOpeningPayment(false);setJourneyPhase(null);setJourneyEmail(null);
     verifiedSuccess.current='';verifyingPayment.current='';
-    setBookingAccess(null); setBooking(null); setReturnMissing(false); setChoice('endOfTenancy'); setSelection(defaultSelection('endOfTenancy'));
+    setBookingAccess(null); setBooking(null); setReturnMissing(false); setChoice('endOfTenancy'); setSelection(selectionFor('endOfTenancy'));
     setTermsAccepted(false); setPayConsent(false); setError(''); setCustomer({ ...emptyCustomer });
     setRequestedDate(''); setRequestedTime(BUSINESS_HOURS.opens); setNotes(''); setResidentParkingOnly(false); setHandover({...emptyHandover});setHandoverSlot(null);
     setKaiSummary(null); setKaiConflicts([]); touchedSelection.current.clear(); interruptedSelections.current.clear();
@@ -972,6 +1020,12 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
     name={name} label={text(label)} value={Number((selection as unknown as Record<string, unknown>)?.[name])}
     min={min} max={max} step={step} hint={hint} invalid={priceError?.field === name || Boolean(fieldErrors[`kr-calc-${name}`])} errorMessage={fieldErrors[`kr-calc-${name}`] ? text(fieldErrors[`kr-calc-${name}`]) : undefined} text={text}
     onChange={value => updateSelection({ [name]: value })} />;
+  const endOfTenancyNumber = (name: keyof typeof endOfTenancyOfferLines) => {
+    const item = endOfTenancyOfferLines[name];
+    const line = visibleQuote?.lines.find(line => line.id === item.id);
+    const rate = offerText(item.copy, { price: money(item.rate) });
+    return number(name, name, 0, 1, line ? `${rate} · ${offerText('lineAmount', { price: money(line.totalCents) })}` : rate);
+  };
   const toggle = (name: string, label = name, hint?: string, price?: string) => <ToggleField key={name}
     name={name} label={text(label)} checked={Boolean((selection as unknown as Record<string, unknown>)?.[name])}
     hint={hint} price={price} onChange={value => updateSelection({ [name]: value })} />;
@@ -1006,6 +1060,7 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
         </>, [selection.materials, selection.oven, selection.fridge, selection.ironingHours > 0].filter(Boolean).length)}
       </>;
       case 'endOfTenancy': return <>
+        <h3 className="kr-calc-end-heading">{offerText('describe')}</h3>
         <div className="kr-calc-fields">
           <div className="kr-calc-field kr-calc-billing-field"><label htmlFor="kr-calc-mode">{text('billingMode')}</label>
             <select id="kr-calc-mode" value={selection.mode} onChange={event => updateSelection({ mode: event.target.value })}><option value="fixed">{text('fixed')}</option><option value="hourly">{text('hourly')} · {money(pricingConfig.endOfTenancy.hourly.rateCents)}/h</option></select>
@@ -1016,17 +1071,34 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
           {selection.mode === 'hourly' && number('hours', 'hours', pricingConfig.endOfTenancy.hourly.minimumHours, .25, text('minimumRegular', { hours: pricingConfig.endOfTenancy.hourly.minimumHours }), pricingConfig.limits.personHours)}
         </div>
         {selection.mode === 'fixed' && selection.propertyType === 'apartment' && <EotAreaRule rooms={selection.rooms} language={locale} money={money} />}
-        {selection.mode === 'fixed' && selection.propertyType === 'apartment' ? <ul className="kr-calc-included-benefits">
-          {['eotBenefitKitchenBath', 'eotBenefitWindowsFloors', 'eotBenefitHandover'].map(key => <li key={key}><CheckCircle2 aria-hidden="true" /><span>{text(key)}</span></li>)}
-        </ul> : selection.mode === 'fixed' ? <p className="kr-calc-included"><Info aria-hidden="true" />{text('houseHint')}</p> : null}
-        {extras(<>
-        <div className="kr-calc-fields">
-          {number('bathrooms', 'bathrooms', 0, 1, text('bathroomsHint'))}{number('guestWcs')}
-          {number('slatBlinds')}{number('rollerShutters')}{number('smallBalconies')}{number('largeBalconies')}
-          {number('storageRooms')}{number('garages')}{number('carpetRooms')}
-        </div>
-        <div className="kr-calc-toggles">{toggle('heavySoiling', 'heavySoiling', text('heavyHint'), `+${pricingConfig.endOfTenancy.extras.heavySoilingPercent} %`)}</div>
-        </>, [selection.bathrooms > 1, selection.guestWcs > 0, selection.slatBlinds > 0, selection.rollerShutters > 0, selection.smallBalconies > 0, selection.largeBalconies > 0, selection.storageRooms > 0, selection.garages > 0, selection.carpetRooms > 0, selection.heavySoiling].filter(Boolean).length)}
+        {endScope ? <EndOfTenancyScope scope={endScope} language={locale} /> : selection.mode === 'fixed' ? <p className="kr-calc-included"><Info aria-hidden="true" />{text('notice.house_visit_required')}</p> : null}
+        <section className="kr-calc-end-section" aria-labelledby="kr-calc-end-bathrooms">
+          <h4 id="kr-calc-end-bathrooms">{offerText('bathrooms')}</h4>
+          <div className="kr-calc-fields">{endOfTenancyNumber('bathrooms')}{endOfTenancyNumber('guestWcs')}</div>
+        </section>
+        <section className="kr-calc-end-section" aria-labelledby="kr-calc-end-blinds">
+          <h4 id="kr-calc-end-blinds">{offerText('blinds')}</h4>
+          <div className="kr-calc-fields">{endOfTenancyNumber('slatBlinds')}{endOfTenancyNumber('rollerShutters')}</div>
+          <details className="kr-calc-blind-help">
+            <summary>{offerText('blindHelp')}</summary>
+            <dl>
+              <div><dt><span className="kr-calc-blind-diagram slats" aria-hidden="true" />{text('slatBlinds')}</dt><dd>{offerText('slatExplanation')}</dd></div>
+              <div><dt><span className="kr-calc-blind-diagram roller" aria-hidden="true" />{text('rollerShutters')}</dt><dd>{offerText('rollerExplanation')}</dd></div>
+            </dl>
+            <p className="kr-calc-hint">{offerText('blindUncertain')}</p>
+          </details>
+        </section>
+        <section className="kr-calc-end-section" aria-labelledby="kr-calc-end-spaces">
+          <h4 id="kr-calc-end-spaces">{offerText('spaces')}</h4>
+          <div className="kr-calc-fields">
+            {endOfTenancyNumber('smallBalconies')}{endOfTenancyNumber('largeBalconies')}
+            {endOfTenancyNumber('storageRooms')}{endOfTenancyNumber('garages')}{endOfTenancyNumber('carpetRooms')}
+          </div>
+        </section>
+        <section className="kr-calc-end-section" aria-labelledby="kr-calc-end-conditions">
+          <h4 id="kr-calc-end-conditions">{offerText('conditions')}</h4>
+          <div className="kr-calc-toggles">{toggle('heavySoiling', 'heavySoiling', text('heavyHint'), `+${endOfTenancyExtras.heavySoilingPercent} %`)}</div>
+        </section>
       </>;
       case 'construction': return <>
         <div className="kr-calc-fields">
@@ -1079,8 +1151,16 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
   const stepHintKeys = ['configureHint', 'stepScheduleHint', 'stepReviewHint'] as const;
   const stepTitleKeys = ['configureTitle', 'planTitle', 'reviewReady'] as const;
   const nextLabel = ['continueSchedule', 'continueReview'][wizardStep] || 'stepReview';
-  const liveTotal = quote?.priceType === 'from' && typeof quote.fromPriceCents === 'number' ? pricingText('fromPrice', { price: money(quote.fromPriceCents) }) : manualReview ? text('individual') : quote && typeof quote.totalCents === 'number' ? money(quote.totalCents) : '—';
-  const liveAmount=quote?.priceType==='from' && typeof quote.fromPriceCents==='number' ? quote.fromPriceCents : manualReview ? null : quote?.totalCents??null;
+  const liveTotal = visibleQuote?.priceType === 'from' && typeof visibleQuote.fromPriceCents === 'number' ? pricingText('fromPrice', { price: money(visibleQuote.fromPriceCents) }) : manualReview ? text('individual') : typeof visibleQuote?.totalCents === 'number' ? money(visibleQuote.totalCents) : '—';
+  const liveAmount=visibleQuote?.priceType==='from' && typeof visibleQuote.fromPriceCents==='number' ? visibleQuote.fromPriceCents : manualReview ? null : visibleQuote?.totalCents??null;
+  const referenceTier = pricingConfig.endOfTenancy.tiers[0];
+  const referenceTotal = publicPriceText(locale, 'from', { price: money(referenceTier.priceCents) });
+  const referenceDescription = publicPriceText(locale, 'apartment', {
+    rooms: referenceTier.rooms.toLocaleString(locale),
+    area: referenceTier.maxAreaM2.toLocaleString(locale),
+    bathrooms: defaultSelection('endOfTenancy').bathrooms.toLocaleString(locale),
+  });
+  const personalQuoteLink = <a className="kr-calc-primary kr-calc-personal-quote" href={publicHref('/kontakt', locale)}>{offerText('personalQuote')}</a>;
   const reviewDate = handoverActive&&(handover.unknown||handover.flexible)?text('handoverPending'):requestedDate && Number.isFinite(Date.parse(`${requestedDate}T12:00:00Z`)) ? new Intl.DateTimeFormat(locale === 'de' ? 'de-CH' : locale, { dateStyle: 'full', timeZone: BUSINESS_HOURS.timeZone }).format(new Date(`${requestedDate}T12:00:00Z`)) : '—';
   const focusConsent = () => {
     finalConsentRef.current?.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
@@ -1175,7 +1255,7 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
             <section className="kr-calc-card">
               <div className="kr-calc-section-title"><CalendarDays aria-hidden="true" /><h3>{text(needsReschedule ? 'appointmentReschedule' : holdHasExpired ? 'holdExpiredTitle' : booking.scheduling.status === 'confirmed' ? 'appointmentConfirmed' : held ? 'appointmentHeld' : 'appointmentRequested')}</h3></div>
               {!needsReschedule && <div className="kr-calc-appointment"><strong>{booking.scheduling.date ? new Intl.DateTimeFormat(locale === 'de' ? 'de-CH' : locale, { dateStyle: 'full', timeZone: BUSINESS_HOURS.timeZone }).format(new Date(`${booking.scheduling.date}T12:00:00Z`)) : '—'}</strong><span>{booking.scheduling.time || '—'}{booking.scheduling.endTime ? `–${booking.scheduling.endTime}` : ''} · {text('swissTime')}</span></div>}
-              {booking.scopeNotes && <div className="kr-calc-scope-notes"><h4>{text('selectedExtras')}</h4><p>{booking.scopeNotes}</p></div>}
+              {booking.includedScope && <EndOfTenancyScope scope={booking.includedScope} language={locale} />}\n              {booking.scopeNotes && <div className="kr-calc-scope-notes"><h4>{text('selectedExtras')}</h4><p>{booking.scopeNotes}</p></div>}
               {(booking.customer || customer.address) && <div className="kr-calc-address"><MapPin aria-hidden="true" /><div><h4>{text('serviceAddress')}</h4><p>{booking.customer?.address || customer.address}<br />{booking.customer?.postalCode || customer.postalCode} {normalizeLocalityLabel(booking.customer?.city || customer.city)}</p></div></div>}
               {emailStatusKey && <p className="kr-calc-email-state" role="status"><Mail aria-hidden="true" />{text(emailStatusKey)}</p>}
               {!preview && <button type="button" className="kr-calc-secondary" onClick={() => { void refreshStatus(); }} disabled={loadingStatus}>{loadingStatus && <LoaderCircle className="kr-calc-spin" aria-hidden="true" />}{text('refresh')}</button>}
@@ -1221,10 +1301,10 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
                 </button>)}</div>
                 <div id="kr-calc-configuration" className="kr-calc-service-configuration">
                   {selection ? <>
-                    {details()}
+                    {!endOutsideArea && details()}
                     {priceError && <p className="kr-calc-alert" role="alert">{text(['windows_required', 'blinds_exceed_windows', 'cement_area_exceeds_total'].includes(priceError.code) ? `error.${priceError.code}` : 'priceError')}</p>}
-                    {quote?.notices.map(notice => <p className="kr-calc-inline-note" key={notice.code}><Info aria-hidden="true" />{text(`notice.${notice.code}`)}</p>)}
-                    {quote?.manualReviewReasons.map(notice => <p className="kr-calc-inline-note" key={notice.code}><Info aria-hidden="true" />{text(`notice.${notice.code}`)}</p>)}
+                    {!endOutsideArea && quote?.notices.map(notice => <p className="kr-calc-inline-note" key={notice.code}><Info aria-hidden="true" />{text(`notice.${notice.code}`)}</p>)}
+                    {!endOutsideArea && quote?.manualReviewReasons.map(notice => <p className="kr-calc-inline-note" key={notice.code}><Info aria-hidden="true" />{text(`notice.${notice.code}`)}</p>)}
                   </> : <p className="kr-calc-service-empty"><ClipboardList aria-hidden="true" /><span>{text('selectToStart')}</span></p>}
                 </div>
               </fieldset>}
@@ -1252,9 +1332,9 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
                 <div className="kr-calc-review-summary-grid">
                 <article className="kr-calc-review-block"><header><h3><KrakenServiceIcon name={choice || 'regular'} size={36} />{text('summaryService')}</h3><button type="button" className="kr-calc-text-button kr-calc-edit-button" aria-label={`${text('editSelection')}: ${text('summaryService')}`} onClick={() => navigateStep(0)}><Pencil aria-hidden="true" /><span className="kr-calc-sr-only">{text('editSelection')}</span></button></header>
                   <p className="kr-calc-review-service">{choice ? text(choice) : ''}{selection?.service === 'regular' && <span> · {text(selection.frequency)}</span>}</p>
-                  {selection?.service==='endOfTenancy'&&selection.mode==='fixed'&&<p className="kr-calc-hint">{text('eotIncluded')}</p>}
+                  {endScope && <EndOfTenancyScope scope={endScope} language={locale} />}
                   {!!reviewFacts.length && <dl className="kr-calc-review-facts">{reviewFacts.map(fact => <div key={fact.key}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>)}</dl>}
-                  <details className="kr-calc-review-price-lines" open><summary>{text('selectedExtras')}</summary><ul className="kr-calc-review-lines">{quote?.lines.map(line => <li key={line.id}><span>{bookingLineLabel(locale, line)}<small>{line.quantity.toLocaleString(locale)} {line.unit === 'hour' ? 'h' : line.unit === 'm2' ? 'm²' : line.unit === 'm3' ? 'm³' : '×'}</small></span><strong>{money(line.totalCents)}</strong></li>)}</ul>
+                  <details className="kr-calc-review-price-lines" open={!isFixedApartment || undefined}><summary>{text('showBreakdown')}</summary><ul className="kr-calc-review-lines">{visibleQuote?.lines.map(line => <li key={line.id}><span>{bookingLineLabel(locale, line)}<small>{line.quantity.toLocaleString(locale)} {line.unit === 'hour' ? 'h' : line.unit === 'm2' ? 'm²' : line.unit === 'm3' ? 'm³' : '×'} · {money(line.unitPriceCents)}</small></span><strong>{money(line.totalCents)}</strong></li>)}</ul>
                   {selection?.service === 'moving' && selection.details && <p className="kr-calc-review-notes">{selection.details}</p>}
                   {quote?.notices.map(notice => <p key={notice.code} className="kr-calc-hint">{text(`notice.${notice.code}`)}</p>)}
                   {quote?.manualReviewReasons.map(notice => <p key={notice.code} className="kr-calc-hint">{text(`notice.${notice.code}`)}</p>)}
@@ -1264,24 +1344,30 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
                 <article className="kr-calc-review-block"><header><h3><Mail aria-hidden="true" />{text('reviewContact')}</h3><button type="button" className="kr-calc-text-button kr-calc-edit-button" aria-label={`${text('editSelection')}: ${text('reviewContact')}`} onClick={() => navigateStep(1)}><Pencil aria-hidden="true" /><span className="kr-calc-sr-only">{text('editSelection')}</span></button></header><p><strong>{customer.name}</strong><br />{customer.email}<br />{customer.phone}</p>{notes.trim() && <div className="kr-calc-review-customer-note"><h4>{text('notes')}</h4><p className="kr-calc-review-notes">{notes}</p></div>}</article>
                 </div>
                 {areaReviewPanel}
-                <BookingTermsSummary language={locale} selection={selection} quote={quote || undefined} compact />
+                <BookingTermsSummary language={locale} selection={selection} quote={visibleQuote || undefined} compact />
                 <div className="kr-calc-main-submit">
                 <label className="kr-calc-consent"><input id="kr-calc-final-consent" ref={finalConsentRef} type="checkbox" required checked={termsAccepted} disabled={submitting} onChange={event => acceptTerms(event.target.checked)} /><span>{preview&&demoEnabled?journey.demoConsent:<>{text('termsPrefix')} <a href={`${preview ? 'https://krakenpfm.ch' : ''}${publicHref('/terms', locale)}`} target="_blank" rel="noopener noreferrer">{text('terms')}</a> {text('privacyPrefix')} <a href={`${preview ? 'https://krakenpfm.ch' : ''}${publicHref('/gdpr', locale)}`} target="_blank" rel="noopener noreferrer">{text('privacy')}</a> {text('readSuffix')}</>}</span></label>
-                <CalculatorSubmitButton busy={submitting} disabled={(preview?!demoEnabled:!config?.available) || !quote || !termsAccepted} label={preview&&demoEnabled?journey.demoSubmit:text(manualReview?'manualSubmit':'requestSubmit')} busyLabel={text('submitting')} />
+                <CalculatorSubmitButton busy={submitting} disabled={(preview?!demoEnabled:!config?.available) || !quote || endOutsideArea || !termsAccepted} label={preview&&demoEnabled?journey.demoSubmit:endSelection?offerText(manualReview?'personalQuote':'appointmentRequest'):text(manualReview?'manualSubmit':'requestSubmit')} busyLabel={text('submitting')} />
                 <p className="kr-calc-request-note">{preview?journey.demoNote:text('requestNote')}</p>
                 {!preview && (configLoading ? <p className="kr-calc-status-note" role="status">{text('loadingConfig')}</p> : !config?.available && <div className="kr-calc-unavailable" role="status"><p>{text('unavailable')}</p><button type="button" className="kr-calc-text-button" onClick={() => setConfigAttempt(value => value + 1)}>{text('retry')}</button></div>)}
                 </div>
               </div>}
               <footer className="kr-calc-step-actions">
                 <div className="kr-calc-step-actions-context"><button type="button" className="kr-calc-secondary kr-calc-back-button" disabled={submitting} onClick={() => wizardStep>0?navigateStep((wizardStep - 1) as WizardStep):onNavigate('home')}>{wizardStep>0?text('previousStep'):journey.backHome}</button></div>
-                {wizardStep < 2 && <button type="button" className="kr-calc-primary kr-calc-footer-next" disabled={submitting || !selection} onClick={nextStep}>{text(wizardStep === 0 ? 'footerContinueSchedule' : 'footerContinueReview')}</button>}
+                {endOutsideArea ? personalQuoteLink : wizardStep < 2 && <button type="button" className="kr-calc-primary kr-calc-footer-next" disabled={submitting || !selection} onClick={nextStep}>{text(wizardStep === 0 ? 'footerContinueSchedule' : 'footerContinueReview')}</button>}
               </footer>
             </section>
           </div>
           <div className="kr-calc-aside-stack">
             <aside className="kr-calc-summary kr-calc-card" aria-labelledby="kr-calc-summary-title"><h2 id="kr-calc-summary-title">{text('summary')}</h2>
               {choice && <div className="kr-calc-summary-selection"><KrakenServiceIcon name={choice || 'regular'} size={36} /><span>{text(choice)}</span></div>}
-              <PriceSummary quote={quote} text={text} language={locale} money={money} paymentPolicy={config} hasSelection={Boolean(selection)} billing={isMonthlySelection(selection) ? {mode:'monthly'} : undefined} />
+              {showEndReference ? <div className="kr-calc-end-reference">
+                <p className="kr-calc-summary-label">{offerText('reference')}</p><strong>{referenceTotal}</strong>
+                <p className="kr-calc-hint">{referenceDescription}</p>
+                <p className="kr-calc-hint">{offerText('detailsForPrice')}</p>
+              </div> : endOutsideArea ? <p className="kr-calc-hint">{text('coverageReview')}</p>
+                : endPersonalQuote || needsEndDetails ? <p className="kr-calc-hint">{endPersonalQuote ? text('manualPrice') : offerText('detailsForPrice')}</p>
+                : <PriceSummary quote={visibleQuote} text={text} language={locale} money={money} paymentPolicy={config} hasSelection={Boolean(selection)} billing={isMonthlySelection(selection) ? {mode:'monthly'} : undefined} />}
               <CustomerReviews language={locale} />
               {selection?.service === 'regular' && selection.cleaningKind !== 'deep' && selection.frequency !== 'once' && <p className="kr-calc-payment-method-note">{text('monthlyPaymentNote')}</p>}
               <button type="button" className="kr-calc-secondary kr-calc-inline-kai" aria-haspopup="dialog" aria-controls="kai-assistant" onClick={event => requestKaiOpen(choice === 'endOfTenancy' ? 'end' : choice === 'construction' ? null : choice, event.currentTarget)}>{text('askKai')}</button>
@@ -1289,13 +1375,18 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
               {wizardStep < 2 && <><button type="button" className="kr-calc-primary" disabled={submitting || (wizardStep === 0 && !selection)} onClick={nextStep}>{text(nextLabel)}</button><p className="kr-calc-request-note">{text('bookingJourney')}</p></>}
             </aside>
             <details className="kr-calc-secondary-tools"><summary>{frictionText(locale, 'secondary')}</summary>
-            {selection && quote && <QuoteRecoveryCard preview={preview} language={locale} selection={selection} selectedService={choice} email={customer.email} onEmailAccepted={email => updateCustomer('email', email)} onDraftSaved={acceptRecoveryAccess} onContinueSaved={()=>focusStep()} guide={guide('button')} guidePreferences={guidePreferences} />}
+            {selection && visibleQuote && <QuoteRecoveryCard preview={preview} language={locale} selection={selection} selectedService={choice} email={customer.email} onEmailAccepted={email => updateCustomer('email', email)} onDraftSaved={acceptRecoveryAccess} onContinueSaved={()=>focusStep()} guide={guide('button')} guidePreferences={guidePreferences} />}
             {guide('button')}
-            {selection && quote && <div className="kr-calc-whatsapp"><a href={buildQuoteWhatsAppHref(selection, choice || selection.service, locale)} target="_blank" rel="noopener noreferrer">{frictionText(locale, 'whatsapp')}</a><p>{frictionText(locale, 'whatsappNote')}</p></div>}
+            <div className="kr-calc-whatsapp"><a href={selection && visibleQuote ? buildQuoteWhatsAppHref(selection, choice || selection.service, locale) : 'https://wa.me/41774505705'} target="_blank" rel="noopener noreferrer">{frictionText(locale, 'whatsapp')}</a><p>{frictionText(locale, 'whatsappNote')}</p></div>
             <div className="kr-calc-help"><img src="/calculator-approved/assets/kai-help.webp" alt="" width="72" height="88" loading="lazy" aria-hidden="true" /><div><h3>{text('kaiGuide')}</h3><p>{text('kaiGuideHint')}</p><p>{text('helpHours')}</p><a className="kr-calc-contact-link" href={publicHref('/kontakt', locale)} target="_blank" rel="noopener noreferrer">{text('contactPage')}<ChevronDown aria-hidden="true" /></a><a href="tel:+41774505705"><Phone aria-hidden="true" />+41 77 450 57 05</a><a href="mailto:kai@krakenpfm.ch">kai@krakenpfm.ch</a></div></div>
             </details>
           </div>
-          <div className="kr-calc-mobile-bar"><CalculatorPriceSurface className="kr-calc-mobile-price" amount={liveAmount}><span>{quote?.priceType === 'estimate' ? pricingText('estimate') : quote?.priceType === 'from' ? pricingText('fromLabel') : text('currentTotal')}</span><strong>{liveTotal}</strong><small>{pricingText('finalPrice')}</small></CalculatorPriceSurface><button type="button" className="kr-calc-primary" disabled={submitting || (wizardStep === 0 && !selection)} aria-controls={wizardStep === 2 ? 'kr-calc-final-consent' : 'kr-calc-step-title'} onClick={wizardStep === 2 ? focusConsent : nextStep}>{text(wizardStep === 2 ? 'stepReview' : 'nextStep')}</button></div>
+          <div className="kr-calc-mobile-bar">
+            {showEndReference ? <div className="kr-calc-mobile-price"><span>{offerText('reference')}</span><strong>{referenceTotal}</strong></div>
+              : endOutsideArea || endPersonalQuote || needsEndDetails ? <span>{endOutsideArea || endPersonalQuote ? text('individual') : offerText('describe')}</span>
+              : <CalculatorPriceSurface className="kr-calc-mobile-price" amount={liveAmount}><span>{visibleQuote?.priceType === 'estimate' ? pricingText('estimate') : visibleQuote?.priceType === 'from' ? pricingText('fromLabel') : text('currentTotal')}</span><strong>{liveTotal}</strong><small>{pricingText('finalPrice')}</small></CalculatorPriceSurface>}
+            {endOutsideArea ? personalQuoteLink : <button type="button" className="kr-calc-primary" disabled={submitting || (wizardStep === 0 && !selection)} aria-controls={wizardStep === 2 ? 'kr-calc-final-consent' : 'kr-calc-step-title'} onClick={wizardStep === 2 ? focusConsent : nextStep}>{text(wizardStep === 2 ? 'stepReview' : 'nextStep')}</button>}
+          </div>
         </form>
       {!preview && !bookingAccess && !booking && !bookingEntryPending && !returnMissing && !recoveryLoading && <details className="kr-calc-access-tools" style={{ marginTop:24 }}><summary className="kr-calc-text-button" style={{ minHeight:44 }}>{accessRecoveryText(locale,'title')}</summary><BookingAccessRecovery language={locale} onRecovered={recoverBookingAccess} /></details>}
       </>}

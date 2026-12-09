@@ -7,6 +7,7 @@ import { publicEndPriceRules, publicPriceText } from '../src/booking/publicPrici
 import { endOfTenancyText } from '../src/seo/end-of-tenancy-copy';
 import { endOfTenancyCityName, getEndOfTenancyOfferRows } from '../src/seo/end-of-tenancy-metadata';
 import { calculatorCta } from '../src/home/cta';
+import AbnahmegarantieBlock from './AbnahmegarantieBlock';
 import { HANDOVER_CHECKLIST, guideValue, TENANCY_HUB_PATH, ZURICH_CHECKLIST_PATH, tenancyGuideText, ZURICH_DISTRICTS_SOURCE, ZURICH_HANDOVER_SOURCE, ZURICH_PARKING_SOURCE } from '../src/seo/tenancy-guide-copy';
 import './end-of-tenancy-landing.css';
 import './tenancy-guide.css';
@@ -23,8 +24,8 @@ export function TenancyGuideContent({guide=false,language}:{guide?:boolean;langu
       <nav className="kr-eot-breadcrumb" aria-label={e('home')}><a href={href('/')}>{e('home')}</a><span aria-hidden="true">/</span>{guide&&<><a href={href(TENANCY_HUB_PATH)}>{e('title')}</a><span aria-hidden="true">/</span></>}<span aria-current="page">{guide?t('guideTitle'):e('title')}</span></nav>
       <p className="kr-eot-eyebrow">Kraken PFM · {guide?endOfTenancyCityName('zuerich',locale):e('title')}</p>
       <h1>{t(guide?'guideTitle':'hubTitle')}</h1><p className="kr-eot-lead">{t(guide?'guideLead':'hubLead')}</p>
-      {!guide&&<><p className="kr-eot-guarantee-short">{policy.guaranteeScope}</p><a href={href('/terms#agb-9')}>{e('terms')}</a></>}
       <div className="kr-eot-actions"><a className="kr-button kr-button--primary" href={quote}>{calculatorCta(locale,'end')}</a><a className="kr-button kr-button--discreet" href="#handover-checklist">{t('checklist')}</a></div>
+      {!guide && <AbnahmegarantieBlock language={locale} />}
     </div></section>
     <div className="kr-eot-container">
       {!guide&&<>
