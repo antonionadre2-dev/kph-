@@ -71,7 +71,7 @@ interface Customer {
 interface RecoveryAccess { id: string; accessToken: string }
 interface BookingConfig {
   available: boolean; paymentReady: boolean; onlineCheckoutOffered?:boolean; paymentBrands?:{id:string;label:string}[]; emailReady: boolean; mode: 'test' | 'live' | 'unconfigured';
-  invoicePaymentPage?: boolean; handoverAvailability?:boolean; autoConfirmAvailable?:boolean;
+  invoicePaymentPage?: boolean; handoverAvailability?:boolean; autoConfirmAvailable?:boolean; testRequestSignInRequired?:boolean;
   termsVersion: string; paymentModel?: 'full_prepayment'; termsDocuments?: Record<string,TermsMetadata>;
 }
 interface BookingView {
@@ -913,9 +913,18 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
     if(!release)return;
     setSubmitting(true); setJourneyPhase('request');
     try {
+      let headers:Record<string,string>|undefined;
+      if(config.testRequestSignInRequired){
+        const {auth}=await import('../src/auth/firebase-client');
+        const current=auth?.currentUser;
+        if(!current?.emailVerified||current.email?.toLowerCase()!==customer.email.trim().toLowerCase()){
+          throw new BookingApiError('TEST_BOOKING_ACCOUNT_REQUIRED',401);
+        }
+        headers={Authorization:`Bearer ${await current.getIdToken()}`};
+      }
       idempotency.current = await calculatorSubmission(payload, idempotency.current, randomId);
       const result = await api<BookingView>('/api/booking/requests', {
-        method: 'POST', body: JSON.stringify({ ...payload, idempotencyKey: idempotency.current.key }),
+        method: 'POST', headers, body: JSON.stringify({ ...payload, idempotencyKey: idempotency.current.key }),
       });
       if (!safeId.test(result.bookingId) || !result.publicToken || !safeToken.test(result.publicToken)) throw new BookingApiError('INVALID_RESPONSE', 502);
       clearPrivateDrafts();
@@ -950,6 +959,7 @@ export default function ServiceCalculatorPage({ onNavigate, cart, setCart, previ
         setConfigAttempt(value => value + 1);
         revealIssue({step:2,message:text('autoConfirmUnavailable')});
       }
+      else if (cause instanceof BookingApiError && cause.code === 'TEST_BOOKING_ACCOUNT_REQUIRED') setError(text('testBookingAccountRequired'));
       else if (cause instanceof BookingApiError && cause.code === 'PRICE_CHANGED') revealIssue({ step: 0, message: text('priceChanged') });
       else if (cause instanceof BookingApiError && cause.code === 'TERMS_REQUIRED') {
         setTermsAccepted(false); setConfigAttempt(value => value + 1);

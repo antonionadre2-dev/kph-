@@ -120,6 +120,12 @@ export function createConnectedChatTestHandlers({env=process.env,getBookingRunti
     if(env.KRAKEN_CHAT_TEST_WHATSAPP_ENABLED==='true'&&[base+'/whatsapp/webhook',base+'/whatsapp/maintenance'].includes(request.path))return next();
     if(env.KRAKEN_CHAT_TEST_SCHEDULER_ENABLED==='true'&&request.path===base+'/maintenance')return next();
     if(paths.has(request.path))return handler(request,response,next);
+    const bookingRequest=request.method==='POST'&&request.path==='/api/booking/requests';
+    const bookingRead=request.method==='GET'&&/^\/api\/booking\/requests\/[-_A-Za-z0-9]{1,128}$/.test(request.path);
+    if(env.KRAKEN_BOOKING_TEST_EMAIL_ENABLED==='true'&&(bookingRequest||bookingRead)){
+      const booking=await getBookingRuntime();
+      if(booking.mode==='test'&&booking.bookingTestEmail)return next();
+    }
     if(/^\/api\/(?:booking(?:\/|$)|customer(?:\/|$)|recovery(?:\/|$)|bookings\/activity(?:\/|$))/.test(request.path)&&!(request.path==='/api/booking/config'&&request.method==='GET')){
       response.set(privateHeaders);return response.status(403).json({error:{code:'CHAT_TEST_CHAT_ONLY',message:'This TEST environment is restricted to the account chat.',fields:{}}});
     }
