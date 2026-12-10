@@ -118,10 +118,10 @@ export function renderBookingEmail(booking:any, kind:'request'|'receipt', origin
 }
 
 /** Provider acceptance is not delivery. Unknown results are never automatically retried. */
-export function createResendEmailAdapter(apiKey:string, fetcher:typeof fetch=fetch, clock:()=>number=Date.now) {
+export function createResendEmailAdapter(apiKey:string, fetcher:typeof fetch=fetch, clock:()=>number=Date.now, senderOverride?:string) {
   const send = async (message:any)=>{
     let response:Response;
-    const from=typeof message.from==='object'?`${JSON.stringify(message.from.name)} <${message.from.email}>`:message.from;
+    const from=senderOverride??(typeof message.from==='object'?`${JSON.stringify(message.from.name)} <${message.from.email}>`:message.from);
     const trusted=trustedOwnerImages.get(message);
     if(trusted&&(message.to!==trusted.recipient||message.ownerRequest?.recipient!==trusted.recipient||message.ownerRequest?.bookingId!==trusted.bookingId||message.ownerRequest?.intakeHash!==trusted.intakeHash))throw Object.assign(new BookingError('OWNER_EMAIL_IMAGES_INVALID',400),{definitelyNotSent:true});
     if(message.ownerRequestPhotos?.length&&!trusted)throw Object.assign(new BookingError('OWNER_EMAIL_IMAGES_NOT_HYDRATED',400),{definitelyNotSent:true});

@@ -47,10 +47,10 @@ test('private thumbnail transport is owner-only, bounded and cannot be enabled b
  const message=ownerRequestEnvelope(record,job,policy,'https://kraken.example','sender@example.test');
  const jpeg=await sharp({create:{width:100,height:100,channels:3,background:'#a1f1d0'}}).jpeg().toBuffer();
  const file={filename:`kraken-${photoId}.jpg`,contentId:'kraken-booking-'+photoId,content:jpeg};
- const transported:any[]=[];const send=createResendEmailAdapter('synthetic-key',async(_url,options)=>{transported.push(JSON.parse(String(options?.body)));return new Response(JSON.stringify({id:'synthetic-accepted'}),{status:200});});
+ const transported:any[]=[];const send=createResendEmailAdapter('synthetic-key',async(_url,options)=>{transported.push(JSON.parse(String(options?.body)));return new Response(JSON.stringify({id:'synthetic-accepted'}),{status:200});},()=>now,'Kraken PFM TEST <fixture@krakenpfm.ch>');
  await assert.rejects(()=>send(message),/OWNER_EMAIL_IMAGES_NOT_HYDRATED/);
  await send(attachOwnerRequestImages(message,[file]));
- assert.equal(transported.length,1);assert.equal(transported[0].to[0],policy.recipient);assert.equal(transported[0].attachments[0].content_id,file.contentId);
+ assert.equal(transported.length,1);assert.equal(transported[0].from,'Kraken PFM TEST <fixture@krakenpfm.ch>');assert.equal(transported[0].to[0],policy.recipient);assert.equal(transported[0].attachments[0].content_id,file.contentId);
  assert.equal(Buffer.from(transported[0].attachments[0].content,'base64').equals(jpeg),true);
  assert.match(transported[0].html,new RegExp('cid:'+file.contentId));
  await assert.rejects(()=>send(JSON.parse(JSON.stringify(attachOwnerRequestImages(message,[file])))),/OWNER_EMAIL_IMAGES_NOT_HYDRATED/);

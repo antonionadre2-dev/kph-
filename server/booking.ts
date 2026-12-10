@@ -836,13 +836,13 @@ export function createBookingHandlers({env=process.env,fetcher=fetch,clock=Date.
       const liveEmail=env.KRAKEN_CHAT_TEST_ENABLED!=='true'&&env.RESEND_API_KEY&&env.BOOKING_EMAIL_FROM&&origin.startsWith('https://');
       const emailReady=Boolean(bookingTestEmail||liveEmail);
       const sender=bookingTestEmail?.from||env.BOOKING_EMAIL_FROM;
-      const providerEmail=emailReady?createResendEmailAdapter(bookingTestEmail?.apiKey||env.RESEND_API_KEY!,fetcher,clock):null;
+      const providerEmail=emailReady?createResendEmailAdapter(bookingTestEmail?.apiKey||env.RESEND_API_KEY!,fetcher,clock,bookingTestEmail?.from):null;
       // Only the existing non-preview scheduler receives a cancellation/scheduling credential.
       const schedulingEmail=liveEmail&&env.RESEND_SCHEDULING_API_KEY?.trim()?createResendEmailAdapter(env.RESEND_SCHEDULING_API_KEY,fetcher,clock):null;
       const sendEmail=providerEmail?Object.assign(async(message:any)=>{
         if(bookingTestEmail&&!bookingTestEmail.allowsRecipient(message.to))throw Object.assign(new BookingError('TEST_BOOKING_ACCOUNT_REQUIRED',403),{definitelyNotSent:true});
         if(await store.isEmailSuppressed(message.to))throw Object.assign(new BookingError('EMAIL_SUPPRESSED'),{definitelyNotSent:true});
-        return providerEmail(bookingTestEmail?{...message,from:bookingTestEmail.from}:message);
+        return providerEmail(message);
       },{
         schedule:async(message:any,scheduledAt:string)=>{if(!schedulingEmail)throw new BookingError('EMAIL_SCHEDULE_NOT_CONFIGURED',503);if(await store.isEmailSuppressed(message.to))throw new BookingError('EMAIL_SUPPRESSED');return schedulingEmail.schedule(message,scheduledAt);},
         cancel:async(id:string)=>{if(!schedulingEmail)throw new BookingError('EMAIL_SCHEDULE_NOT_CONFIGURED',503);return schedulingEmail.cancel(id);},
