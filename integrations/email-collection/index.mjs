@@ -13,6 +13,7 @@ import legacyPt from './content/legacy-v2/catalog.pt.json' with { type: 'json' }
 import { defaultBrand, renderEmail } from './render.mjs';
 import { languageForBackgroundEmail, normalizeEmailLanguage } from './language.mjs';
 import { prepareServerEmail } from './server-email.mjs';
+import { EMAIL_ASSET_BASE_URL } from './artwork.mjs';
 
 export * from './language.mjs';
 export { renderEmail, prepareServerEmail };
@@ -60,7 +61,8 @@ export function prepareCollectionEnvelope(notificationSnapshot, links, origin = 
   }, {
     catalogs: notificationSnapshot.templateRevision === LEGACY_TEMPLATE_REVISION ? legacyCatalogs : catalogs,
     brand: brandForLanguage(language, base),
-    assetBaseUrl: `${base}/kraken-emails/assets`,
+    // Email clients must be able to load artwork even when the action links target a private preview.
+    assetBaseUrl: EMAIL_ASSET_BASE_URL,
   });
   // The current unsubscribe route is an interactive confirmation page. Do not
   // advertise RFC8058 one-click POST support that it does not implement.

@@ -4,6 +4,7 @@ import {bookingLineLabel,bookingText} from '../src/booking/uiCopy.ts';
 import {bookingAppointmentStart} from './customer-notifications.ts';
 import type {UrgentPaymentOwnerPolicy} from './booking-urgent-payment.ts';
 import {intakeSnapshotHash} from './booking-intake-snapshot.ts';
+import {EMAIL_ASSET_BASE_URL} from '../integrations/email-collection/artwork.mjs';
 
 export type OwnerRequestPolicy = UrgentPaymentOwnerPolicy & {locale?: 'es'|'de'};
 const esc=(v:unknown)=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
@@ -42,13 +43,16 @@ export function ownerRequestEnvelope(record:any,job:any,policy:OwnerRequestPolic
  const scope=Array.isArray(quote?.lines)?quote.lines.map((line:any)=>`${line.quantity} × ${bookingLineLabel(language,line)}`).join('\n'):'';
  const total=quote?.totalCents,price=Number.isSafeInteger(total)?new Intl.NumberFormat(language==='de'?'de-CH':'es-CH',{style:'currency',currency:'CHF'}).format(total/100):c.review;
  const priceKind=quote?.priceType==='estimate'?c.estimate:quote?.priceType==='from'?c.from:quote?.priceType==='fixed'?c.fixed:c.review;
+ const automatic=record.confirmedBy==='published-availability';
+ const title=automatic?(language==='de'?'Termin automatisch bestätigt':'Cita confirmada automáticamente'):c.title;
+ const when=automatic?(language==='de'?'Bestätigter Termin':'Cita confirmada'):c.when;
  const sections=[
   {title:c.customer,rows:rows([[c.name,s.customer.name],[c.phone,s.customer.phone],[c.email,s.customer.email],[c.language,s.customer.locale.toUpperCase()],[c.account,s.customer.accountAtRequest?c.registered:c.guest],[c.number,s.customer.customerNumber],[c.previous,s.customer.previousBookings]])},
   {title:c.address,rows:rows([[c.address,[requestedAddress,locality].filter(Boolean).join('\n')],[c.floor,s.address.floor],[c.elevator,s.address.elevator]])},
   {title:c.home,rows:rows([[c.type,s.home.type==='apartment'?c.apartment:s.home.type==='house'?c.house:null],[c.rooms,s.home.rooms],[c.area,s.home.areaM2===null?null:s.home.areaM2+' m²'],[c.baths,s.home.bathrooms],[c.pets,s.home.pets],[c.fragrance,s.home.fragranceFree]])},
   {title:c.service,rows:rows([[c.service,serviceName(language,s.service.id)],[c.frequency,frequency],[c.hours,s.service.hours],[c.extras,extras],[c.materials,s.service.materials],[c.scope,scope]])},
   {title:c.notes,rows:rows([[c.notes,s.notes.customer],[c.access,s.notes.access]])},
-  {title:c.when,rows:rows([[c.created,date(s.capturedAt)],[c.when,date(job.requestedStart)],[c.price,`${priceKind} · ${price}`],[c.payment,c.notPaid]])},
+  {title:when,rows:rows([[c.created,date(s.capturedAt)],[when,date(job.requestedStart)],[c.price,`${priceKind} · ${price}`],[c.payment,c.notPaid]])},
   {title:c.terms,rows:rows([[c.version,record.termsVersion],[c.accepted,date(record.termsAcceptance?.acceptedAt||record.termsAcceptedAt)]])},
   {title:c.activity,rows:rows([[c.created,`${date(s.capturedAt)} · ${value(s.customer.name)}`]])},
  ];
@@ -56,9 +60,9 @@ export function ownerRequestEnvelope(record:any,job:any,policy:OwnerRequestPolic
  if(photos.length>12||photos.some(p=>!/^[a-f0-9]{32}$/.test(p.id)))return fail();
  const descriptors=photos.map(p=>({id:p.id,contentId:'kraken-booking-'+p.id}));
  const link=new URL(`/${language}/admin`,origin);link.searchParams.set('tab','orders');link.searchParams.set('bookingId',record.bookingId);
- const subject=`${record.mode==='test'?'TEST · ':''}${c.title} · ${record.reference}`;
+ const subject=`${record.mode==='test'?'TEST · ':''}${title} · ${record.reference}`;
  const text=[subject,c.pending,...sections.flatMap(section=>[section.title,...section.rows.map(row=>`${row.label}: ${row.value}`)]),`${c.photos}: ${photos.length||c.noPhotos}`,`${c.open}: ${link.href}`].join('\n\n');
- const html=`<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(subject)}</title></head><body style="margin:0;background:#eff6f8;color:#092d4f;font:15px/1.6 Arial,sans-serif"><table role="presentation" width="100%"><tr><td style="padding:24px 12px"><table role="presentation" width="100%" style="max-width:680px;margin:auto;background:white;border-radius:20px"><tr><td style="padding:28px"><img src="${esc(new URL('/logo-kraken-azul.webp',origin).href)}" width="150" alt="Kraken"><h1 style="font-size:26px">${esc(subject)}</h1><p>${esc(c.pending)}</p>${sections.map(section=>`<section><h2 style="font-size:19px;margin:26px 0 8px">${esc(section.title)}</h2><table role="presentation" width="100%">${section.rows.map(row=>`<tr><th style="text-align:left;vertical-align:top;width:40%;padding:7px;border-bottom:1px solid #e3ebef;font-weight:600">${esc(row.label)}</th><td style="padding:7px;border-bottom:1px solid #e3ebef;white-space:pre-line;overflow-wrap:anywhere;${row.value===c.unknown?'color:#596b77':''}">${esc(row.value)}</td></tr>`).join('')}</table></section>`).join('')}<h2 style="font-size:19px">${esc(c.photos)}</h2>${descriptors.length?descriptors.map((p,i)=>`<img src="cid:${p.contentId}" alt="${esc(c.photos)} ${i+1}" width="180" style="max-width:100%;height:auto;border-radius:12px;margin:4px">`).join(''):`<p>${esc(c.noPhotos)}</p>`}<p style="margin-top:28px"><a href="${esc(link.href)}" style="display:inline-block;padding:14px 20px;background:#a1f1d0;color:#092d4f;text-decoration:none;border-radius:12px;font-weight:bold">${esc(c.open)}</a></p><p>Kraken PFM · +41 77 450 57 05 · kai@krakenpfm.ch</p></td></tr></table></td></tr></table></body></html>`;
+ const html=`<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(subject)}</title></head><body style="margin:0;background:#eff6f8;color:#092d4f;font:15px/1.6 Arial,sans-serif"><table role="presentation" width="100%"><tr><td style="padding:24px 12px"><table role="presentation" width="100%" style="max-width:680px;margin:auto;background:white;border-radius:20px"><tr><td style="padding:28px"><img src="${EMAIL_ASSET_BASE_URL}/kraken-logo.png" width="150" alt="Kraken"><h1 style="font-size:26px">${esc(subject)}</h1><p>${esc(c.pending)}</p>${sections.map(section=>`<section><h2 style="font-size:19px;margin:26px 0 8px">${esc(section.title)}</h2><table role="presentation" width="100%">${section.rows.map(row=>`<tr><th style="text-align:left;vertical-align:top;width:40%;padding:7px;border-bottom:1px solid #e3ebef;font-weight:600">${esc(row.label)}</th><td style="padding:7px;border-bottom:1px solid #e3ebef;white-space:pre-line;overflow-wrap:anywhere;${row.value===c.unknown?'color:#596b77':''}">${esc(row.value)}</td></tr>`).join('')}</table></section>`).join('')}<h2 style="font-size:19px">${esc(c.photos)}</h2>${descriptors.length?descriptors.map((p,i)=>`<img src="cid:${p.contentId}" alt="${esc(c.photos)} ${i+1}" width="180" style="max-width:100%;height:auto;border-radius:12px;margin:4px">`).join(''):`<p>${esc(c.noPhotos)}</p>`}<p style="margin-top:28px"><a href="${esc(link.href)}" style="display:inline-block;padding:14px 20px;background:#a1f1d0;color:#092d4f;text-decoration:none;border-radius:12px;font-weight:bold">${esc(c.open)}</a></p><p>Kraken PFM · +41 77 450 57 05 · kai@krakenpfm.ch</p></td></tr></table></td></tr></table></body></html>`;
  return{from:sender,to:recipient,replyTo:'kai@krakenpfm.ch',subject,html,text,language,idempotencyKey:`kraken-booking:${job.id}`,
   ownerRequest:{version:1,bookingId:record.bookingId,intakeHash:job.intakeHash,recipient},ownerRequestPhotos:descriptors};
 }

@@ -12,6 +12,7 @@ import { serviceName } from '../src/booking/serviceNames.ts';
 import {isVerifiedPayrexxMethod} from '../src/invoicing/payrexx-method.ts';
 import { bookingLineLabel } from '../src/booking/uiCopy.ts';
 import { captureBookingInvoiceBankSnapshot, validateBookingBankConfiguration, validateBookingInvoiceBankSnapshot, bookingBankTransferReference } from './booking-bank-config.ts';
+import { matchesInvoicePaymentInstructions } from './invoice-payment-instructions.ts';
 
 const locales: Locale[] = ['de', 'en', 'es', 'pt', 'it', 'fr'];
 const maxCents = 100_000_000;
@@ -181,6 +182,7 @@ export function createBookingInvoicesService({ store, bookingService, mode, cloc
   function project(row: StoredBookingInvoice, record: any): BookingInvoice {
     const invoice: BookingInvoice = { ...clone(row.invoice), bookingRevision: positive(record?.revision) ? record.revision : row.source.bookingRevision,
       canCheckout: false, receiptReady: false, documentReady: row.originalDocumentReady === true };
+    delete invoice.paymentInstructionsIssued;
     if (row.ownerUid === null && validId(record?.ownerUid)) invoice.customerId = record.ownerUid;
     if (invoice.status === 'void') return invoice;
     let current: Agreement | null = null;
@@ -237,6 +239,14 @@ export function createBookingInvoicesService({ store, bookingService, mode, cloc
       invoice.canCheckout = ['confirmed','in_progress','completed'].includes(record.status) && row.mode === mode && !!current && current.agreementHash === row.agreementHash && p?.totalDueCents === invoice.totalCents
         && p?.amountDueNowCents === invoice.totalCents && p?.amountPaidCents === 0 && p?.refundedCents === 0 && (bookingService.canCheckoutInvoice?bookingService.canCheckoutInvoice(record):bookingService.canCheckout(record));
       if (p?.status === 'pending' && p.transactionId) invoice.canCheckout = false;
+      if (!invoice.replacementInvoiceId && !invoice.payment && !invoice.paymentProof
+        && !record.tokenRevoked && invoice.test === (row.mode === 'test') && record.bookingId === invoice.bookingId
+        && p?.totalDueCents === invoice.totalCents && p?.amountDueNowCents === invoice.totalCents
+        && p?.amountPaidCents === 0 && p?.refundedCents === 0 && !p.transactionId
+        && ['awaiting_payment', 'not_started', 'failed', 'cancelled', 'expired'].includes(p?.status)
+        && matchesInvoicePaymentInstructions(record.invoicePaymentInstructions, {
+          invoiceId: invoice.id, agreementHash: row.agreementHash, documentVersion: row.version, mode: row.mode, totalCents: invoice.totalCents,
+        })) invoice.paymentInstructionsIssued = true;
     }
     return invoice;
   }

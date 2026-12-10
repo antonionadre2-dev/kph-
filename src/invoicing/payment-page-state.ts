@@ -6,8 +6,10 @@ export function paymentReturnHint(search:string):PaymentReturnHint {
 }
 /** The return hint is presentation only. It cannot override a canonical settlement. */
 export function paymentReturnDisplayState(state:InvoicePaymentState,hint:PaymentReturnHint,reconciled:boolean):InvoicePaymentState {
-  if(state!=='ready'||reconciled)return state;
-  return hint==='success'?'checking':hint==='failed'||hint==='cancelled'?'failed':state;
+  if(!hint||!['ready','awaiting_payment','instructions_issued','checking','failed'].includes(state))return state;
+  // A query string is never proof of rejection or receipt. Even a fresh
+  // "awaiting" response cannot prove an in-flight provider attempt failed.
+  return reconciled&&state==='failed'?'failed':'checking';
 }
 export interface PaymentReturnClock {key:string;at:number|null}
 export function paymentReturnClock(previous:PaymentReturnClock|null,key:string,hint:PaymentReturnHint,now:number):PaymentReturnClock {

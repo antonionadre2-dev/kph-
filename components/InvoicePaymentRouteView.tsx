@@ -24,7 +24,7 @@ export default function InvoicePaymentRouteView({client,session,pathname,search,
   const [snapshot,setSnapshot]=useState<{key:string;value:InvoicePaymentData}|null>(null);
   const data=snapshot?.key===scopeKey?snapshot.value:null;
   const [busy, setBusy] = useState(false), [failed, setFailed] = useState(false), [expired, setExpired] = useState(false), [challenge, setChallenge] = useState<{ challengeId: string; expiresAt: number } | null>(null);
-  const generation = useRef(0), alive = useRef(false), operations = useRef(new Set<AbortController>()), checkoutKeys = useRef(new Map<string, string>()), downloads = useRef(new Set<string>()), reconciledReturn = useRef(false);
+  const generation = useRef(0), alive = useRef(false), operations = useRef(new Set<AbortController>()), checkoutKeys = useRef(new Map<string, string>()), downloads = useRef(new Set<string>()), reconciledReturn = useRef(false), immediateReturnStarted = useRef(false), safetyReturnStarted = useRef(false);
   const hint=paymentReturnHint(currentSearch),returnKey=locator+'|'+currentSearch;
   const returnedAt=useRef<PaymentReturnClock|null>(null);
   returnedAt.current=paymentReturnClock(returnedAt.current,returnKey,hint,Date.now());
@@ -33,7 +33,7 @@ export default function InvoicePaymentRouteView({client,session,pathname,search,
     if (!client || !locator || loading || resolved === false) return;
     const ticket = generation.current, controller = new AbortController(); operations.current.add(controller); setBusy(true); setFailed(false);
     try {
-      const next = reconcile ? await client.reconcile(locator, controller.signal) : await client.read(locator, controller.signal);
+      const next = reconcile ? await client.reconcile(locator, controller.signal,Boolean(hint)) : await client.read(locator, controller.signal);
       if (!alive.current || ticket !== generation.current) return;
       setExpired(false); setSnapshot({key:scopeKey,value:next});
       if (reconcile)reconciledReturn.current=true;
@@ -47,20 +47,27 @@ export default function InvoicePaymentRouteView({client,session,pathname,search,
   }, [client, locator, loading, resolved, scopeKey, returnKey]);
   useEffect(() => {
     generation.current++; for (const controller of operations.current) controller.abort(); operations.current.clear();
-    setSnapshot(null); setChallenge(null); setFailed(false); setExpired(false); checkoutKeys.current.clear(); reconciledReturn.current = false;
+    setSnapshot(null); setChallenge(null); setFailed(false); setExpired(false); checkoutKeys.current.clear(); reconciledReturn.current = false; immediateReturnStarted.current=false; safetyReturnStarted.current=false;
     void read();
   }, [uid, locator, read]);
   useEffect(() => {
-    if (!data?.invoice || !['ready', 'checking', 'failed'].includes(data.state) || returnedAt.current?.at == null || reconciledReturn.current) return;
+    if(!hint||!data?.invoice||!['ready','awaiting_payment','instructions_issued','checking','failed'].includes(data.state)||immediateReturnStarted.current)return;
+    immediateReturnStarted.current=true;
+    // Reconcile as soon as recipient authorization is established. Never wait
+    // for the delayed safety check or trust the provider's return query.
+    void read(true);
+  },[hint,data,read]);
+  useEffect(() => {
+    if (!data?.invoice || !hint || paymentReturnDisplayState(data.state,hint,reconciledReturn.current)!=='checking' || returnedAt.current?.at == null || safetyReturnStarted.current) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const schedule = () => {
       if (timer) clearTimeout(timer);
-      if (document.visibilityState !== 'visible' || reconciledReturn.current) return;
-      timer = setTimeout(() => { if (document.visibilityState === 'visible' && !reconciledReturn.current) void read(true); }, Math.max(0, returnedAt.current!.at! + 10 * 60 * 1000 - Date.now()));
+      if (document.visibilityState !== 'visible' || safetyReturnStarted.current) return;
+      timer = setTimeout(() => { if (document.visibilityState === 'visible' && !safetyReturnStarted.current) {safetyReturnStarted.current=true;void read(true);} }, Math.max(0, returnedAt.current!.at! + 10 * 60 * 1000 - Date.now()));
     };
     document.addEventListener('visibilitychange', schedule); schedule();
     return () => { if (timer) clearTimeout(timer); document.removeEventListener('visibilitychange', schedule); };
-  }, [data, read]);
+  }, [data, hint, read]);
   async function requestCode() {
     if (!client) return; const ticket = generation.current;
     const next = await client.requestCode(locator, locale);
@@ -84,6 +91,11 @@ export default function InvoicePaymentRouteView({client,session,pathname,search,
     }
     if (alive.current && ticket === generation.current) { if(navigate)navigate(url);else window.location.assign(url); }
   }
+  async function instructions(kind:'qr'|'bank'){
+    if(!client||!data?.invoice)return;
+    const ticket=generation.current,next=await client.instructions(locator,data.invoice,kind);
+    if(alive.current&&ticket===generation.current)setSnapshot({key:scopeKey,value:next});
+  }
   async function download(kind: 'invoice' | 'receipt') {
     if (!client || !data?.invoice) return;
     const ticket = generation.current, invoice = data.invoice, blob = await client.download(locator, kind, locale);
@@ -94,8 +106,8 @@ export default function InvoicePaymentRouteView({client,session,pathname,search,
   }
   const state = !route ? 'expired' : loading || resolved === false ? 'loading' : expired ? 'expired' : failed ? 'error' : data ? paymentReturnDisplayState(data.state,hint,reconciledReturn.current) : 'loading';
   const loginPath = publicHref('/login', locale) + '?returnTo=' + encodeURIComponent(route ? `/${locale}/zahlung/${locator}` : '/');
-  return <Fragment key={scopeKey}><InvoicePaymentPage locale={locale} invoice={data?.invoice || null} paymentDetails={data?.paymentDetails} policy={data?.capabilities}
+  return <Fragment key={scopeKey}><InvoicePaymentPage locale={locale} invoice={data?.invoice || null} paymentDetails={data?.paymentDetails} summary={data?.summary} policy={data?.capabilities}
     state={state} busy={busy} codeSent={Boolean(challenge)} requiresAccount={data?.requiresAccount === true} signInHref={loginPath}
     error={failed && state !== 'error' ? paymentPageText(locale, 'error') : undefined} onRequestCode={data?.requiresAccount ? undefined : requestCode}
-    onVerifyCode={verifyCode} onCheckout={checkout} onDownload={download} onRetry={() => read(Boolean(data?.invoice))}/></Fragment>;
+    onVerifyCode={verifyCode} onCheckout={checkout} onInstructions={instructions} onDownload={download} onRetry={() => read(Boolean(data?.invoice))}/></Fragment>;
 }

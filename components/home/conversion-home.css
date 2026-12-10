@@ -12,14 +12,15 @@
 .kraken-home .hero-price-amount { font-size:2rem; line-height:1.15; font-weight:800; color:var(--kr-ink); margin:0 0 7px; letter-spacing:-.03em; }
 .kraken-home .hero-price-condition { font-size:var(--kr-text-sm); line-height:1.6; color:var(--kr-muted); margin:0; }
 :root .kraken-home .hero-primary-action { margin:0; min-height:52px; }
+.kraken-home .hero-copy .hero-guarantee { margin:16px 0 0; max-width:470px; font-size:var(--kr-text-sm); line-height:1.6; color:var(--kr-muted); }
+.kraken-home .hero-guarantee strong { display:block; margin-bottom:3px; font-weight:800; color:var(--kr-ink); }
+.kraken-home .hero-guarantee a { display:flex; align-items:center; width:fit-content; max-width:100%; min-height:44px; color:var(--kr-ink); font-weight:700; text-decoration:underline; text-underline-offset:3px; }
+.kraken-home .hero-guarantee a:focus-visible { outline:3px solid #16734f; outline-offset:3px; }
 /* Primary and quiet actions need their own contrast on the dark booking panel. */
 :root .kraken-home .booking-dock .booking-submit { color:var(--kr-ink); background:var(--kr-mint); border-color:var(--kr-mint); }
 :root .kraken-home .booking-dock .booking-submit:hover { background:var(--kr-paper); border-color:var(--kr-paper); }
 :root .kraken-home .booking-dock .button-kai { color:#fff; }
 :root .kraken-home .booking-dock .button-kai:hover { color:var(--kr-mint); }
-.kraken-home .hero-guarantee { margin:16px 0 0; max-width:470px; font-size:var(--kr-text-sm); line-height:1.6; color:var(--kr-muted); }
-.kraken-home .hero-guarantee strong { display:block; font-weight:800; color:var(--kr-ink); margin-bottom:3px; }
-.kraken-home .hero-guarantee a { text-decoration:underline; text-underline-offset:3px; }
 :root .kraken-home .hero-service-details { font-size:var(--kr-text-sm); text-align:left; justify-content:flex-start; margin-top:4px; min-height:44px; }
 .kraken-home .hero-scene-controls { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:8px; }
 :root .kraken-home .hero-scene-controls .scene-open { width:240px; min-height:44px; margin:0; padding:6px 9px; max-width:calc(100% - 52px); border:1px solid var(--kr-line); border-radius:var(--kr-button-radius); background:var(--kr-surface); box-shadow:none; backdrop-filter:none; }
@@ -35,6 +36,68 @@
 .kraken-home .kr-customer-reviews figure { padding:16px; border:1px solid var(--kr-line); border-radius:var(--kr-button-radius); background:var(--kr-paper); margin:0 0 12px; font-size:var(--kr-text-sm); }
 .kraken-home .kr-customer-reviews blockquote { margin:0 0 10px; }
 .kraken-home .kr-customer-reviews a { display:inline-flex; align-items:center; min-height:44px; text-decoration:underline; }
+.kraken-home .kr-trust-evidence h2 { margin:0 0 18px; }
+.kraken-home .kr-trust-google {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:16px 28px;
+  padding:clamp(16px,3vw,28px);
+  border:1px solid var(--kr-line);
+  border-radius:var(--kr-button-radius);
+  background:var(--kr-surface);
+}
+.kraken-home .kr-trust-rating { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; margin:0; }
+.kraken-home .kr-trust-rating strong { font-size:var(--kr-text-lg); }
+.kraken-home .kr-trust-source { color:var(--kr-muted); font-size:var(--kr-text-sm); margin:4px 0 0; }
+.kraken-home .kr-trust-google a.button { min-height:44px; max-width:100%; text-align:center; white-space:normal; }
+.kraken-home .kr-trust-media {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));
+  align-items:start;
+  gap:clamp(24px,4vw,56px);
+  margin-top:clamp(24px,4vw,44px);
+}
+.kraken-home .kr-trust-media h3 { margin:0 0 16px; font-size:var(--kr-text-lg); }
+.kraken-home .kr-trust-photos {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px;
+  margin:0;
+  padding:0;
+  list-style:none;
+}
+.kraken-home .kr-trust-photos a {
+  display:block;
+  height:100%;
+  overflow:hidden;
+  border:1px solid var(--kr-line);
+  border-radius:var(--kr-button-radius);
+  background:var(--kr-paper);
+  color:inherit;
+  text-decoration:none;
+}
+.kraken-home .kr-trust-photos img {
+  display:block;
+  width:100%;
+  height:auto;
+  aspect-ratio:4/3;
+  object-fit:cover;
+  object-position:center 38%;
+}
+.kraken-home .kr-trust-photos span { display:block; padding:9px 12px; font-size:var(--kr-text-sm); }
+.kraken-home .kr-trust-photos a:hover span { text-decoration:underline; }
+.kraken-home .kr-trust-clip {
+  margin-top:14px;
+  padding:0 14px;
+  border:1px solid var(--kr-line);
+  border-radius:var(--kr-button-radius);
+  background:var(--kr-surface);
+}
+.kraken-home .kr-trust-clip summary { min-height:44px; padding:12px 0; cursor:pointer; font-weight:700; }
+.kraken-home .kr-trust-clip video { display:block; width:min(100%,270px); height:auto; margin:0 auto 14px; border-radius:10px; }
+.kraken-home .kr-trust-photos a:focus-visible,.kraken-home .kr-trust-clip summary:focus-visible { outline:3px solid #16734f; outline-offset:3px; }
 .kraken-home :is(.why-section,.faq-section) { content-visibility:auto; contain-intrinsic-size:auto 900px; }
 :root .kraken-home .site-header .brand-lockup { min-width:0; gap:12px; }
 :root .kraken-home .site-header .brand-descriptor { font-size:var(--kr-text-sm); line-height:1.4; max-width:180px; width:auto; white-space:normal; }
@@ -57,7 +120,7 @@
   :root .kraken-home .hero-description { font-size:var(--kr-text-base); margin-bottom:4px; }
   .kraken-home .hero-price { margin:12px 0 14px; }
   .kraken-home .hero-price-amount { font-size:1.75rem; }
-  .kraken-home .hero-guarantee { margin-top:12px; }
+  .kraken-home .hero-copy .hero-guarantee { margin-top:10px; }
   :root .kraken-home .hero-service-details { margin-top:0; }
   :root .kraken-home .header-contact-inner { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:calc(100% - 32px); gap:0 8px; }
   :root .kraken-home .header-contact-bar a { font-size:13px; min-height:44px; }
@@ -85,3 +148,20 @@
   :root .kraken-home .hero-scene-controls .scene-open-copy>span { display:none; }
   :root .kraken-home .hero-primary-action { width:100%; }
 }
+
+.kraken-home .kr-owner-experience {
+  margin:12px 0 0;
+  font-size:var(--kr-text-sm);
+  line-height:1.45;
+  color:var(--kr-ink);
+}
+.kraken-home .kr-owner-experience a {
+  display:inline-flex;
+  align-items:center;
+  min-height:28px;
+  color:inherit;
+  font-weight:700;
+  text-decoration:underline;
+  text-underline-offset:3px;
+}
+.kraken-home .kr-owner-experience span { display:block; }

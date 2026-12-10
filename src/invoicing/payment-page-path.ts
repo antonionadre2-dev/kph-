@@ -25,3 +25,13 @@ export function invoicePaymentLoginReturn(value: unknown): string | null {
     return url.pathname;
   } catch { return null; }
 }
+export function safeInvoicePaymentSignIn(value:unknown):string|null{
+  if(typeof value!=='string'||!value.startsWith('/')||value.startsWith('//')||/[\\\u0000-\u0020\u007f]/.test(value))return null;
+  try{
+    const url=new URL(value,'https://krakenpfm.ch');
+    if(url.origin!=='https://krakenpfm.ch'||!/^\/(?:de\/|en\/|es\/|pt\/|it\/|fr\/)?login$/.test(url.pathname)||url.hash
+      ||[...url.searchParams.keys()].some(key=>key!=='returnTo')||url.searchParams.getAll('returnTo').length!==1
+      ||!invoicePaymentLoginReturn(url.searchParams.get('returnTo')))return null;
+    return url.pathname+url.search;
+  }catch{return null;}
+}

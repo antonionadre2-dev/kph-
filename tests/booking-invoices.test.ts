@@ -425,7 +425,7 @@ test('manual TEST receipts stay in their namespace and preserve the Swiss calend
   assert.equal((await service.get(alice, issued.id)).paymentReviewCode, 'MANUAL_BANK_PAYMENT_REVIEW_REQUIRED');
 });
 
-test('all six communication snapshots bind real invoice/receipt PDF bytes to the frozen Resend envelope across preference changes and retries', async () => {
+test('all six communication snapshots bind invoice, order terms and receipt PDFs across preference changes and retries', async () => {
   const languages:Locale[]=['de','en','es','pt','it','fr'];
   const invoiceTitles:Record<Locale,string>={de:'Rechnung',en:'Invoice',es:'Factura',pt:'Fatura',it:'Fattura',fr:'Facture'};
   const receiptTitles:Record<Locale,string>={de:'Zahlungsbeleg',en:'Payment receipt',es:'Justificante de pago',pt:'Comprovativo de pagamento',it:'Ricevuta di pagamento',fr:'Justificatif de paiement'};
@@ -453,26 +453,46 @@ test('all six communication snapshots bind real invoice/receipt PDF bytes to the
     const jobId=`${raw.bookingId}:payment-ready-language-test`;
     f.values.set('kraken_booking_outbox/'+digest(jobId),{id:jobId,bookingId:raw.bookingId,kind:'payment_ready',status:'queued',dueAt:now,
       notification:notificationForBooking(f.current(),'payment_requested',jobId)});
-    assert.equal((await core.runDue({jobId,limit:1})).sent,1);
+    rejectNext=true;assert.equal((await core.runDue({jobId,limit:1})).sent,0);
     const first=requests[0];assert.equal(first.body.headers['Content-Language'],selected);assert.ok(first.body.html.includes(`<html lang="${selected}"`));
-    assert.equal(first.body.attachments.length,1);assert.ok(first.body.attachments[0].filename.endsWith(`-${selected}.pdf`));
+    assert.equal(first.body.attachments.length,2);assert.ok(first.body.attachments[0].filename.endsWith(`-${selected}.pdf`));
+    const terms=first.body.attachments[1];
+    assert.ok(terms.filename.endsWith(`-${selected}.pdf`));
+    const pdf=Buffer.from(terms.content,'base64').toString('latin1');
+    assert.match(pdf,/^%PDF-/);
+    assert.ok(pdf.includes(`/Lang (${selected})`) || pdf.includes(`/Lang (${selected}-CH)`));
     assert.ok(Buffer.from(first.body.attachments[0].content,'base64').toString('latin1').includes(invoiceTitles[selected]));
     const firstJob=await bookingStore.getMail(jobId);assert.equal(firstJob.prepared.invoiceAttachmentLocale,selected);
+    const summary=firstJob.notification.renderData.termsSummary;
+    assert.ok(summary.sections.length);
+    assert.ok(!first.body.html.includes(`>${summary.title}</h2>`));
+    assert.ok(!first.body.text.split('\n').includes(summary.title));
+    assert.ok(!first.body.text.includes(summary.sections[0].text));
+    for(const body of [first.body.text,first.body.html]){
+      assert.ok(!body.includes('/terms#agb-'));
+      assert.ok(body.includes('PDF'));
+      assert.ok(body.includes(raw.reference));
+    }
+    assert.match(first.body.html,/href="https:\/\/invoice-language\.example\.invalid\/quote\?booking=/);
     assert.equal(firstJob.prepared.invoiceAttachments[0].locale,selected);assert.equal('attachments' in firstJob.prepared,false);
+    assert.deepEqual(firstJob.prepared.bookingTermsAttachment,terms);
     await core.changeEmailLanguage(raw.bookingId,core.token(raw.bookingId),{language:nextLanguage});
+    now+=16*60*1000;
+    assert.equal((await core.runDue({jobId,limit:1})).sent,1);
+    assert.deepEqual(requests[1],first);
     const paid=f.current();paid.revision++;paid.lastVerifiedAt=now;
     Object.assign(paid.payment,{status:'test_paid',transactionId:'42',amountPaidCents:invoice.totalCents,outstandingCents:0});f.set(paid);
     const receiptId=`${raw.bookingId}:receipt-language-test`;
     f.values.set('kraken_booking_outbox/'+digest(receiptId),{id:receiptId,bookingId:raw.bookingId,kind:'receipt',status:'queued',dueAt:now,
       notification:notificationForBooking(f.current(),'payment_received',receiptId)});
     rejectNext=true;assert.equal((await core.runDue({jobId:receiptId,limit:1})).sent,0);
-    const failedRequest=requests[1],prepared=clone((await bookingStore.getMail(receiptId)).prepared);
+    const failedRequest=requests[2],prepared=clone((await bookingStore.getMail(receiptId)).prepared);
     assert.equal(prepared.invoiceAttachmentLocale,nextLanguage);assert.equal(prepared.invoiceAttachments.length,2);
     const countBeforeRetry=[...f.values.keys()].filter(key=>key.startsWith('kraken_test_invoice_documents/')).length;
     await core.changeEmailLanguage(raw.bookingId,core.token(raw.bookingId),{language:adminLanguage});
     now+=16*60*1000;
     assert.equal((await core.runDue({jobId:receiptId,limit:1})).sent,1);await core.runDue({jobId:receiptId,limit:1});
-    assert.equal(requests.length,3);assert.equal(requests[2].key,failedRequest.key);assert.deepEqual(requests[2].body,failedRequest.body);
+    assert.equal(requests.length,4);assert.equal(requests[3].key,failedRequest.key);assert.deepEqual(requests[3].body,failedRequest.body);
     assert.deepEqual((await bookingStore.getMail(receiptId)).prepared,prepared);
     assert.equal(failedRequest.body.headers['Content-Language'],nextLanguage);assert.ok(failedRequest.body.html.includes(`<html lang="${nextLanguage}"`));
     assert.equal(failedRequest.body.attachments.length,2);
@@ -492,4 +512,42 @@ test('all six communication snapshots bind real invoice/receipt PDF bytes to the
     assert.equal((await invoiceService.get(alice,invoice.id)).locale,selected);
     assert.equal(f.values.get(C.test.counters+'/2026').value,1);
   }
+});
+
+test('authorized invoice viewers see issued bank instructions as unpaid under the exact current agreement', async () => {
+  const f = await fixture(), invoice = await f.service.issue(admin, f.record.bookingId, f.record.revision);
+  const source = await f.service.getInternalDocumentSource(invoice.id);
+  const record = f.current();
+  assert.equal((await f.service.get(alice, invoice.id)).paymentInstructionsIssued, undefined);
+  const marker = { invoiceId: invoice.id, agreementHash: source.agreementHash, documentVersion: source.documentVersion, mode: 'live',
+    totalCents: invoice.totalCents, kind: 'bank', issuedAt: '2026-11-29T10:01:00.000Z' };
+  const withProof = { ...record, invoicePaymentInstructions: marker };
+  f.set(withProof);
+  for (const viewer of [alice, admin]) {
+    const row = (await f.service.list(viewer))[0];
+    assert.equal(row.paymentInstructionsIssued, true);
+    assert.equal(row.status, 'open');
+    assert.equal(row.canCheckout, true);
+    assert.equal(row.receiptReady, false);
+    assert.doesNotMatch(JSON.stringify(row), /agreementHash|invoicePaymentInstructions|issuedAt.*10:01:00/);
+  }
+  assert.deepEqual(await f.service.list(bob), []);
+  const variants = [
+    { ...marker, invoiceId: 'R-2026-9999' }, { ...marker, agreementHash: 'different' }, { ...marker, documentVersion: 2 },
+    { ...marker, mode: 'test' }, { ...marker, totalCents: 1 }, { ...marker, kind: 'unknown' }, { ...marker, issuedAt: 'invalid' },
+  ];
+  for (const invoicePaymentInstructions of variants) {
+    f.set({ ...withProof, invoicePaymentInstructions });
+    assert.equal((await f.service.get(admin, invoice.id)).paymentInstructionsIssued, undefined);
+  }
+  for (const payment of [
+    { ...record.payment, status: 'pending', transactionId: '42' },
+    { ...record.payment, status: 'reconciliation_required' },
+    { ...record.payment, status: 'paid', transactionId: '42', amountPaidCents: invoice.totalCents, outstandingCents: 0 },
+  ]) {
+    f.set({ ...withProof, payment });
+    assert.equal((await f.service.get(admin, invoice.id)).paymentInstructionsIssued, undefined);
+  }
+  f.set({ ...withProof, status: 'cancelled' });
+  assert.equal((await f.service.get(admin, invoice.id)).paymentInstructionsIssued, undefined);
 });

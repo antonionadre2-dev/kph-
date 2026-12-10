@@ -21,7 +21,7 @@ function transactionalStore(){
   orderBy:(field:string,dir='asc')=>query(name,filters,field,dir,limit),limit:(size:number)=>query(name,filters,ordering,direction,size),
   async get(){reads++;let rows=[...values.keys()].filter(k=>k.startsWith(name+'/')).map(k=>snapshot(k));
    const field=(v:any,key:string)=>key.split('.').reduce((a,k)=>a?.[k],v);
-   rows=rows.filter(row=>filters.every(([key,op,value])=>op==='=='?field(row.data(),key)===value:field(row.data(),key)<=value));
+   rows=rows.filter(row=>filters.every(([key,op,value])=>op==='=='?field(row.data(),key)===value:op==='>='?field(row.data(),key)>=value:field(row.data(),key)<=value));
    if(ordering)rows.sort((a,b)=>(field(a.data(),ordering)-field(b.data(),ordering))*(direction==='desc'?-1:1));
    rows=rows.slice(0,limit);return{docs:rows,empty:!rows.length};}
  });
@@ -72,18 +72,18 @@ test('confirm requires same origin, capture, explicit availability, current revi
  for(const expiry of [now-1,now+8*86400000])assert.equal((await invoke(f.handler,path,{method:'POST',body:{...body,holdExpiresAt:new Date(expiry).toISOString()}})).body.code,'INVALID_HOLD');
  assert.equal((await f.db.store.get(f.booking.bookingId)).scheduling.status,'requested');assert.equal(f.sent.length,0);
 });
-test('operator approval sends one payment email plus the due-now24h reminder, never duplicates either and never opens a gateway',async()=>{
+test('operator approval omits the simultaneous reminder, sends one payment email and never opens a gateway',async()=>{
  const f=await fixture(),path=`${base}/${f.booking.bookingId}/confirm`,body={expectedRevision:1,availabilityChecked:true,holdExpiresAt:new Date(now+3600000).toISOString()};
  const result=await invoke(f.handler,path,{method:'POST',body});assert.equal(result.statusCode,200);
  const record=await f.db.store.get(f.booking.bookingId);assert.equal(record.scheduling.status,'confirmed');assert.equal(record.confirmedBy,'verified-operator');assert.equal(result.body.booking.canCheckout,true);assert.equal(record.revision,2);
  assert.equal(record.quote.totalCents,f.booking.quote.totalCents);assert.equal(record.payment.amountDueNowCents,f.booking.payment.amountDueNowCents);assert.equal(record.payment.status,'awaiting_payment');assert.equal(f.gatewayCalls,0);
- assert.equal(f.sent.length,2);assert.equal(f.sent[0].to,input().customer.email);assert.match(f.sent[0].html,/<html[^>]*lang="es"/);
+ assert.equal(f.sent.length,1);assert.equal(f.sent[0].to,input().customer.email);assert.match(f.sent[0].html,/<html[^>]*lang="es"/);
  const job=(await f.db.store.listMailForBooking(record.bookingId)).find(j=>j.kind==='payment_ready');assert.equal(job.notification.templateId,'payment_requested');assert.equal(job.status,'sent');assert.equal(job.prepared.idempotencyKey,`kraken-booking:${job.id}`);
  assert.equal(job.notification.renderData.pricing.totalRappen,record.quote.totalCents);assert.equal(job.notification.renderData.pricing.transactionRappen,record.payment.amountDueNowCents);
- const reminder=(await f.db.store.listMailForBooking(record.bookingId)).find(j=>j.kind==='payment_reminder');assert.equal(reminder.dueAt,record.confirmedAt);assert.equal(reminder.status,'sent');
- assert.deepEqual(new Set(f.sent.map(message=>message.idempotencyKey)),new Set([`kraken-booking:${job.id}`,`kraken-booking:${reminder.id}`]));
+ const reminder=(await f.db.store.listMailForBooking(record.bookingId)).find(j=>j.kind==='payment_reminder');assert.equal(reminder,undefined);
+ assert.deepEqual(new Set(f.sent.map(message=>message.idempotencyKey)),new Set([`kraken-booking:${job.id}`]));
  assert.ok(f.sent[0].text.includes(record.reference));assert.ok(f.sent[0].text.includes('#access='));
- assert.equal((await invoke(f.handler,path,{method:'POST',body})).statusCode,409);assert.equal(f.sent.length,2);
+ assert.equal((await invoke(f.handler,path,{method:'POST',body})).statusCode,409);assert.equal(f.sent.length,1);
  assert.doesNotMatch(JSON.stringify(result.body),/publicToken|#access=|prepared|<html|synthetic-mail-accepted/);
 });
 test('current terms operator confirmation needs no browser hold and emails the same server-owned capped deadline',async()=>{
@@ -94,7 +94,7 @@ test('current terms operator confirmation needs no browser hold and emails the s
  assert.equal(record.payment.paymentDueAt,'2026-11-27T10:00:00.000Z');
  assert.equal(record.payment.checkoutAvailableUntil,'2026-11-28T09:00:00.000Z');
  assert.equal(record.confirmedAt,now);assert.equal(f.gatewayCalls,0);
- assert.equal(f.sent.length,2);assert.match(f.sent[0].text,/27 de noviembre de 2026.*11:00/);
+ assert.equal(f.sent.length,1);assert.match(f.sent[0].text,/27 de noviembre de 2026.*11:00/);
  assert.equal(result.body.booking.payment.paymentDueAt,record.payment.paymentDueAt);
 });
 test('operator lookup uses exact reference in POST body and unavailable mail/payment cannot imply approval',async()=>{
@@ -169,4 +169,28 @@ test('legacy operator mutations cannot bypass dashboard acceptance, audit or ref
  const f=await fixture(),id=f.booking.bookingId;await f.db.store.mutate(id,row=>({...row,dashboard:{version:1,requiresCustomerAcceptance:true,refundRequest:{id:'reserved-refund',status:'queued'}}}));const original=await f.db.store.get(id);let mutations=0;for(const method of ['confirmAppointment','approveManualQuote','settleWork','createExtraPayment','cancel','refund'])(f.service as any)[method]=async()=>{mutations++;throw Error('Dashboard flow must own this action');};
  for(const suffix of ['confirm','quote/approve','work/settle','payment/extra','cancel','refund','email/retry']){const response=await invoke(f.handler,`${base}/${id}/${suffix}`,{method:'POST',body:{}});assert.equal(response.statusCode,409,suffix);assert.equal(response.body.code,'DASHBOARD_ACTION_REQUIRED');}
  assert.equal(mutations,0);assert.equal(f.gatewayCalls,0);assert.equal(f.sent.length,0);assert.deepEqual(await f.db.store.get(id),original);assert.equal((await invoke(f.handler,`${base}/${id}`)).statusCode,200);assert.equal((await invoke(f.handler,base+'/search',{method:'POST',body:{reference:f.booking.reference}})).statusCode,200);
+});
+
+test('an unpaid eligible slot expires once with its outbox event in the same durable write',async()=>{
+ const db=transactionalStore(),paymentDueAt=new Date(now).toISOString(),reminderId='reminder-isolated-1';
+ const row={bookingId:'expiry-fixture-1',reference:'K-TEST-EXPIRY',status:'confirmed',mode:'test',revision:2,
+   capacityClaim:{day:'2026-11-28'},capacityExpiryCheckAt:now,termsVersion:BOOKING_TERMS_VERSION,
+   payment:{paymentDueAt,model:'full_prepayment',amountPaidCents:0,refundedCents:0,status:'awaiting_payment'},
+   scheduling:{date:'2026-11-28',status:'confirmed'},dashboard:{reminderJobId:reminderId}};
+ db.values.set('kraken_bookings/'+row.bookingId,row);
+ db.values.set('kraken_booking_outbox/'+digest(reminderId),{id:reminderId,bookingId:row.bookingId,
+   kind:'payment_reminder',paymentDueAt,status:'sent',providerId:'verified-mail-fixture'});
+ const makeJob=(saved:any)=>({id:saved.bookingId+':expired',bookingId:saved.bookingId,status:'queued',kind:'notification'});
+ const attempts=await Promise.all([
+   db.store.expireUnpaidCapacity('test',now,makeJob),
+   db.store.expireUnpaidCapacity('test',now,makeJob),
+ ]);
+ assert.equal(attempts.reduce((sum,attempt)=>sum+attempt.expired,0),1);
+ const saved=await db.store.get(row.bookingId);
+ assert.equal(saved.status,'expired');
+ assert.equal(saved.capacityRelease.state,'released');
+ assert.equal(saved.expiredAt,paymentDueAt);
+ assert.equal(saved.expirationReason,'payment_deadline');
+ assert.equal(saved.revision,3);
+ assert.equal((await db.store.listMailForBooking(row.bookingId)).length,2);
 });

@@ -12,7 +12,7 @@ export function paymentReminderPreparationJob(reminder:any,now:number) {
 }
 
 /** Scheduling is an email-provider operation, never a payment or marketing operation. */
-export function createBookingReminders({store,sendEmail,origin,token,eligible,clock=Date.now}:any) {
+export function createBookingReminders({store,sendEmail,origin,token,eligible,clock=Date.now,preparePaymentNotification}:any) {
   let readiness:Promise<boolean>|undefined;
   const ready=()=>readiness??=Promise.resolve().then(()=>typeof sendEmail?.schedule==='function'&&typeof sendEmail?.cancel==='function'&&typeof sendEmail?.canSchedule==='function'?sendEmail.canSchedule():false).then(value=>value===true,()=>false);
   const note=async(id:string,status:string,dueAt?:number)=>store.mutate(id,(record:any)=>({...record,payment:{...record.payment,reminder:{status,...(dueAt?{dueAt:new Date(dueAt).toISOString()}:{}),updatedAt:clock()}}}));
@@ -66,7 +66,8 @@ export function createBookingReminders({store,sendEmail,origin,token,eligible,cl
         }
         let message=claimed.prepared;
         if(!message){
-          message={...prepareCustomerEnvelope(claimed.notification,bookingEmailLinks(current,claimed.notification,origin,token(bookingId)),origin),idempotencyKey:`kraken-booking:${job.id}`};
+          const notification=preparePaymentNotification ? await preparePaymentNotification(current,claimed) : claimed.notification;
+          message={...prepareCustomerEnvelope(notification,bookingEmailLinks(current,notification,origin,token(bookingId)),origin),idempotencyKey:`kraken-booking:${job.id}`};
           message=await store.prepareMail(job.id,message,clock());
           if(!message)throw Error('PREPARATION_UNAVAILABLE');
         }

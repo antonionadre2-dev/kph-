@@ -1,4 +1,9 @@
 import crypto from 'node:crypto';
+import { AVAILABILITY_DAY_COLLECTION, CAPACITY_CLAIMS, claimHandoverCapacity, releasedCapacity } from './booking-capacity.ts';
+import { DashboardError } from './dashboard-domain.ts';
+import { isTestBookingRecord } from './booking-classification.ts';
+import type { HandoverPlan } from '../src/booking/handover.ts';
+import { prepaymentExpiryDecision } from './booking-prepayment-expiry.ts';
 import type { Firestore } from 'firebase-admin/firestore';
 import { mailRetryBlock } from './booking-mail-safety.ts';
 import {nextMailDelivery} from './booking-mail-delivery.ts';
@@ -27,6 +32,49 @@ export function createFirestoreBookingStore(db:Firestore) {
       const result=await bookings.where('reference','==',reference).where('customer.email','==',email).limit(1).get();
       return result.empty?null:result.docs[0].data();
     },
+    async getCreated(key: string, fingerprint: string) {
+      const previous=(await keys.doc(digest(key)).get()).data();
+      if(!previous)return null;
+      if(previous.fingerprint!==fingerprint)throw new BookingError('IDEMPOTENCY_CONFLICT',409);
+      const existing=(await bookings.doc(previous.id).get()).data();
+      if(!existing)throw new BookingError('REQUEST_UNAVAILABLE',503);
+      return existing;
+    },
+    async listPaymentCheckingAlerts(now: number, limit: number) {
+      const rows=await bookings.where('invoicePaymentCheckingAlertDueAt','>=',0).where('invoicePaymentCheckingAlertDueAt','<=',now)
+        .orderBy('invoicePaymentCheckingAlertDueAt').limit(limit).get();
+      return rows.docs.map(row=>row.data()).filter(record=>record.mode==='live'&&
+        record.invoicePaymentChecking?.mode==='live'&&typeof record.invoicePaymentCheckingAlertDueAt==='number');
+    },
+    async expireUnpaidCapacity(mode: string, now: number, makeJob: (record: any) => any) {
+      const candidates = await bookings.where('capacityExpiryCheckAt','>=',0).where('capacityExpiryCheckAt','<=',now).orderBy('capacityExpiryCheckAt').limit(12).get();
+      let expired=0, review=0;
+      for(const candidate of candidates.docs){
+        const outcome=await db.runTransaction(async tx=>{
+          const record=(await tx.get(candidate.ref)).data();
+          if(!record||record.mode!==mode||typeof record.capacityExpiryCheckAt!=='number'||record.capacityExpiryCheckAt>now)return null;
+          const reminderId=record.dashboard?.reminderJobId ?? record.autoConfirmation?.reminderJobId;
+          const reminder=reminderId?(await tx.get(outbox.doc(digest(reminderId)))).data():null;
+          const decision=prepaymentExpiryDecision(record,reminder,now);
+          if(decision==='skip'){tx.update(candidate.ref,{capacityExpiryCheckAt:null});return decision;}
+          if(decision==='wait_for_reminder'||decision==='needs_payment_review'){
+            tx.update(candidate.ref,{capacityExpiryCheckAt:null,capacityExpiryReview:decision,revision:record.revision+1});
+            return decision;
+          }
+          const stamp=new Date(now).toISOString();
+          const next={...record,status:'expired',expiredAt:stamp,expirationReason:'payment_deadline',
+            capacityRelease:{state:'released',recordedAt:stamp},capacityExpiryCheckAt:null,revision:record.revision+1,
+            scheduling:{...record.scheduling,status:'needs_reschedule'},payment:{...record.payment,status:'expired'}};
+          const job=makeJob(next);
+          tx.set(candidate.ref,clean(next));
+          tx.create(outbox.doc(digest(job.id)),clean(job));
+          return decision;
+        });
+        if(outcome==='expire')expired++;
+        if(outcome==='wait_for_reminder'||outcome==='needs_payment_review')review++;
+      }
+      return {expired,review};
+    },
     async listMailForBooking(id:string){return (await outbox.where('bookingId','==',id).limit(50).get()).docs.map(row=>row.data());},
     async requeueFailedMail(bookingId:string,jobId:string,expectedAttempts:number,operatorId:string,now:number){
       return db.runTransaction(async tx=>{
@@ -40,7 +88,7 @@ export function createFirestoreBookingStore(db:Firestore) {
         return job.id;
       });
     },
-    async create(key:string, fingerprint:string, record:any, mail:any) {
+    async create(key:string, fingerprint:string, record:any, mail:any, automatic?:{plan:HandoverPlan;startsAt:string}) {
       return db.runTransaction(async tx=>{
         const ref=keys.doc(digest(key)), previous=(await tx.get(ref)).data();
         if(previous) {
@@ -54,17 +102,37 @@ export function createFirestoreBookingStore(db:Firestore) {
         if(linked) {
           const existing=(await tx.get(bookings.doc(linked.id))).data();
           if(!existing || existing.customer.email!==record.customer.email)throw new BookingError('RECOVERY_EMAIL_MISMATCH',409);
+          if(automatic&&!existing.autoConfirmation)throw new BookingError('AUTO_CONFIRM_UNAVAILABLE',409);
           tx.create(ref,{id:existing.bookingId,fingerprint,createdAt:record.createdAt});
           return existing;
         }
         let finalized=record;
+        const writes: Array<{name:string;id:string;value:any}>=[];
+        const read=(name:string,id:string)=>tx.get(db.collection(name).doc(id)).then(snapshot=>snapshot.data()||null);
+        const stage=(name:string,id:string,value:any)=>{writes.push({name,id,value});};
+        if(automatic){
+          try {
+            const capacityClaim=await claimHandoverCapacity({
+              get:read,set:stage,async bookingsOnDay(date,mode){
+                const rows=await tx.get(bookings.where('scheduling.date','==',date).limit(251));
+                if(rows.docs.length>250)throw new BookingError('AVAILABILITY_BOOKINGS_UNAVAILABLE',503);
+                return rows.docs.map(row=>row.data()).filter(row=>mode==='test'?row.mode==='test':!isTestBookingRecord(row));
+              },
+            },finalized,automatic.plan,record.scheduling.date,automatic.startsAt);
+            finalized={...finalized,capacityClaim};
+          }catch(cause){
+            if(cause instanceof DashboardError)throw new BookingError(cause.code,cause.status);
+            throw cause;
+          }
+        }
         if(record.intakeSnapshot?.version===1){
           const prior=(await tx.get(bookings.where('customer.email','==',record.customer.email).limit(501))).docs;
           if(prior.length>500)throw new BookingError('DATASET_LIMIT_REACHED',503);
           const existing=prior.map(row=>row.data()).filter(row=>row.mode===record.mode).length;
-          finalized=await allocateIntakeIdentity({get:async(name,id)=>(await tx.get(db.collection(name).doc(id))).data()||null,set:(name,id,value)=>tx.set(db.collection(name).doc(id),clean(value))},record,existing);
+          finalized=await allocateIntakeIdentity({get:read,set:stage},finalized,existing);
         }
         const made=typeof mail==='function'?mail(finalized):mail,jobs=Array.isArray(made)?made:made?[made]:[];
+        for(const {name,id,value} of writes)tx.set(db.collection(name).doc(id),clean(value));
         tx.create(bookings.doc(finalized.bookingId),clean(finalized));
         tx.create(ref,{id:finalized.bookingId,fingerprint,createdAt:finalized.createdAt});
         if(recoveryRef)tx.create(recoveryRef,{id:finalized.bookingId,createdAt:finalized.createdAt});
@@ -81,11 +149,24 @@ export function createFirestoreBookingStore(db:Firestore) {
         return next || current;
       });
     },
-    async mutateWithMail(id:string, transform:(current:any)=>any, makeJob:(next:any)=>any) {
+    async mutateWithMail(id:string, transform:(current:any)=>any, makeJob:(next:any)=>any, checkCapacity=false) {
       return db.runTransaction(async tx=>{
         const ref=bookings.doc(id),current=(await tx.get(ref)).data();
         if(!current)throw new BookingError('BOOKING_NOT_FOUND',404);
-        const next=transform(current), made=makeJob(next), jobs=Array.isArray(made)?made:made?[made]:[];
+        const next=transform(current);
+        if(checkCapacity&&next!==current&&['test','live'].includes(next.mode)){
+          const dayId=next.mode+'_'+next.scheduling.date;
+          const [day,capacity]=await Promise.all([
+            tx.get(db.collection(AVAILABILITY_DAY_COLLECTION).doc(dayId)),
+            tx.get(db.collection(CAPACITY_CLAIMS).doc(dayId)),
+          ]);
+          if(day.data()?.blocked===true)throw new BookingError('AVAILABILITY_DAY_BLOCKED',409);
+          const claim=capacity.data();
+          if(claim&&claim.bookingId!==id&&!releasedCapacity((await tx.get(bookings.doc(claim.bookingId))).data())){
+            throw new BookingError('AVAILABILITY_BOOKING_CONFLICT',409);
+          }
+        }
+        const made=makeJob(next), jobs=Array.isArray(made)?made:made?[made]:[];
         const pending=[];
         for(const job of jobs){const ref=outbox.doc(digest(job.id));pending.push({ref,job,exists:(await tx.get(ref)).exists});}
         tx.set(ref,clean(next));

@@ -8,6 +8,7 @@ import './invoice-test-panel.css';
 import type { BookingInvoice, BookingInvoiceCashSummary, ManualPaymentMethod } from '../../src/invoicing/types';
 import {phase1InvoiceText} from './phase1-invoice-copy';
 import {verifiedPayrexxMethodLabel} from '../../src/invoicing/payrexx-method';
+import {paymentPageText} from '../../src/invoicing/payment-page-copy';
 
 export interface InvoiceManualPaymentInput {
   amountCents: number; date: string; method: 'bank_transfer' | 'qr_bill' | 'cash' | 'twint_direct'; note: string; idempotencyKey: string;
@@ -31,7 +32,7 @@ export interface InvoicePanelActions {
   manualPayment?(invoiceId: string, input: InvoiceManualPaymentInput): Promise<void>;
   refresh?(): Promise<void>;
 }
-export type InvoicePanelRecord = Invoice & Partial<Pick<BookingInvoice, 'documentReady' | 'receiptReady' | 'paymentProof' | 'bookingRevision'>>;
+export type InvoicePanelRecord = Invoice & Partial<Pick<BookingInvoice, 'documentReady' | 'receiptReady' | 'paymentProof' | 'bookingRevision' | 'paymentInstructionsIssued'>>;
 export interface InvoicePanelProps {
   /** Supplied by the authenticated host. No query string selects a role. */
   actor: Actor | null; invoices: InvoicePanelRecord[]; environment?: 'test' | 'account'; locale?: Locale; loading?: boolean; error?: boolean | string;
@@ -66,7 +67,13 @@ export function restoreInvoiceFocus(previous: Pick<HTMLElement, 'isConnected' | 
   if (previous?.isConnected && !previous.hasAttribute('disabled')) previous.focus({ preventScroll: true });
   else fallback();
 }
-function InvoiceStatusBadge({ invoice, locale }: { invoice: Invoice; locale: Locale }) { return <><span className={'iv-status iv-status-' + invoice.status}><span aria-hidden="true"/>{INVOICE_STATUS[invoice.status]?.[locale] || '—'}</span>{invoice.test && <small className="iv-document-test">TEST</small>}</>; }
+const hasPaymentInstructions = (invoice: InvoicePanelRecord) => invoice.paymentInstructionsIssued === true && invoiceIsPayable(invoice, 'account');
+function InvoiceStatusBadge({ invoice, locale }: { invoice: InvoicePanelRecord; locale: Locale }) {
+  const status = INVOICE_STATUS[invoice.status]?.[locale] || '—';
+  const instructions = hasPaymentInstructions(invoice) ? paymentPageText(locale, 'instructionsIssued') : '';
+  const label = instructions ? invoice.status === 'overdue' ? status + ' · ' + instructions : instructions : status;
+  return <><span className={'iv-status iv-status-' + invoice.status}><span aria-hidden="true"/>{label}</span>{invoice.test && <small className="iv-document-test">TEST</small>}</>;
+}
 
 /** Authorized invoice presentation. Data changes, downloads and transport belong to injected adapters. */
 export default function InvoicePanel({ actor, invoices, environment = 'test', locale = 'de', loading = false, error = false, initialInvoiceId, cashSummary, paymentPolicy, paymentDetails = {}, allowManualPayment = false, actions = {} }: InvoicePanelProps) {
@@ -120,6 +127,7 @@ export default function InvoicePanel({ actor, invoices, environment = 'test', lo
           <div className="iv-address-grid"><section><h3>{t('billedTo')}</h3><address>{addressLines(current.customer).map((line, index) => <span key={index}>{line}</span>)}</address></section><section><h3>{t('serviceAddress')}</h3><address>{addressLines(current.serviceAddress).map((line, index) => <span key={index}>{line}</span>)}</address></section></div>
           <table className="iv-lines"><caption className="iv-sr-only">{t('description')}</caption><thead><tr><th scope="col">{t('description')}</th><th scope="col">{t('quantity')}</th><th scope="col">{t('unitPrice')}</th><th scope="col">{t('amount')}</th></tr></thead><tbody>{current.lines.map((line, index) => <tr key={index}><td>{line.description[selectedLocale] || line.description.de}</td><td>{new Intl.NumberFormat(dateLocales[selectedLocale]).format(line.quantity)}</td><td>{money(line.unitCents)}</td><td>{money(line.totalCents)}</td></tr>)}</tbody></table>
           <div className="iv-total"><span>{t('total')}</span><strong>{money(current.totalCents)}</strong></div><p className="iv-vat">{VAT_NOTICE[selectedLocale]}</p>
+          {hasPaymentInstructions(current) && <p className="iv-meta-note">{paymentPageText(selectedLocale,'instructionsHint')}</p>}
           {(current.payment || current.paymentProof) && <section className="iv-payment-receipt"><h3><CheckCircle2 size={20}/>{t('payment')}</h3><dl className="iv-facts"><div><dt>{t('amountPaid')}</dt><dd>{money(current.payment?.amountCents ?? current.paymentProof?.amountCents ?? 0)}</dd></div>{current.payment && <div><dt>{t('paymentDate')}</dt><dd>{dateLabel(current.payment.paidAt, selectedLocale)}</dd></div>}{!current.payment && current.paymentProof?.verifiedAt && <div><dt>{t('verifiedAt')}</dt><dd>{dateLabel(current.paymentProof.verifiedAt, selectedLocale)}</dd></div>}<div><dt>{t('paymentMethod')}</dt><dd>{current.payment ? PAYMENT_METHOD[current.payment.method][selectedLocale] : verifiedPayrexxMethodLabel(current.paymentProof?.method)}</dd></div>{current.refundedCents > 0 && <div><dt>{t('refundedAmount')}</dt><dd>{money(current.refundedCents)}</dd></div>}{owner && current.payment?.recordedBy && <div><dt>{t('recordedBy')}</dt><dd>{current.payment.recordedBy}</dd></div>}{owner && current.payment?.recordedAt && <div><dt>{t('recordedAt')}</dt><dd>{dateLabel(current.payment.recordedAt, selectedLocale)}</dd></div>}</dl></section>}
         </article>
         <aside className="iv-payment-side">

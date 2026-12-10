@@ -4,6 +4,8 @@ import {build} from 'esbuild';
 import {createRequire} from 'node:module';
 import {readFileSync} from 'node:fs';
 import {getHomePricingCards} from '../components/home/home-pricing.data.ts';
+import {HANDOVER_GUARANTEE_COPY} from '../components/handover-guarantee.copy.ts';
+import {publicHref} from '../src/routing/site-paths.ts';
 import {HOME_PRICING_COPY} from '../components/home/home-pricing.copy.ts';
 import {getPublicPriceOffers} from '../src/booking/publicPricing.ts';
 
@@ -47,6 +49,7 @@ test('six languages retain prices, units, complete conditions and native locale-
    const vars={minimum:'minimumCents'in data?`${format.format(data.minimumCents/100)} CHF`:'',hours:'minHours'in data?format.format(data.minHours):'',travel:data.service==='moving'?`${format.format(data.travelCents/100)} CHF`:'',rooms:data.service==='end'?format.format(data.maxRooms):'',area:data.service==='end'?format.format(data.maxAreaM2):'',bathrooms:data.service==='end'?format.format(data.bathrooms):''};
    for(const key of ['basis','highlightTitle','highlightDetail','description'])assert.ok(body.includes(fill(text[key],vars)),language+': '+service+' '+key);
    if(text.important)assert.ok(body.includes(text.important));
+   assert.equal(body.includes(HANDOVER_GUARANTEE_COPY[language].short),service==='end');
    assert.ok(body.includes(`>${format.format(data.priceCents/100)}</span><small>CHF${data.unit==='hour'?'/h':''}</small>`));
    const url=new URL(body.match(/href="([^"]+)"/)[1],'https://krakenpfm.ch');
    assert.equal(url.pathname,(language==='de'?'':'/'+language)+'/offerte');assert.equal(url.searchParams.get('service'),service);
@@ -59,6 +62,13 @@ test('six languages retain prices, units, complete conditions and native locale-
 test('Home replaces the old section once and keeps its existing order and surrounding selectors',()=>{
  for(const language of languages){
   const html=home(language);
+  const guarantee=html.indexOf('data-handover-guarantee=""');
+  assert.ok(guarantee>html.indexOf('hero-primary-action'));
+  assert.ok(guarantee<html.indexOf('hero-service-details'));
+  assert.ok(html.includes(`href="${publicHref('/terms#agb-9-2',language)}"`));
+  const owner=html.indexOf('class="kr-owner-experience"');
+  assert.ok(owner>guarantee&&owner<html.indexOf('hero-service-details'));
+  assert.ok(html.slice(owner,html.indexOf('</p>',owner)).includes(`href="${publicHref('/ueber-uns#geschichte',language)}">Antonio Nadre Gomes Mendes`));
   assert.equal((html.match(/id="home-prices"/g)||[]).length,1);
   assert.equal((html.match(/id="home-prices-title"/g)||[]).length,1);
   assert.equal((html.match(/data-public-price-service=/g)||[]).length,5);

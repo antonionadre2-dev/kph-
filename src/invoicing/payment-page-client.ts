@@ -3,17 +3,19 @@ import type { BookingInvoice, BookingInvoicePaymentDetails } from './types';
 import { BookingInvoiceClientError, checkedBookingInvoice, checkedBookingInvoicePaymentDetails } from './client';
 import { isInvoicePaymentLocator, invoicePaymentLoginReturn } from './payment-page-path';
 import type { PublicPaymentCapability } from '../config/payment-methods';
+import {checkedPaymentSummary,type InvoicePaymentSummary} from './payment-page-summary';
 
-export type InvoicePaymentState = 'verify_email' | 'ready' | 'checking' | 'failed' | 'paid' | 'expired' | 'void' | 'error';
+export type InvoicePaymentState = 'verify_email' | 'ready' | 'awaiting_payment' | 'instructions_issued' | 'checking' | 'failed' | 'paid' | 'expired' | 'void' | 'error';
 export interface InvoicePaymentData {
   state: InvoicePaymentState;
   requiresAccount?: boolean;
   invoice?: BookingInvoice;
   paymentDetails?: BookingInvoicePaymentDetails;
+  summary?: InvoicePaymentSummary;
   capabilities: PublicPaymentCapability & { allowedCheckoutOrigins: string[] };
 }
 export interface InvoicePaymentIdentity { uid: string; getIdToken(): Promise<string>; }
-const states: InvoicePaymentState[] = ['verify_email', 'ready', 'checking', 'failed', 'paid', 'expired', 'void', 'error'];
+const states: InvoicePaymentState[] = ['verify_email', 'ready', 'awaiting_payment', 'instructions_issued', 'checking', 'failed', 'paid', 'expired', 'void', 'error'];
 const brandIds = new Set(['twint', 'visa', 'mastercard', 'post-finance-pay', 'apple-pay', 'google-pay']);
 const invalid = (code = 'INVALID_INVOICE_PAYMENT_DATA', status = 502): never => { throw new BookingInvoiceClientError(code, status); };
 export function checkedInvoicePaymentData(value: unknown): InvoicePaymentData {
@@ -25,18 +27,20 @@ export function checkedInvoicePaymentData(value: unknown): InvoicePaymentData {
     || !Array.isArray(p.paymentBrands) || p.paymentBrands.length > 6 || p.paymentBrands.some(brand => !brand || !brandIds.has(brand.id) || typeof brand.label !== 'string' || brand.label.length > 60)) return invalid();
   const capabilities = { paymentReady: p.paymentReady, onlineCheckoutOffered: p.onlineCheckoutOffered, allowedCheckoutOrigins: [...p.allowedCheckoutOrigins], paymentBrands: p.paymentBrands.map(brand => ({ id: brand.id, label: brand.label })) };
   if (['verify_email', 'expired', 'void', 'error'].includes(v.state)) {
-    if (v.invoice !== undefined || v.paymentDetails !== undefined) return invalid();
+    if (v.invoice !== undefined || v.paymentDetails !== undefined || v.summary!==undefined) return invalid();
     return { state: v.state, ...(v.requiresAccount !== undefined ? { requiresAccount: v.requiresAccount } : {}), capabilities };
   }
   const invoice = checkedBookingInvoice(v.invoice);
   if (v.state === 'paid' ? !['paid', 'partially_refunded', 'refunded'].includes(invoice.status)
     || (invoice.payment?.amountCents ?? invoice.paymentProof?.amountCents) !== invoice.totalCents : !['open', 'overdue'].includes(invoice.status)) return invalid();
   let paymentDetails: BookingInvoicePaymentDetails | undefined;
-  if (v.paymentDetails && ['ready', 'failed'].includes(v.state)) {
+  if (v.paymentDetails && ['ready', 'awaiting_payment', 'instructions_issued', 'failed'].includes(v.state)) {
     try { paymentDetails = checkedBookingInvoicePaymentDetails(v.paymentDetails, invoice); }
     catch (error) { if (!(error instanceof BookingInvoiceClientError)) throw error; /* Unavailable bank instructions do not disable verified online checkout. */ }
   }
-  return { state: v.state, invoice, ...(paymentDetails ? { paymentDetails } : {}), capabilities };
+  let summary:InvoicePaymentSummary|undefined;
+  try{summary=checkedPaymentSummary(v.summary);}catch{return invalid();}
+  return { state: v.state, invoice, ...(paymentDetails ? { paymentDetails } : {}), ...(summary?{summary}:{}), capabilities };
 }
 
 export function checkedInvoicePaymentLink(value: unknown): string {
@@ -112,7 +116,11 @@ export function createInvoicePaymentClient({ origin, identity, fetcher = fetch, 
       if (target.protocol !== 'https:' || target.username || target.password || !allowedOrigins.includes(target.origin)) invalid('INVALID_CHECKOUT_URL');
       return target.href;
     },
-    async reconcile(locator: string, signal?: AbortSignal): Promise<InvoicePaymentData> { return checkedInvoicePaymentData((await request(id(locator) + '/reconcile', { body: {}, signal })).data); },
+    async reconcile(locator: string, signal?: AbortSignal,providerReturn=false): Promise<InvoicePaymentData> { return checkedInvoicePaymentData((await request(id(locator) + '/reconcile', { body: providerReturn?{providerReturn:true}:{}, signal })).data); },
+    async instructions(locator:string,invoice:BookingInvoice,kind:'qr'|'bank',signal?:AbortSignal):Promise<InvoicePaymentData>{
+      if(!['qr','bank'].includes(kind))invalid('INVALID_REQUEST',400);
+      return checkedInvoicePaymentData((await request(id(locator)+'/instructions',{body:{kind,expectedRevision:invoice.bookingRevision},key:`invoice-instructions:${invoice.id}:${invoice.bookingRevision}:${kind}`,signal})).data);
+    },
     async download(locator: string, kind: 'invoice' | 'receipt', language: Locale): Promise<Blob> { return request(id(locator) + (kind === 'receipt' ? '/receipt' : '/pdf') + '?lang=' + encodeURIComponent(language), { document: true }); },
   };
 }

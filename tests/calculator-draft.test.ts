@@ -147,3 +147,16 @@ test('impossible stored calendar dates cannot reach date formatting in the revie
     assert.equal(readCalculatorDraft(local,session,NOW+1)!.requestedDate,'');
   }
 });
+
+test('handover and resident-only access stay in the expiring session and never become a persisted reservation',()=>{
+ const local=fixture(),session=fixture(),handover={date:'2027-01-15',time:'10:00',unknown:false,flexible:false};
+ writeCalculatorDraft({...state(),handover,residentParkingOnly:true} as any,local,session,NOW);
+ const restored=readCalculatorDraft(local,session,NOW+1)!;
+ assert.deepEqual(restored.handover,handover);assert.equal(restored.residentParkingOnly,true);
+ assert.doesNotMatch(local.getItem(CALCULATOR_DRAFT_KEY)!,/handover|residentParkingOnly|2027-01-15|slotId|startsAt/);
+ assert.equal(readCalculatorDraft(local,session,NOW+CALCULATOR_SESSION_TTL_MS)!.handover,undefined);
+ assert.equal(readCalculatorDraft(local,session,NOW+CALCULATOR_SESSION_TTL_MS)!.residentParkingOnly,undefined);
+ writeCalculatorDraft({...state(),handover:{...handover,unknown:true},residentParkingOnly:'true'} as any,local,session,NOW);
+ const unknown=readCalculatorDraft(local,session,NOW+1)!;
+ assert.deepEqual(unknown.handover,{date:'',time:'',unknown:true,flexible:true});assert.equal(unknown.residentParkingOnly,undefined);
+});

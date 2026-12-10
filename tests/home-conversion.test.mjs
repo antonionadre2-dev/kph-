@@ -1,3 +1,4 @@
+import {HANDOVER_GUARANTEE_COPY} from '../components/handover-guarantee.copy.ts';
 import {publicPolicyContent} from '../src/kai/policyContent.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -52,7 +53,13 @@ test('the first homepage action sells the calculated move-out package with the r
     assert.ok(action[2].includes(homeText(language,'Umzugsreinigung berechnen')));
     assert.ok(main.indexOf(action[0])<main.indexOf('id="sceneOpen"'));
     assert.ok(main.indexOf(action[0])<main.indexOf('class="scene-hotspot'));
-    assert.ok(main.includes(homeText(language,'Abnahmegarantie beim Pauschalpaket')));
+    const guarantee=main.match(/<p class="hero-guarantee" data-handover-guarantee="">([\s\S]*?)<\/p>/)?.[1];
+    const copy=HANDOVER_GUARANTEE_COPY[language];
+    assert.ok(guarantee?.includes(escapeMarkup(homeText(language,'Abnahmegarantie beim Pauschalpaket'))));
+    assert.ok(guarantee.includes(escapeMarkup(homeText(language,'Wird die vereinbarte Reinigung bei der offiziellen Abgabe beanstandet, reinigen wir die betroffenen Bereiche kostenlos nach.'))));
+    assert.ok(guarantee.includes('href="'+publicHref('/terms#agb-9-2',language)+'"'));
+    assert.ok(!guarantee.includes(escapeMarkup(copy.hourly)));
+    assert.ok(!guarantee.includes(escapeMarkup(copy.exclusions)));
     assert.ok(main.includes(escapeMarkup(publicPolicyContent(language).guaranteeScope)));
     assert.ok(main.includes('href="'+publicHref('/terms#agb-9',language)+'"'));
     // The guarantee/insurance marketing blocks cannot make blanket 100% claims.

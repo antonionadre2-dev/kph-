@@ -2,13 +2,14 @@ import {ACCOUNT_DELETIONS,accountUnavailable} from './dashboard-account.ts';
 import crypto from 'node:crypto';
 import type {Firestore} from 'firebase-admin/firestore';
 import {DashboardError,canonicalHash} from './dashboard-domain.ts';
+import {isTestBookingRecord} from './booking-classification.ts';
 import {ADMIN_CUSTOMER_NOTES} from './dashboard-customers.ts';
 
 export const DASHBOARD_COLLECTIONS={profiles:'kraken_dashboard_profiles',properties:'kraken_dashboard_properties',quotes:'kraken_dashboard_quotes',messages:'kraken_dashboard_messages',audit:'kraken_dashboard_audit',operations:'kraken_dashboard_operations',effects:'kraken_dashboard_effects',bookings:'kraken_bookings',mail:'kraken_booking_outbox'} as const;
 const clean=(v:any)=>JSON.parse(JSON.stringify(v));
 const PROFILE_FIELDS=['name','phone','locale','onboarding'];
 const PROPERTY_FIELDS=['id','ownerId','name','type','street','number','postalCode','city','rooms','areaM2','bathrooms','floor','elevator','fragranceFree','pets','notes','favoriteService','archived','revision','snapshotIncomplete'];
-export const CUSTOMER_BOOKING_FIELDS=['intakeSnapshot','customer.name','customer.email','customer.phone','bookingId','reference','ownerUid','selection','customer.address','customer.postalCode','customer.city','dashboard.customerDateRequest','dashboard.customerCancellation','dashboard.service','dashboard.propertySnapshot','dashboard.scopeSnapshot','dashboard.price','dashboard.confirmedPrice','dashboard.requestedStart','dashboard.proposal.start','dashboard.requiresCustomerAcceptance','dashboard.locale','dashboard.refundRequest.status','dashboard.isTest','originalQuote.totalCents','originalQuote.pricingVersion','quote.totalCents','quote.pricingVersion','payment.status','payment.amountPaidCents','payment.refundedCents','payment.transactionId','payment.totalDueCents','payment.model','payment.refunds','payment.billingMode','payment.billingPeriod','payment.paymentDueAt','payment.immediatePayment','payment.deadlineRule','checkout.status','status','scheduling','dashboardExecution.startedAt','workSettlement.finalTotalCents','confirmedAt','cancelledAt','termsVersion','termsAcceptance.acceptedAt','termsAcceptedAt','createdAt','revision','isTest','mode','language'];
+export const CUSTOMER_BOOKING_FIELDS=['intakeSnapshot','handover.at','handover.mode','handover.endsAt','includedScope','expirationReason','customer.name','customer.email','customer.phone','bookingId','reference','ownerUid','selection','customer.address','customer.postalCode','customer.city','dashboard.customerDateRequest','dashboard.customerCancellation','dashboard.service','dashboard.propertySnapshot','dashboard.scopeSnapshot','dashboard.price','dashboard.confirmedPrice','dashboard.requestedStart','dashboard.proposal.start','dashboard.requiresCustomerAcceptance','dashboard.locale','dashboard.refundRequest.status','dashboard.isTest','originalQuote.totalCents','originalQuote.pricingVersion','quote.totalCents','quote.pricingVersion','payment.status','payment.amountPaidCents','payment.refundedCents','payment.transactionId','payment.totalDueCents','payment.model','payment.refunds','payment.billingMode','payment.billingPeriod','payment.paymentDueAt','payment.immediatePayment','payment.deadlineRule','checkout.status','status','scheduling','dashboardExecution.startedAt','workSettlement.finalTotalCents','confirmedAt','cancelledAt','termsVersion','termsAcceptance.acceptedAt','termsAcceptedAt','createdAt','revision','isTest','mode','language'];
 const MESSAGE_FIELDS=['id','bookingId','author','text','createdAt','delivery','locale','mailJobId'];
 const AUDIT_FIELDS=['id','bookingId','action','createdAt','actor','actorName','isTest'];
 const MAIL_FIELDS=['id','bookingId','kind','audience','status','providerId','actorName','createdAt','preparedAt','sentAt','delivery.state','delivery.at','notification.languageSnapshot.language','notification.templateId'];
@@ -124,6 +125,12 @@ export function createDashboardStore(db:Firestore){
     if(previous){if(previous.fingerprint!==fingerprint)throw new DashboardError('IDEMPOTENCY_MISMATCH',409);return{replay:true,data:previous.result,effect:previous.effect||null,operationId};}
     const writes:any[]=[];
     const tx={get:async(name:string,id:string)=>(await native.get(collection(name).doc(id))).data()||null,
+     bookingsOnDay:async(date:string,mode:string)=>{
+      const query=collection(DASHBOARD_COLLECTIONS.bookings).where('scheduling.date','==',date).limit(251);
+      const result=await native.get(query);
+      if(result.docs.length>250)throw new DashboardError('AVAILABILITY_BOOKINGS_UNAVAILABLE',503);
+      return result.docs.map(doc=>doc.data()).filter(record=>mode==='test'?record.mode==='test':!isTestBookingRecord(record));
+     },
      set:(name:string,id:string,value:any)=>writes.push({ref:collection(name).doc(id),value:clean(value)}),
      create:(name:string,id:string,value:any)=>writes.push({ref:collection(name).doc(id),value:clean(value),create:true})};
     const result=await work(tx);

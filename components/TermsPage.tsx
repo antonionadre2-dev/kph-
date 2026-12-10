@@ -7,6 +7,7 @@ import {publicHref,routeLanguage} from '../src/routing/site-paths.ts';
 import './legal/terms-page.css';
 interface TermsPageProps{onNavigate:(page:string)=>void;}
 const GROUPS=[[1,5],[6,10],[11,17]] as const;
+const LINKED_CLAUSES = new Map([['4.1', 'agb-4-1'], ['9.2', 'agb-9-2']]);
 /** A compound-word break changes layout only, never the literal title text. */
 function readableTitle(title:string,language:string):React.ReactNode{
   const compound='Geschäftsbedingungen';
@@ -35,7 +36,7 @@ const TermsPage:React.FC<TermsPageProps>=()=>{
     return()=>observer.disconnect();
   },[]);
   useEffect(()=>{
-    const readHash=()=>{const match=/^#agb-(\d+)$/.exec(window.location.hash);if(match&&Number(match[1])>=1&&Number(match[1])<=17)setActive(Number(match[1]));};
+    const readHash=()=>{const match=/^#agb-(\d+)(?:-\d+)?$/.exec(window.location.hash);if(match&&Number(match[1])>=1&&Number(match[1])<=17)setActive(Number(match[1]));};
     readHash();window.addEventListener('hashchange',readHash);
     if(typeof IntersectionObserver==='undefined')return()=>window.removeEventListener('hashchange',readHash);
     const visible=new Map<number,number>();
@@ -46,6 +47,13 @@ const TermsPage:React.FC<TermsPageProps>=()=>{
     globalThis.document.querySelectorAll<HTMLElement>('[data-agb-number]').forEach(element=>observer.observe(element));
     return()=>{window.removeEventListener('hashchange',readHash);observer.disconnect();};
   },[locale]);
+  useEffect(() => {
+    // A lazy legal route may mount after the browser's initial fragment lookup.
+    const anchor = window.location.hash.slice(1);
+    if (![...LINKED_CLAUSES.values()].includes(anchor)) return;
+    const frame = window.requestAnimationFrame(() => pageRef.current?.querySelector(`#${anchor}`)?.scrollIntoView());
+    return () => window.cancelAnimationFrame(frame);
+  }, [locale]);
   const goToSection=(number:number,event:React.MouseEvent<HTMLAnchorElement>)=>{
     if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
     setActive(number);if(mobileContents.current)mobileContents.current.open=false;
@@ -73,7 +81,7 @@ const TermsPage:React.FC<TermsPageProps>=()=>{
       {document.translationNotice&&<aside className="kr-terms-translation-note"><p>{document.translationNotice} <a href="/terms?lang=de" onClick={event=>{if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;event.preventDefault();setLanguage('de');}}>{copy.german}</a></p></aside>}
       <nav className="kr-terms-shortcuts" aria-label={copy.quickLabel}><a href="#agb-4" onClick={event=>goToSection(4,event)}><strong><span className="kr-terms-shortcut-full">{copy.quickPayment}</span><span className="kr-terms-shortcut-short">{copy.quickMobile[0]}</span></strong><span>{copy.section(4)}</span></a><a href="#agb-7" onClick={event=>goToSection(7,event)}><strong><span className="kr-terms-shortcut-full">{copy.quickCancellation}</span><span className="kr-terms-shortcut-short">{copy.quickMobile[1]}</span></strong><span>{copy.section(7)}</span></a><a href="#agb-9" onClick={event=>goToSection(9,event)}><strong><span className="kr-terms-shortcut-full">{copy.quickGuarantee}</span><span className="kr-terms-shortcut-short">{copy.quickMobile[2]}</span></strong><span>{copy.guaranteeSection}</span></a></nav>
       <div className="kr-terms-reading-layout"><aside className="kr-terms-sidebar" aria-label={copy.contents}>{contents('kr-terms-desktop')}</aside><details className="kr-terms-mobile-contents" ref={mobileContents} data-disclosure-motion="off"><summary>{copy.mobileContents}</summary>{contents('kr-terms-mobile')}</details>
-        <article className="kr-terms-paper" aria-label={copy.documentLabel}>{document.sections.map(section=><section className="kr-terms-section" id={`agb-${section.number}`} data-agb-number={section.number} key={section.number} aria-labelledby={`agb-title-${section.number}`}><h2 id={`agb-title-${section.number}`} tabIndex={-1}>{section.title}</h2>{section.blocks.map((block,index)=>block.type==='paragraph'?<p key={index}>{block.text}</p>:<ul key={index}>{block.items.map((item,itemIndex)=><li key={itemIndex}>{item}</li>)}</ul>)}</section>)}<footer className="kr-terms-contact"><p>{document.contact}</p><p className="kr-terms-print-date">{document.dateLabel}</p></footer></article>
+        <article className="kr-terms-paper" aria-label={copy.documentLabel}>{document.sections.map(section=><section className="kr-terms-section" id={`agb-${section.number}`} data-agb-number={section.number} key={section.number} aria-labelledby={`agb-title-${section.number}`}><h2 id={`agb-title-${section.number}`} tabIndex={-1}>{section.title}</h2>{section.blocks.map((block,index)=>block.type==='paragraph'?<p id={LINKED_CLAUSES.get(block.text.split(' ',1)[0])} key={index}>{block.text}</p>:<ul key={index}>{block.items.map((item,itemIndex)=><li key={itemIndex}>{item}</li>)}</ul>)}</section>)}<footer className="kr-terms-contact"><p>{document.contact}</p><p className="kr-terms-print-date">{document.dateLabel}</p></footer></article>
       </div>
     </div>
   </main>;

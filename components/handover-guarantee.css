@@ -1,0 +1,62 @@
+.kr-handover-guarantee {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 68ch;
+  margin: 16px 0 0;
+  padding: 13px 15px;
+  border: 1px solid #c4ded5;
+  border-radius: 12px;
+  background: #f0fbf6;
+  color: #16354b;
+  text-align: start;
+}
+
+.kr-handover-guarantee[data-handover-guarantee] > p {
+  margin: 0;
+  color: inherit;
+  font-size: max(14px, .875rem);
+  line-height: 1.43;
+}
+
+.kr-handover-guarantee[data-handover-guarantee] > .kr-guarantee-title {
+  margin: 0;
+  color: inherit;
+  font-size: max(15px, .9375rem);
+  line-height: 1.43;
+  font-weight: 800;
+  letter-spacing: normal;
+}
+
+.kr-handover-guarantee[data-handover-guarantee] > .kr-guarantee-remedy {
+  margin-top: 4px;
+  font-size: max(16px, 1rem);
+}
+
+.kr-handover-guarantee[data-handover-guarantee] a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  max-width: 100%;
+  color: #075443;
+  font-size: max(14px, .875rem);
+  font-weight: 750;
+  line-height: 1.35;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.kr-handover-guarantee a:focus-visible {
+  outline: 2px solid #075443;
+  outline-offset: 3px;
+}
+
+.kr-handover-guarantee[data-handover-guarantee] > .kr-guarantee-exclusions {
+  margin-top: 6px;
+}
+
+@media (max-width: 760px) {
+  .kr-handover-guarantee {
+    margin-top: 10px;
+    padding: 11px 12px;
+  }
+}

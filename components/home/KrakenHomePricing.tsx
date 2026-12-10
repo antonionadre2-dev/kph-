@@ -5,6 +5,7 @@ import KrakenServiceIcon, { serviceIconNames } from '../KrakenServiceIcon';
 import { normalizeHomeLanguage } from './homeTranslations';
 import { publicHref } from '../../src/routing/site-paths';
 import './kraken-home-pricing.css';
+import { HANDOVER_GUARANTEE_COPY } from '../handover-guarantee.copy';
 import {
   HOME_PRICING_COPY,
 } from './home-pricing.copy';
@@ -70,7 +71,7 @@ export function KrakenHomePricing({ language, id = 'home-prices' }: { language: 
                 <span className="kh-from">{copy.from}</span>
                 <p className="kh-amount"><span>{amount(card.priceCents)}</span><small>CHF{card.unit === 'hour' ? '/h' : ''}</small></p>
                 <p className="kh-basis">{interpolate(text.basis, values)}</p>
-                <p className="kh-minimum"><strong>{interpolate(text.highlightTitle, values)}</strong><span>{interpolate(text.highlightDetail, values)}</span></p>
+                <p className="kh-minimum"><strong>{interpolate(text.highlightTitle, values)}</strong><span>{interpolate(text.highlightDetail, values)}</span>{card.service === 'end' && <span>{HANDOVER_GUARANTEE_COPY[locale].short}</span>}</p>
                 <details className="kh-description" data-compact-disclosure><summary>{DETAIL_LABELS[locale]}</summary><p className="kh-copy">{text.important ? <><strong>{interpolate(text.important, values)}</strong>{' '}</> : null}{interpolate(text.description, values)}</p></details>
                 <a className="kh-action" href={publicHref(`/quote?service=${card.service}`, locale)} aria-label={interpolate(copy.calculateAria, { service: text.title })}>
                   <span>{copy.calculate}</span><ArrowRight size={18} strokeWidth={1.8} aria-hidden="true" />

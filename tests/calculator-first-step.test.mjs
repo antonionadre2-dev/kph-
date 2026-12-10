@@ -7,7 +7,9 @@ import { fileURLToPath } from 'node:url';
 import { bookingLineLabel, bookingText } from '../src/booking/uiCopy.ts';
 import { frictionText } from '../src/booking/calculatorFriction.ts';
 import { writeCalculatorDraft } from '../src/booking/calculatorDraft.ts';
-import { calculatePrice, defaultSelection } from '../src/booking/pricing.ts';
+import { calculatePrice, defaultSelection, pricingConfig } from '../src/booking/pricing.ts';
+import { getPublicPriceOffers } from '../src/booking/publicPricing.ts';
+import { endOfTenancyOfferText } from '../src/booking/endOfTenancyOfferCopy.ts';
 import { pricingUiText } from '../src/booking/pricingUiCopy.ts';
 import { publicHref } from '../src/routing/site-paths.ts';
 import { accessRecoveryText } from '../src/booking/accessRecoveryCopy.ts';
@@ -29,6 +31,7 @@ function render(language, service, draft, fragment='') {
   globalThis.window = { location: { search, href: 'https://krakenpfm.ch'+publicHref('/quote',language)+search+fragment }, localStorage:local,sessionStorage:session };
   try { return mod.exports.render(language); } finally { if (previous) globalThis.window = previous; else delete globalThis.window; }
 }
+const eligibleAddress={postalCode:'8203',city:'Schaffhausen'};
 const escaped = text => text.replaceAll('&', '&amp;').replaceAll("'", '&#x27;');
 test('end-of-tenancy is the first service and is selected by default or the existing end CTA alias', () => {
   for (const language of ['de', 'en', 'es', 'fr', 'it', 'pt']) for (const service of [undefined, 'end', 'end-of-tenancy']) {
@@ -43,6 +46,13 @@ test('end-of-tenancy is the first service and is selected by default or the exis
     assert.ok(html.includes(escaped(frictionText(language, 'secondary'))));
     assert.doesNotMatch(html, /kr-calc-save-progress|type="submit"[^>]*>[^<]*Payrexx|TWINT|Visa|Mastercard/);
     assert.match(html, /wa\.me\/41774505705/);
+    for (const field of ['rooms','areaM2']) assert.match(html.match(new RegExp('<input[^>]*id="kr-calc-'+field+'"[^>]*>'))?.[0], /value=""/);
+    assert.match(html, /class="kr-calc-end-reference"/);
+    assert.doesNotMatch(html, /kr-calc-payment-overview|class="kr-calc-total"/);
+    const reference=getPublicPriceOffers().find(offer=>offer.service==='end');
+    const money=cents=>new Intl.NumberFormat(language==='de'?'de-CH':language,{style:'currency',currency:'CHF',minimumFractionDigits:2}).format(cents/100);
+    assert.ok(html.includes(escaped(money(reference.minimumCents))));
+    assert.ok(!html.includes(escaped(money(calculatePrice(defaultSelection('endOfTenancy')).totalCents))));
   }
 });
 
@@ -116,7 +126,7 @@ test('hourly cleaning shows an unchanged estimate and full prepayment without pr
     {service:'construction',selected:{...defaultSelection('construction'),mode:'hourly',hours:5},amount:2880},
   ];
   for(const {service,selected,amount} of cases)for(const language of ['de','en','es','fr','it','pt']){
-    const html=render(language,service,{choice:selected.service,selection:selected,wizardStep:0});
+    const html=render(language,service,{choice:selected.service,selection:selected,wizardStep:0,customer:eligibleAddress});
     const quote=calculatePrice(selected);
     assert.equal(quote.priceType,'estimate');
     assert.equal(quote.minimumChargeCents,Math.round(amount/0.15));assert.equal('depositBasisCents' in quote,false);
@@ -162,7 +172,7 @@ test('end-of-tenancy extra area is a separate capped line and deep cleaning keep
   const quote=calculatePrice(selected),surcharge=quote.lines.find(line=>line.id==='eot-extra-area');
   assert.equal(quote.totalCents,56000);assert.equal(surcharge?.totalCents,11000);assert.equal(surcharge?.params?.capped,true);
   for(const language of ['de','en','es','fr','it','pt']){
-    const html=render(language,'end',{choice:'endOfTenancy',selection:selected,wizardStep:0});
+    const html=render(language,'end',{choice:'endOfTenancy',selection:selected,wizardStep:0,customer:eligibleAddress});
     assert.ok(html.includes(escaped(bookingLineLabel(language,surcharge))));
     assert.ok(html.includes(escaped(pricingUiText(language,'eotAreaRule',{area:50,rate:new Intl.NumberFormat(language==='de'?'de-CH':language,{style:'currency',currency:'CHF',minimumFractionDigits:2}).format(6),max:20}))));
     const deep=render(language,'deep');
@@ -189,17 +199,48 @@ test('a recurring cleaning quote is explicitly per visit until Kraken confirms t
  }
 });
 
-test('review exposes room/area/bathroom quantities, expanded extras and only nonempty customer notes in six languages',()=>{
+test('review exposes room/area/bathroom quantities, a collapsed price breakdown and only nonempty customer notes in six languages',()=>{
  const draft={choice:'endOfTenancy',selection:{...defaultSelection('endOfTenancy'),guestWcs:1,slatBlinds:2},wizardStep:2,customer:{name:'TEST QA',email:'test@example.invalid',phone:'+41790000000',address:'Testweg 1',postalCode:'8004',city:'- Zürich'},requestedDate:new Date(Date.now()+7*86400000).toISOString().slice(0,10),requestedTime:'10:15',notes:'TEST customer note\nSecond line'};
  for(const language of ['de','en','es','fr','it','pt']){
   const html=render(language,'end',draft);
   assert.match(html,/class="kr-calc-review-facts"/);
   for(const label of ['rooms','area','bathrooms'])assert.ok(html.includes(`<dt>${escaped(bookingText(language,label))}</dt>`));
-  assert.match(html,/65 m²/);assert.match(html,/<details class="kr-calc-review-price-lines" open=""/);
+  assert.match(html,/65 m²/);assert.match(html,/<details class="kr-calc-review-price-lines">/);
   assert.ok(!html.includes(`<dt>${escaped(bookingText(language,'hours'))}</dt>`),'An unused hourly default must not become a promised duration for a fixed package');
   assert.match(html,/class="kr-calc-review-customer-note"/);assert.match(html,/TEST customer note\nSecond line/);
   assert.match(html,/8004 Zürich/);assert.doesNotMatch(html,/8004 - Zürich/);
   assert.ok(html.indexOf('class="kr-calc-access-tools"')>html.indexOf('</form>'),'Recovery belongs after the calculator');
   const empty=render(language,'end',{...draft,notes:'   '});assert.doesNotMatch(empty,/class="kr-calc-review-customer-note"/);
+ }
+});
+
+test('end-of-tenancy fields expose the official unit rates and subtotals read from the active quote',()=>{
+ const selection={...defaultSelection('endOfTenancy'),rooms:1.5,areaM2:50,slatBlinds:6,bathrooms:2};
+ const quote=calculatePrice(selection);
+ for(const language of ['de','en','es','fr','it','pt']){
+  const money=cents=>new Intl.NumberFormat(language==='de'?'de-CH':language,{style:'currency',currency:'CHF',minimumFractionDigits:2}).format(cents/100);
+  const blank=render(language,'end');
+  const html=render(language,'end',{choice:'endOfTenancy',selection,wizardStep:0,customer:eligibleAddress});
+  const blindRate=endOfTenancyOfferText(language,'slatBlinds',{price:money(pricingConfig.endOfTenancy.extras.slatBlindsCents)});
+  assert.ok(blank.includes(escaped(blindRate)));assert.ok(html.includes(escaped(blindRate)));
+  const slatLine=quote.lines.find(line=>line.id==='eot-slat-blinds');
+  assert.equal(slatLine.totalCents,6*pricingConfig.endOfTenancy.extras.slatBlindsCents);
+  for(const line of [slatLine,quote.lines.find(line=>line.id==='eot-bathroom')]){
+   const subtotal=endOfTenancyOfferText(language,'lineAmount',{price:money(line.totalCents)});
+   assert.ok(html.includes(escaped(subtotal)));
+  }
+  assert.match(html,/<details class="kr-calc-blind-help">/);
+ }
+});
+
+test('an outside-area postcode presents contact and an unpriced house leads to a personal quote',()=>{
+ const selection={...defaultSelection('endOfTenancy'),rooms:3.5,areaM2:95,bathrooms:2};
+ for(const language of ['de','en','es','fr','it','pt']){
+  const outside=render(language,'end',{choice:'endOfTenancy',selection,wizardStep:0,customer:{postalCode:'3011',city:'Bern'}});
+  assert.doesNotMatch(outside,/class="kr-calc-total"|kr-calc-end-reference|id="kr-calc-rooms"/);
+  assert.ok(outside.includes(`href="${publicHref('/kontakt',language)}"`));
+  const house=render(language,'end',{choice:'endOfTenancy',selection:{...selection,propertyType:'house'},wizardStep:0,customer:eligibleAddress});
+  assert.ok(house.includes(escaped(bookingText(language,'notice.house_visit_required'))));
+  assert.doesNotMatch(house,/class="kr-calc-total"|kr-calc-end-reference|kr-calc-payment-overview/);
  }
 });

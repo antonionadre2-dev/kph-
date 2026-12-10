@@ -90,11 +90,11 @@ test('far-future reminders wait durably then hand off inside the existing72h pro
  assert.equal(f.calls.find(c=>c.kind==='schedule').at,new Date(reminder.dueAt).toISOString());
 });
 
-test('a reminder exactly at confirmation is sent immediately once; a genuinely past reminder is not invented',async()=>{
+test('reminders at or before confirmation are omitted in favour of the initial payment request',async()=>{
  const f=fixture();f.setTime(Date.parse('2026-12-13T00:00:00+01:00'));const b=await f.create('2026-12-15','12:00');await f.confirm(b);
- assert.equal(f.reminder().dueAt,Date.parse('2026-12-13T00:00:00+01:00'));assert.equal(f.reminder().status,'sent');
- await f.service.schedulePaymentReminders(b.bookingId);await f.service.runDue({jobId:f.reminder().id});
- assert.equal(f.calls.filter(c=>c.kind==='send').length,1);assert.equal(f.calls.filter(c=>c.kind==='schedule').length,0);
+ assert.equal(f.reminder(),undefined);
+ await f.service.schedulePaymentReminders(b.bookingId);
+ assert.equal(f.calls.filter(c=>c.kind==='send'||c.kind==='schedule').length,0);
  const past=fixture();past.setTime(Date.parse('2026-12-14T06:00:00+01:00'));const other=await past.create('2026-12-15','12:00');await past.confirm(other);
  assert.equal(past.reminder(),undefined);assert.equal(past.calls.filter(c=>c.kind==='send'||c.kind==='schedule').length,0);
 });

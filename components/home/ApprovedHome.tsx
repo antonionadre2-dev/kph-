@@ -9,13 +9,11 @@ import KrakenHomePricing from './KrakenHomePricing';
 import { publicEndRoomScope } from '../../src/booking/publicPricingCopy';
 import FeaturedMoveoutOffer from './FeaturedMoveoutOffer';
 import CustomerReviews from './CustomerReviews';
-import BeforeAfterComparison from './BeforeAfterComparison';
-import { beforeAfterCases } from '../../src/home/before-after';
 import { publicHref } from '../../src/routing/site-paths';
 import { mediaAsset } from '../../src/media/images';
 import { HERO_DAY, HERO_NIGHT, HERO_DESKTOP_MEDIA, HERO_MOBILE_MEDIA, HERO_EMPTY_SOURCE, heroImage } from '../../src/home/hero-media';
 import { initialSceneCalendar } from '../../src/home/scene-calendar';
-import { publicPolicyContent } from '../../src/kai/policyContent';
+import OwnerExperience from './OwnerExperience';
 import { getBusinessProfileCopy } from '../../src/content/business-profile';
 import { getHomeFaqs } from '../../src/kai/facts';
 import { initDeferredHomeMedia } from './deferred-media';
@@ -31,6 +29,7 @@ import './home-language.css';
 import './device-fixes.css';
 import './design-system.css';
 import './conversion-home.css';
+import './before-after.css';
 import HomeAccountShowcase from './HomeAccountShowcase';
 import {useOptionalAuth} from '../Auth';
 import './audit-mobile-home.css';
@@ -42,7 +41,6 @@ function ApprovedHome({ onNavigate }: { onNavigate: (page: string) => void }) {
   const { language } = useTranslation();
   const accountSession=useOptionalAuth();
   const homeLanguage = normalizeHomeLanguage(language);
-  const policy = publicPolicyContent(homeLanguage);
   const previewCopy = servicePreviewLabels(homeLanguage);
   const t = (source: string, params?: Record<string, string | number>) => whyTranslations[homeLanguage]?.[source] ?? homeText(homeLanguage, source, params);
   const translationRef = useRef(t);
@@ -127,7 +125,12 @@ function ApprovedHome({ onNavigate }: { onNavigate: (page: string) => void }) {
           <p className="hero-description">{t("Für Ihr Zuhause in Schaffhausen, Winterthur und Zürich.")}</p>
           <FeaturedMoveoutOffer language={homeLanguage} />
           <a className="button button-navy hero-primary-action kr-button kr-button--primary" href={serviceHref('end')} data-service="end" data-calculator="">{t('Umzugsreinigung berechnen')}</a>
-          <p className="hero-guarantee"><strong>{t('Abnahmegarantie beim Pauschalpaket')}</strong><span>{policy.guaranteeScope}{' '}<a href={publicHref('/terms#agb-9', language)}>{t('AGB ansehen')}</a></span></p>
+          <p className="hero-guarantee" data-handover-guarantee="">
+            <strong>{t('Abnahmegarantie beim Pauschalpaket')}</strong>
+            <span>{t('Wird die vereinbarte Reinigung bei der offiziellen Abgabe beanstandet, reinigen wir die betroffenen Bereiche kostenlos nach.')}</span>
+            <a href={publicHref('/terms#agb-9-2', language)}>{t('AGB ansehen')}</a>
+          </p>
+          <OwnerExperience language={language} />
           <a className="hero-service-details kr-button kr-button--quiet" href={publicHref('/umzugsreinigung/zuerich', language)}>{t('Umzugsreinigung in Zürich entdecken')}</a>
           <div className="hero-scene-controls">
           <button className="scene-open" id="sceneOpen" type="button" aria-haspopup="dialog" aria-controls="sceneDialog">
@@ -250,7 +253,6 @@ function ApprovedHome({ onNavigate }: { onNavigate: (page: string) => void }) {
 
     <CustomerReviews language={homeLanguage} />
     <TrustEvidenceSection language={homeLanguage}/>
-    <BeforeAfterComparison cases={beforeAfterCases} language={homeLanguage} />
 
     <section className="faq-section section container" aria-labelledby="faq-title"><div className="faq-intro"><p className="eyebrow">{t("Gut zu wissen")}</p><h2 id="faq-title">{t("Fragen zu Reinigung und kleinen Umzügen")}</h2><p>{t("Wir sind auch persönlich für Sie da.")}</p><a href="mailto:kai@krakenpfm.ch" className="text-link">kai@krakenpfm.ch</a></div><details className="faq-group" data-compact-disclosure><summary>{t('Fragen und Antworten')}</summary><div className="faq-list">
       {getHomeFaqs(homeLanguage).map(faq => <details key={faq.question}><summary>{faq.question}<svg className="icon" aria-hidden="true"><use href="#i-plus"></use></svg></summary><p>{faq.answer}{faq.termsSection && <>{' '}<a href={publicHref(`/terms#agb-${faq.termsSection}`,homeLanguage)}>{t("AGB ansehen")}</a></>}{faq.calculator && <>{' '}<a href={quoteHref} data-calculator="">{t("Offerte berechnen")}</a></>}</p></details>)}

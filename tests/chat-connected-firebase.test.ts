@@ -144,11 +144,31 @@ test('all legacy dashboard APIs are TEST-allowlisted before delegation and old o
   activeClaims={...claims,admin:true};activeUser=fresh;
   const aliasAdmin=response();await handlers.middleware(request('/api/kraken-dashboard/invoices'),aliasAdmin as any,next);assert.equal(aliasAdmin.statusCode,403);assert.equal(delegations,1);
   const anonymous=response();await handlers.middleware(request('/api/kraken-dashboard/profile','PATCH',false),anonymous as any,next);assert.equal(anonymous.statusCode,401);
-  for(const[path,method]of[['/api/booking/operator/bookings','GET'],['/api/booking/create','POST'],['/api/customer/access','POST'],['/api/recovery/capture','POST'],['/api/bookings/activity','GET']]){
+  for(const[path,method]of[['/api/booking/operator/bookings','GET'],['/api/booking/create','POST'],['/api/booking/requests','POST'],['/api/customer/access','POST'],['/api/recovery/capture','POST'],['/api/bookings/activity','GET']]){
     const blocked=response();await handlers.middleware(request(path,method),blocked as any,next);assert.equal(blocked.statusCode,403);assert.equal(blocked.body.error.code,'CHAT_TEST_CHAT_ONLY');
   }
   await handlers.middleware(request('/api/booking/config'),response()as any,next);
   await handlers.middleware(request('/api/kraken-dashboard/access/config'),response()as any,next);assert.equal(delegations,3);
+});
+test('only the connected preview with a verified booking mail policy can open the exact booking routes',async()=>{
+  const env={...serverEnv(),KRAKEN_BOOKING_TEST_EMAIL_ENABLED:'true'};
+  const request=(path:string,method:string)=>({path,method,get:()=>''}) as any;
+  const response=()=>({statusCode:200,set(){return this;},status(value:number){this.statusCode=value;return this;},json(){return this;}});
+  for(const bookingTestEmail of [undefined,{allowsRecipient:()=>true}]){
+    let delegations=0;
+    const handler=createConnectedChatTestHandlers({env,getBookingRuntime:async()=>({mode:'test',bookingTestEmail})});
+    for(const [path,method] of [['/api/booking/requests','POST'],['/api/booking/requests/test-reference','GET']]){
+      const result=response();
+      await handler.middleware(request(path,method),result as any,()=>{delegations++;});
+      assert.equal(result.statusCode,bookingTestEmail?200:403);
+    }
+    for(const [path,method] of [['/api/booking/requests/test-reference/checkout','POST'],['/api/booking/requests/test-reference','DELETE'],['/api/recovery/capture','POST']]){
+      const result=response();
+      await handler.middleware(request(path,method),result as any,()=>{delegations++;});
+      assert.equal(result.statusCode,403);
+    }
+    assert.equal(delegations,bookingTestEmail?2:0);
+  }
 });
 test('capture validates the existing signed expiry without accepting tamper or cross-secret cookies',()=>{
   const now=Date.parse('2026-12-03T12:00:00Z'),nonce='a'.repeat(32),value=nonce+'.'+(now+3600000),signature=crypto.createHmac('sha256',secret).update(value).digest('base64url'),request={get:()=>`kraken_capture=${value}.${signature}`};

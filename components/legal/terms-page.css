@@ -48,6 +48,7 @@
 .kr-terms-results small{display:block;font-size:12px;line-height:1.65;color:#567187}
 .kr-terms-mobile-contents{display:none}
 .kr-terms-paper{background:#fff;border:1px solid var(--terms-line);border-radius:22px;box-shadow:0 8px 30px #062d5205;padding:40px 46px;min-width:0}
+.kr-terms-section :is(#agb-4-1,#agb-9-2){scroll-margin-top:calc(var(--terms-header-height,166px) + 28px)}
 .kr-terms-section{scroll-margin-top:calc(var(--terms-header-height,166px) + 28px);padding-bottom:27px;margin:0 auto 28px;max-width:73ch;border-bottom:1px solid #e6edf3}
 .kr-terms-section h2{font-size:19px;line-height:1.5;letter-spacing:-.015em;font-weight:800;color:var(--terms-navy);margin:0 0 18px;overflow-wrap:anywhere;text-transform:none}
 .kr-terms-section p,.kr-terms-section li{font-size:16px;line-height:1.85;color:var(--terms-ink)}

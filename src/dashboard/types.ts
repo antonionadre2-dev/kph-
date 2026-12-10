@@ -56,6 +56,12 @@ export interface Booking {
   immediatePayment?: boolean;
   paymentDeadlineRule?: string;
   intakeSnapshot?: BookingIntakeSnapshot;
+  handover?: { at: string | null; mode: 'selected' | 'flexible'; endsAt?: string };
+  includedScope?: { version: string; language: Locale; items: string[]; standardWindow: string };
+  paymentExpired?: boolean;
+  capacityNeedsRelease?: boolean;
+  residentParkingOnly?: boolean;
+  capacityExpiryReview?: 'wait_for_reminder' | 'needs_payment_review';
   customerDateRequest?: { requestedStart: string; note: string; createdAt: string; status: 'requested' };
   customerCancellation?: CustomerCancellationQuote;
   /** Staff-only server projection. Archiving does not rewrite the commercial status. */
@@ -98,7 +104,7 @@ export interface DashboardData {
   adminCustomers?: AdminCustomerGroup[];
   contactEnquiries?: ContactEnquiry[];
   onboarding?: DashboardOnboarding;
-  capabilities?: { allowedCheckoutOrigins: string[]; emailReady?: boolean; paymentReady?: boolean; onlineCheckoutOffered?: boolean; paymentBrands?: {id:string;label:string}[]; invoicePaymentPage?: boolean; messages?: boolean; emailReplies?: boolean; payments?: boolean; refunds?: boolean; invoices?: boolean };
+  capabilities?: { allowedCheckoutOrigins: string[]; emailReady?: boolean; paymentReady?: boolean; onlineCheckoutOffered?: boolean; paymentBrands?: {id:string;label:string}[]; invoicePaymentPage?: boolean; messages?: boolean; emailReplies?: boolean; payments?: boolean; refunds?: boolean; invoices?: boolean; availability?: boolean };
 }
 export interface QuoteInput { propertyId: string; service: ServiceId; scope: Scope; locale: Locale }
 export interface Quote {
@@ -112,12 +118,13 @@ export type AdminAction =
   | { type: 'archive' }
   | { type: 'unarchive' }
   | { type: 'complete_fixed'; servicePerformedConfirmed: true; note?: string }
-  | { type: 'confirm'; confirmedStart: string; totalCents: number; billingPeriod?: { start: string; end: string; visits: number } }
+  | { type: 'confirm'; confirmedStart: string; totalCents: number; agreedHandover?: {date:string;time:string;confirmed:true}; billingPeriod?: { start: string; end: string; visits: number } }
   | { type: 'propose_date'; proposedStart: string; message: string }
   | { type: 'cancel'; reason: string }
   | { type: 'start' }
   | { type: 'complete'; actualHours: number; note: string }
   | { type: 'request_refund'; amountCents: number; reason: string }
+  | { type: 'release_capacity' }
   | { type: 'resend_payment_link' }
   | { type: 'retry_message'; messageId: string };
 export interface Checkout { url: string | null; isTest: boolean; message: string }

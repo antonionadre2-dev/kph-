@@ -24,6 +24,7 @@ test('owner notice contains original request facts, nulls, locale and authentica
  for(const locale of ['es','de'] as const){
   const envelope=ownerRequestEnvelope(record,job,{...policy,locale},'https://kraken.example','sender@example.test');
   assert.equal(envelope.to,'owner@example.test');assert.equal(envelope.language,locale);assert.match(envelope.html,/<meta charset="utf-8">/);
+  assert.match(envelope.html, /<img src="https:\/\/krakenpfm\.ch\/kraken-emails\/assets\/kraken-logo\.png"/);
   assert.match(envelope.text,/TEST-KD-10001/);assert.match(envelope.text,locale==='es'?/2,5/:/2.5/);assert.match(envelope.text,/65 m²/);assert.match(envelope.text,/FR/);
   assert.match(envelope.text,locale==='es'?/No indicado/:/Nicht angegeben/);
   assert.match(envelope.text,new RegExp(`/${locale}/admin\\?tab=orders&bookingId=test-new-request`));
@@ -46,10 +47,10 @@ test('private thumbnail transport is owner-only, bounded and cannot be enabled b
  const message=ownerRequestEnvelope(record,job,policy,'https://kraken.example','sender@example.test');
  const jpeg=await sharp({create:{width:100,height:100,channels:3,background:'#a1f1d0'}}).jpeg().toBuffer();
  const file={filename:`kraken-${photoId}.jpg`,contentId:'kraken-booking-'+photoId,content:jpeg};
- const transported:any[]=[];const send=createResendEmailAdapter('synthetic-key',async(_url,options)=>{transported.push(JSON.parse(String(options?.body)));return new Response(JSON.stringify({id:'synthetic-accepted'}),{status:200});});
+ const transported:any[]=[];const send=createResendEmailAdapter('synthetic-key',async(_url,options)=>{transported.push(JSON.parse(String(options?.body)));return new Response(JSON.stringify({id:'synthetic-accepted'}),{status:200});},()=>now,'Kraken PFM TEST <fixture@krakenpfm.ch>');
  await assert.rejects(()=>send(message),/OWNER_EMAIL_IMAGES_NOT_HYDRATED/);
  await send(attachOwnerRequestImages(message,[file]));
- assert.equal(transported.length,1);assert.equal(transported[0].to[0],policy.recipient);assert.equal(transported[0].attachments[0].content_id,file.contentId);
+ assert.equal(transported.length,1);assert.equal(transported[0].from,'Kraken PFM TEST <fixture@krakenpfm.ch>');assert.equal(transported[0].to[0],policy.recipient);assert.equal(transported[0].attachments[0].content_id,file.contentId);
  assert.equal(Buffer.from(transported[0].attachments[0].content,'base64').equals(jpeg),true);
  assert.match(transported[0].html,new RegExp('cid:'+file.contentId));
  await assert.rejects(()=>send(JSON.parse(JSON.stringify(attachOwnerRequestImages(message,[file])))),/OWNER_EMAIL_IMAGES_NOT_HYDRATED/);

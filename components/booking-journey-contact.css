@@ -1,0 +1,10 @@
+.booking-journey-contact { margin-block: 1.25rem; color: #062c50; }
+.booking-journey-contact h3 { margin: 0 0 .5rem; font-size: 1rem; }
+.booking-journey-contact p { margin: .5rem 0; }
+.booking-journey-contact__actions { display: flex; flex-wrap: wrap; gap: .65rem; }
+.booking-journey-contact__actions > a,
+.booking-journey-contact__actions > button { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 44px; padding: .65rem .9rem; border: 1px solid #9bb6c7; border-radius: .65rem; background: #fff; color: inherit; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+.booking-journey-contact__actions > :focus-visible { outline: 3px solid #16835e; outline-offset: 3px; }
+.booking-journey-contact__note { color: #476176; font-size: .875rem; }
+@media (max-width: 399px) { .booking-journey-contact__actions > a,
+  .booking-journey-contact__actions > button { width: 100%; } }

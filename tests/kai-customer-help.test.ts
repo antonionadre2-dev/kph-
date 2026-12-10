@@ -65,6 +65,22 @@ test('chat links are actionable only for approved public destinations, retaining
     assert.doesNotMatch(renderToStaticMarkup(React.createElement(KaiMessageText,{text})),/<a\b/);
   }
 });
-test('unprovided Google reviews, real photos and insurance publish no placeholder or rating markup',()=>{
-  for(const language of Object.keys(cases))assert.equal(renderToStaticMarkup(React.createElement(TrustEvidenceSection,{language})), '');
+test('the checked Google Maps profile links to its original reviews and photo gallery in all languages',()=>{
+  const labels={
+    de:'4 Bewertungen',en:'4 reviews',es:'4 reseñas',pt:'4 avaliações',it:'4 recensioni',fr:'4 avis',
+  };
+  for(const [language,reviewCount] of Object.entries(labels)){
+    const html=renderToStaticMarkup(React.createElement(TrustEvidenceSection,{language}));
+    assert.match(html, /<strong>5[.,]0 \/ 5<\/strong>/);
+    assert.ok(html.includes(reviewCount));
+    assert.match(html, /<time dateTime="2026-12-09">/i);
+    assert.match(html, /https:\/\/www\.google\.com\/maps\/place\/Kraken\+Properties\+and\+Facilities\+Management\/.+0x2078d91beb79b46a.+!9m1!1b1/);
+    assert.match(html, /rel="noopener noreferrer"/);
+    assert.doesNotMatch(html, /AggregateRating|ratingValue|<iframe\b|<script\b/);
+    const images = html.match(/<img\b[^>]*>/g) ?? [];
+    assert.equal(images.length, 6);
+    assert.ok(images.every(image => image.includes('/home-approved/real-work/') && image.includes('loading="lazy"')));
+    assert.match(html, /type="range"[^>]*aria-valuetext="50%/);
+    assert.match(html, /<video\b[^>]*moving-cargo\.mp4[^>]*preload="none"[^>]*controls/);
+  }
 });

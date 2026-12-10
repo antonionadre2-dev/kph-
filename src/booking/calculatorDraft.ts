@@ -1,4 +1,5 @@
 import { defaultSelection, type BookingSelection } from './pricing.ts';
+import {readHandoverDraft,type HandoverDraft} from './handoverUi';
 import type { StorageLike } from './privateStorage.ts';
 
 export const CALCULATOR_DRAFT_KEY = 'kraken.calculator.anonymous.v1';
@@ -10,7 +11,7 @@ export type CalculatorChoice = BookingSelection['service'] | 'deep';
 export interface CalculatorDraftCustomer { name: string; email: string; phone: string; address: string; postalCode: string; city: string }
 export interface CalculatorDraftState {
   choice: CalculatorChoice; selection: BookingSelection; wizardStep: 0 | 1 | 2;
-  customer?: CalculatorDraftCustomer; requestedDate?: string; requestedTime?: string; notes?: string;
+  handover?: HandoverDraft; residentParkingOnly?:boolean; customer?: CalculatorDraftCustomer; requestedDate?: string; requestedTime?: string; notes?: string;
 }
 export interface CalculatorSubmission { hash: string; key: string }
 const enums: Record<string, string[]> = { frequency: ['weekly','fortnightly','monthly','once'], mode: ['fixed','hourly','area'], propertyType: ['apartment','house'], level: ['light','full'], cleaningKind: ['regular','deep'] };
@@ -97,6 +98,8 @@ function personal(value: unknown) {
     customer: { name: text(customer.name,120), email: text(customer.email,254), phone: text(customer.phone,40), address: text(customer.address,200), postalCode: typeof customer.postalCode === 'string' && /^\d{0,4}$/.test(customer.postalCode) ? customer.postalCode : '', city: text(customer.city,100) },
     requestedDate: Number.isFinite(instant) && new Date(instant).toISOString().slice(0,10) === date ? date : '',
     requestedTime: typeof input.requestedTime === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(input.requestedTime) ? input.requestedTime : '09:00',
+    ...(readHandoverDraft(input.handover)?{handover:readHandoverDraft(input.handover)}:{}),
+    ...(typeof input.residentParkingOnly==='boolean'?{residentParkingOnly:input.residentParkingOnly}:{}),
     notes: text(input.notes,4000), movingDetails: text(input.movingDetails,3000),
   };
 }

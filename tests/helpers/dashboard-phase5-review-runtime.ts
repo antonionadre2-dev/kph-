@@ -11,8 +11,8 @@ export const phase5ReviewToken=phase4ReviewToken;
 export type Phase5ReviewRole=Phase4ReviewRole;
 const clone=<T>(value:T):T=>structuredClone(value);
 const messageId=(n:number)=>'m_'+String(n).padStart(12,'0');
-export async function createPhase5ReviewRuntime(origin:string){
- const base=await createPhase4ReviewRuntime(origin),values=base.memory.values,main=PHASE5_REVIEW_IDENTITIES.customer.uid,second=PHASE5_REVIEW_IDENTITIES.daniel.uid;
+export async function createPhase5ReviewRuntime(origin:string,options?:Parameters<typeof createPhase4ReviewRuntime>[1]){
+ const base=await createPhase4ReviewRuntime(origin,options),values=base.memory.values,main=PHASE5_REVIEW_IDENTITIES.customer.uid,second=PHASE5_REVIEW_IDENTITIES.daniel.uid;
  const seed=(collection:string,id:string,row:any)=>values.set(collection+'/'+id,clone(row));
  const rows=(collection:string)=>[...values].filter(([key])=>key.startsWith(collection+'/')&&!key.slice(collection.length+1).includes('/')).map(([,row])=>clone(row));
  const registered:Array<{uid:string;email:string;emailVerified:boolean;displayName:string;disabled:boolean;customClaims:{admin:boolean};providerData:{providerId:string}[]}>=Object.values(PHASE5_REVIEW_IDENTITIES).map(person=>({uid:person.uid,email:person.email,emailVerified:true,displayName:person.name,disabled:false,customClaims:{admin:person.admin},providerData:[{providerId:'password'}]}));

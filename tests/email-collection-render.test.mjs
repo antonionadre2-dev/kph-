@@ -11,6 +11,7 @@ import {
 import { demoData } from '../reference/kraken-emails/src/demo-data.mjs';
 
 const origin = 'https://kraken.example';
+const publicImages = 'https://krakenpfm.ch/kraken-emails/assets';
 const ids = Object.keys(catalogs.de);
 function fixture(templateId = 'quote_saved', language = 'es', service = 'end') {
   const renderData = demoData(templateId, language, service);
@@ -50,8 +51,12 @@ test('all 180 production messages retain their catalog, illustration, signature 
       assert.equal(email.headers['Content-Language'], language);
       assert.equal(email.idempotencyKey, `kraken-email:${notification.id}`);
       assert.match(email.html, new RegExp(`<html lang="${language}">`));
-      assert.ok(email.html.includes(`${origin}/kraken-emails/assets/${emailArtwork[id].file}`));
-      assert.ok(email.html.includes('/kraken-emails/assets/kraken-logo.png'));
+      const images = new Set([...email.html.matchAll(/<img\b[^>]*?\bsrc="([^"]+)"/g)].map(match => match[1]));
+      assert.deepEqual(images, new Set([
+        `${publicImages}/kraken-logo.png`,
+        `${publicImages}/${emailArtwork[id].file}`,
+      ]));
+      assert.ok(email.html.includes(`${origin}/quote?booking=`));
       assert.ok(email.html.includes(catalogs[language][id].signature.replaceAll('&', '&amp;')));
       assert.ok(email.text.includes(catalogs[language][id].signature));
       assert.ok(email.html.includes(`${origin}/gdpr?lang=${language}`));

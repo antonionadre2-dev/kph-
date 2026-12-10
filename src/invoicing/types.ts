@@ -7,6 +7,8 @@ export interface BookingInvoice extends Invoice {
   canCheckout: boolean;
   documentReady?: boolean;
   receiptReady?: boolean;
+  /** Indicates authorized QR or bank instructions were issued. The invoice is still unpaid. */
+  paymentInstructionsIssued?: true;
   /** Verification time is not an invented transaction date or payment method. */
   paymentProof?: { transactionId: string; amountCents: number; verifiedAt: string | null; method?: VerifiedPayrexxMethod };
 }

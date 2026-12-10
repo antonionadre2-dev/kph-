@@ -31,7 +31,7 @@ export type Phase4ReviewRole=keyof typeof PHASE4_REVIEW_IDENTITIES;
 export const phase4ReviewToken=(role:Phase4ReviewRole)=>'phase4-'+role+'-local-memory-token-only';
 const clone=<T>(value:T):T=>structuredClone(value);
 
-export async function createPhase4ReviewRuntime(origin:string){
+export async function createPhase4ReviewRuntime(origin:string,{availabilityEnabled=false}={}){
  if(!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin))throw Error('LOOPBACK_REVIEW_ONLY');
  const memory=customerTestDatabase(),store=createDashboardStore(memory.db),bookingStore=createFirestoreBookingStore(memory.db),clock=()=>PHASE4_REVIEW_CLOCK;
  const counts={dashboardReads:0,authVerifications:0,localMail:0,paymentAttemptsBlocked:0,chatReadFailures:0,localPasswordResets:0,localReauthentications:0,localAccountDeletes:0};
@@ -41,10 +41,10 @@ export async function createPhase4ReviewRuntime(origin:string){
  const payment={create:async()=>{counts.paymentAttemptsBlocked++;throw Error('LOCAL_PAYMENTS_DISABLED');},verify:async()=>{throw Error('LOCAL_PAYMENTS_DISABLED');},refund:async()=>{counts.paymentAttemptsBlocked++;throw Error('LOCAL_REFUNDS_DISABLED');}};
  // LIVE mail templates require HTTPS. This reserved .test origin is rendered
  // only into the local sink and is never fetched; browser/API origin stays loopback.
- const core=createBookingService({store:bookingStore,mode:'test',origin,clock,tokenSecret:'phase4-local-memory-only-not-a-production-credential',payment,sendEmail,emailCollectionEnabled:true,paymentNotificationsEnabled:false,sender:'review@example.test'});
+ const core=createBookingService({store:bookingStore,mode:'test',origin,clock,tokenSecret:'phase4-local-memory-only-not-a-production-credential',payment,sendEmail,emailCollectionEnabled:true,paymentNotificationsEnabled:false,sender:'review@example.test',availabilityEnabled});
  const originalConversations=(store as any).adminConversations?.bind(store);
  (store as any).adminConversations=async()=>{if(unavailableConversations)throw new DashboardError('LOCAL_CHAT_UNAVAILABLE',503);return originalConversations?originalConversations():store.list(C.conversations);};
- const dashboardService=createDashboardService({store,bookingStore,bookingService:core,origin,mode:'test',paymentReady:false,emailReady:true,emailReplies:true,allowedCheckoutOrigins:[],validateAppointment,clock,invoicesEnabled:false});
+ const dashboardService=createDashboardService({store,bookingStore,bookingService:core,origin,mode:'test',paymentReady:false,emailReady:true,emailReplies:true,allowedCheckoutOrigins:[],validateAppointment,clock,invoicesEnabled:false,availabilityEnabled});
  const actor=(role:Phase4ReviewRole)=>({...PHASE4_REVIEW_IDENTITIES[role],verified:true,locale:'es'});
  const seed=(collection:string,id:string,value:any)=>memory.values.set(collection+'/'+id,clone(value));
  const entries=(collection:string)=>[...memory.values].filter(([key])=>key.startsWith(collection+'/')&&!key.slice(collection.length+1).includes('/')).map(([,row])=>clone(row));
